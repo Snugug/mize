@@ -150,7 +150,7 @@
     <h1>Recipes</h1>
     <button
       type="button"
-      class={['btn', hasDraft('recipe:new') ? 'btn-warm' : 'btn-primary']}
+      class={['btn', hasDraft('recipe:new') ? 'btn-accent-soft' : 'btn-primary']}
       onclick={() => navigate('/recipe/new')}
     >
       <Icon name={hasDraft('recipe:new') ? 'edit' : 'plus'} size={17} />

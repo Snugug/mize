@@ -121,13 +121,13 @@
   }
 
   .step-progress::-webkit-progress-value {
-    background: var(--active-time);
+    background: var(--accent);
     border-radius: var(--radius-pill);
     transition: inline-size 160ms ease;
   }
 
   .step-progress::-moz-progress-bar {
-    background: var(--active-time);
+    background: var(--accent);
     border-radius: var(--radius-pill);
   }
 

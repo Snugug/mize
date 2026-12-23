@@ -250,9 +250,9 @@
   }
 
   .fav-chip:has(input:checked) {
-    background: var(--warm);
-    border-color: var(--warm);
-    color: var(--warm-ink);
+    background: var(--accent);
+    border-color: var(--accent);
+    color: var(--accent-ink);
   }
 
   .fav-chip:has(input:focus-visible) {

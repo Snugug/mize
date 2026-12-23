@@ -172,7 +172,7 @@
   }
 
   .wake-btn[aria-pressed='true'] {
-    color: var(--caution);
+    color: var(--accent);
   }
 
   @media (max-width: 520px) {

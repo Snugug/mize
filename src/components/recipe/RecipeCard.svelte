@@ -157,7 +157,7 @@
   }
 
   .fav-btn.active {
-    color: var(--warm);
+    color: var(--accent);
   }
 
   .card-rating {

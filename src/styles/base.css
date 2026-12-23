@@ -124,13 +124,13 @@ button {
   background: var(--accent);
 }
 
-.btn-warm {
-  background: var(--warm-soft);
-  color: var(--warm);
+.btn-accent-soft {
+  background: var(--accent-soft);
+  color: var(--accent);
   border-color: transparent;
 }
 
-.btn-warm:hover:not(:disabled) {
+.btn-accent-soft:hover:not(:disabled) {
   filter: brightness(1.08);
 }
 
@@ -204,9 +204,9 @@ button {
 }
 
 .time-inactive {
-  background: var(--caution-soft);
-  color: var(--caution);
-  border-color: var(--caution-border);
+  background: var(--inactive-time-soft);
+  color: var(--inactive-time);
+  border-color: var(--inactive-time-border);
 }
 
 .time-rest {

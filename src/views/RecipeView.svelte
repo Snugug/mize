@@ -258,7 +258,7 @@
 
   .fav-active,
   .draft-active {
-    color: var(--warm);
+    color: var(--accent);
   }
 
   .toolbar {
