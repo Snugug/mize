@@ -1,6 +1,7 @@
 <script lang="ts">
   /**
    * Grouped side-by-side recipe table following modern-web-guidance: responsive-table.
+   * Each step renders as its own semantic <tbody> with a full-width step header row.
    */
   import { setWakeLock, wakeLock } from '$lib/pwa/wakelock.svelte';
   import type { RecipeGroup } from '$lib/types';
@@ -75,19 +76,17 @@
         <th scope="col" class="col-proc">Procedure</th>
       </tr>
     </thead>
-    <tbody>
-      {#each groups as group, idx (group.id)}
-        <CookTableRow
-          {group}
-          index={idx}
-          {scale}
-          {checkedIngSet}
-          checkedStepSet={checkedGrpSet}
-          {onToggleIngredient}
-          onToggleStepLine={onToggleGroup}
-        />
-      {/each}
-    </tbody>
+    {#each groups as group, idx (group.id)}
+      <CookTableRow
+        {group}
+        index={idx}
+        {scale}
+        {checkedIngSet}
+        checkedStepSet={checkedGrpSet}
+        {onToggleIngredient}
+        onToggleStepLine={onToggleGroup}
+      />
+    {/each}
   </table>
 </div>
 
@@ -144,8 +143,7 @@
 
   @container (width < 600px) {
     .cook-table,
-    thead,
-    tbody {
+    thead {
       display: block;
     }
 

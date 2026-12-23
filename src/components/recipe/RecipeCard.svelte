@@ -74,7 +74,7 @@
     </div>
 
     <div class="card-meta">
-      <span class="chip">{recipe.difficulty}</span>
+      <span class="chip chip-diff">{recipe.difficulty}</span>
       <span class="chip tabular">{scaleYield(recipe.yield, 1)}</span>
       {#if recipe.rating > 0}
         <StarRating value={recipe.rating} readonly size="sm" label={`${recipe.name} rating`} />

@@ -133,3 +133,63 @@ export function scaleYield(yieldSpec: YieldSpec, scale: number): string {
       : formatQuantity(min);
   return yieldSpec.unit ? `${numPart} ${yieldSpec.unit}` : numPart;
 }
+
+const ASCII_TO_UNICODE_FRACTION: Record<string, string> = {
+  '1/2': '½',
+  '1/3': '⅓',
+  '2/3': '⅔',
+  '1/4': '¼',
+  '3/4': '¾',
+  '1/5': '⅕',
+  '2/5': '⅖',
+  '3/5': '⅗',
+  '4/5': '⅘',
+  '1/6': '⅙',
+  '5/6': '⅚',
+  '1/7': '⅐',
+  '1/8': '⅛',
+  '3/8': '⅜',
+  '5/8': '⅝',
+  '7/8': '⅞',
+  '1/9': '⅑',
+  '1/10': '⅒',
+};
+
+const DECIMAL_TO_UNICODE_FRACTION: Record<string, string> = {
+  '25': '¼',
+  '5': '½',
+  '50': '½',
+  '75': '¾',
+};
+
+/**
+ * Convert ASCII fractions (e.g. "2 1/2", "3/4") and clean culinary decimals ("2.5", "0.25")
+ * in procedure prose into their proper Unicode fraction glyphs when available.
+ */
+export function formatProcedureText(text: string): string {
+  // 1. Mixed ASCII fractions like "2 1/2" -> "2½"
+  let out = text.replace(
+    /(?<![/\d.])(\d+)\s+(\d+\/\d+)(?![/\d])/g,
+    (match, whole: string, frac: string) => {
+      const glyph = ASCII_TO_UNICODE_FRACTION[frac];
+      return glyph ? `${whole}${glyph}` : match;
+    },
+  );
+
+  // 2. Standalone ASCII fractions like "3/4" -> "¾" (skipping dates like 12/25/2026)
+  out = out.replace(/(?<![/\d.])(\d+\/\d+)(?![/\d])/g, (match, frac: string) => {
+    return ASCII_TO_UNICODE_FRACTION[frac] ?? match;
+  });
+
+  // 3. Clean culinary decimals like "2.5" -> "2½", "0.5" -> "½" (skipping version strings)
+  out = out.replace(
+    /(?<![/\d.])(\d*)\.(25|50|5|75)(?![.\d])/g,
+    (_match, whole: string, dec: string) => {
+      const glyph = DECIMAL_TO_UNICODE_FRACTION[dec];
+      const wholeClean = whole === '' || whole === '0' ? '' : whole;
+      return `${wholeClean}${glyph}`;
+    },
+  );
+
+  return out;
+}

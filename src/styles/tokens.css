@@ -18,6 +18,9 @@
   --accent-ink: light-dark(#ffffff, #0e1a11);
   --accent-soft: light-dark(#e5efe7, #223527);
 
+  --caution: light-dark(#7a4f00, #f2c96b);
+  --caution-soft: light-dark(#fbf2d5, #362c14);
+
   --warm: light-dark(#a94b28, #e68a66);
   --warm-soft: light-dark(#f9eae3, #3a231a);
 

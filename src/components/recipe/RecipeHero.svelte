@@ -52,24 +52,29 @@
     {/if}
 
     <div class="meta-row">
-      <span class="chip">{recipe.difficulty}</span>
+      <span class="chip chip-diff">{recipe.difficulty}</span>
       <span class="chip tabular">{scaleYield(recipe.yield, scale)}</span>
-      {#if totals.active}
-        <span class="chip chip-accent tabular">
-          Active {formatTimeSpan(totals.active)}
-        </span>
-      {/if}
-      {#if totals.inactive}
-        <span class="chip tabular">
-          Inactive {formatTimeSpan(totals.inactive)}
-        </span>
-      {/if}
-      {#if totals.rest}
-        <span class="chip chip-warm tabular">
-          Rest {formatTimeSpan(totals.rest)}
-        </span>
-      {/if}
     </div>
+
+    {#if totals.active || totals.inactive || totals.rest}
+      <div class="times-row">
+        {#if totals.active}
+          <span class="chip chip-accent tabular">
+            Active {formatTimeSpan(totals.active)}
+          </span>
+        {/if}
+        {#if totals.inactive}
+          <span class="chip chip-caution tabular">
+            Inactive {formatTimeSpan(totals.inactive)}
+          </span>
+        {/if}
+        {#if totals.rest}
+          <span class="chip chip-warm tabular">
+            Rest {formatTimeSpan(totals.rest)}
+          </span>
+        {/if}
+      </div>
+    {/if}
 
     {#if !embedded}
       <StarRating
@@ -149,6 +154,7 @@
   }
 
   .meta-row,
+  .times-row,
   .equip-row {
     display: flex;
     flex-wrap: wrap;

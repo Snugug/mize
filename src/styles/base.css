@@ -194,10 +194,20 @@ button {
   border-color: transparent;
 }
 
+.chip-caution {
+  background: var(--caution-soft);
+  color: var(--caution);
+  border-color: transparent;
+}
+
 .chip-warm {
   background: var(--warm-soft);
   color: var(--warm);
   border-color: transparent;
+}
+
+.chip-diff {
+  text-transform: capitalize;
 }
 
 /* Native <dialog> modal scroll containment (modern-web-guidance: dialog) */

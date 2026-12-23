@@ -134,15 +134,16 @@ test.describe('Mise Recipe Web App E2E', () => {
   }) => {
     await page.goto('/');
 
-    // Create a quick recipe with multi-line procedure and manual range time
+    // Create a quick recipe with multi-line procedure, optional step title, and fractions
     await page.getByRole('button', { name: 'New Recipe' }).first().click();
     await expect(page.getByRole('button', { name: 'Add Step', exact: true })).toBeVisible();
     await page.getByLabel('Recipe Name').fill('Tamago Egg Sandwiches');
     await page.getByLabel('Yield').fill('4 sandwiches');
+    await page.getByLabel('Step 1 title').fill('Egg Custard');
     await page.locator('textarea[id^="ing-"]').fill('8 large eggs\n2 tbsp mirin');
     await page
       .locator('textarea[id^="proc-"]')
-      .fill('Preheat oven to 300°F.\nWhisk eggs for 2 minutes.\nBake for 30–40 minutes, then cool for 10 minutes.');
+      .fill('Preheat oven to 300°F.\nWhisk eggs with 2.5 tbsp dashi and 1 1/2 tbsp mirin for 2 minutes.\nBake for 30–40 minutes, then cool for 10 minutes.');
 
     // Always-visible time inputs (zero toggle/shift) accept ranges and preserve auto-parsed fields
     await expect(page.locator('.parsed-preview')).toHaveCount(0);
@@ -158,7 +159,14 @@ test.describe('Mise Recipe Web App E2E', () => {
     await page.getByRole('button', { name: 'Save' }).click();
 
     await expect(page.getByRole('heading', { name: 'Tamago Egg Sandwiches' })).toBeVisible();
-    await expect(page.locator('.hero')).toContainText('Active 5 min–10 min');
+    await expect(page.locator('.hero .times-row')).toContainText('Active 5 min–10 min');
+    await expect(page.locator('.hero .times-row .chip-caution')).toContainText('Inactive 30 min–40 min');
+
+    // Step title spans full row without number prefix, and procedure formats fractions
+    const stepHead = page.locator('.step-head-row th[colspan="2"]');
+    await expect(stepHead).toContainText('Egg Custard');
+    await expect(stepHead).not.toContainText('1. Egg Custard');
+    await expect(page.locator('.cell-proc')).toContainText('2½ tbsp dashi and 1½ tbsp mirin');
 
     // Multi-line procedure renders one checkbox per newline
     const procCheckboxes = page.locator('.cell-proc input[type="checkbox"]');

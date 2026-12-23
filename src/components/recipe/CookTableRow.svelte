@@ -1,5 +1,6 @@
 <script lang="ts">
   import {
+    formatProcedureText,
     formatTimeSpan,
     scaleIngredient,
     splitProcedureLines,
@@ -37,98 +38,149 @@
   const procedureRows = $derived(
     splitProcedureLines(group.procedure).map((text, lineIdx) => {
       const key = `${group.id}:${lineIdx}`;
-      return { key, text, checked: checkedStepSet.has(key) };
+      return {
+        key,
+        text: formatProcedureText(text),
+        checked: checkedStepSet.has(key),
+      };
     }),
   );
+
+  const hasTimes = $derived(
+    Boolean(group.times.active || group.times.inactive || group.times.rest),
+  );
+
+  const showHeaderRow = $derived(Boolean(group.title?.trim()) || hasTimes);
 
   const allDone = $derived(
     procedureRows.length > 0 && procedureRows.every((row) => row.checked),
   );
 </script>
 
-<tr class={[allDone && 'group-done']}>
-  <td class="cell-ing" data-label="Ingredients">
-    {#if items.length > 0}
-      <ul class="check-list">
-        {#each items as row (row.id)}
-          <li class={['check-item', row.checked && 'checked']}>
-            <label class="check-row">
-              <input
-                type="checkbox"
-                checked={row.checked}
-                onchange={() => onToggleIngredient(row.id)}
-              />
-              <span class="row-text">
-                {#if row.scaled.quantityText}<strong class="qty tabular">{row.scaled.quantityText}</strong>{' '}{/if}<span>{row.scaled.nameText}</span>{#if row.scaled.prepText}<span class="prep">, {row.scaled.prepText}</span>{/if}
-              </span>
-            </label>
-          </li>
-        {/each}
-      </ul>
-    {:else}
-      <span class="no-ing">—</span>
-    {/if}
-  </td>
+<tbody class={['step-tbody', allDone && 'group-done']}>
+  {#if showHeaderRow}
+    <tr class="step-head-row">
+      <th scope="colgroup" colspan="2">
+        <div class="step-head-inner">
+          {#if group.title?.trim()}
+            <span class="step-label">{group.title.trim()}</span>
+          {:else}
+            <span class="step-label sr-only">Step {index + 1}</span>
+          {/if}
 
-  <td class="cell-proc" data-label="Procedure">
-    <div class="proc-head">
-      <span class="step-label">
-        {group.title ? `${index + 1}. ${group.title}` : `Step ${index + 1}`}
-      </span>
+          {#if hasTimes}
+            <div class="time-pills">
+              {#if group.times.active}
+                <span class="chip chip-accent tabular">
+                  Active {formatTimeSpan(group.times.active)}
+                </span>
+              {/if}
+              {#if group.times.inactive}
+                <span class="chip chip-caution tabular">
+                  Inactive {formatTimeSpan(group.times.inactive)}
+                </span>
+              {/if}
+              {#if group.times.rest}
+                <span class="chip chip-warm tabular">
+                  Rest {formatTimeSpan(group.times.rest)}
+                </span>
+              {/if}
+            </div>
+          {/if}
+        </div>
+      </th>
+    </tr>
+  {/if}
 
-      <div class="time-pills">
-        {#if group.times.active}
-          <span class="chip chip-accent tabular">
-            Active {formatTimeSpan(group.times.active)}
-          </span>
-        {/if}
-        {#if group.times.inactive}
-          <span class="chip tabular">
-            Inactive {formatTimeSpan(group.times.inactive)}
-          </span>
-        {/if}
-        {#if group.times.rest}
-          <span class="chip chip-warm tabular">
-            Rest {formatTimeSpan(group.times.rest)}
-          </span>
-        {/if}
-      </div>
-    </div>
+  <tr class="step-body-row">
+    <td class="cell-ing" data-label="Ingredients">
+      {#if items.length > 0}
+        <ul class="check-list">
+          {#each items as row (row.id)}
+            <li class={['check-item', row.checked && 'checked']}>
+              <label class="check-row">
+                <input
+                  type="checkbox"
+                  checked={row.checked}
+                  onchange={() => onToggleIngredient(row.id)}
+                />
+                <span class="row-text">
+                  {#if row.scaled.quantityText}<strong class="qty tabular">{row.scaled.quantityText}</strong>{' '}{/if}<span>{row.scaled.nameText}</span>{#if row.scaled.prepText}<span class="prep">, {row.scaled.prepText}</span>{/if}
+                </span>
+              </label>
+            </li>
+          {/each}
+        </ul>
+      {:else}
+        <span class="no-ing">—</span>
+      {/if}
+    </td>
 
-    {#if procedureRows.length > 0}
-      <ul class="check-list">
-        {#each procedureRows as step (step.key)}
-          <li class={['check-item', step.checked && 'checked']}>
-            <label class="check-row">
-              <input
-                type="checkbox"
-                checked={step.checked}
-                onchange={() => onToggleStepLine(step.key)}
-              />
-              <span class="row-text proc-line">{step.text}</span>
-            </label>
-          </li>
-        {/each}
-      </ul>
-    {:else}
-      <span class="no-ing">—</span>
-    {/if}
-  </td>
-</tr>
+    <td class="cell-proc" data-label="Procedure">
+      {#if procedureRows.length > 0}
+        <ul class="check-list">
+          {#each procedureRows as step (step.key)}
+            <li class={['check-item', step.checked && 'checked']}>
+              <label class="check-row">
+                <input
+                  type="checkbox"
+                  checked={step.checked}
+                  onchange={() => onToggleStepLine(step.key)}
+                />
+                <span class="row-text proc-line">{step.text}</span>
+              </label>
+            </li>
+          {/each}
+        </ul>
+      {:else}
+        <span class="no-ing">—</span>
+      {/if}
+    </td>
+  </tr>
+</tbody>
 
 <style>
-  tr:not(:last-child) td {
+  .step-tbody:not(:last-child) .step-body-row td {
     border-block-end: 1px solid var(--border);
   }
 
-  td {
+  .step-head-row th {
+    padding: 0.6rem var(--space-4);
+    text-align: left;
+    background: color-mix(in srgb, var(--surface-subtle) 75%, var(--surface));
+    border-block-end: 1px solid var(--border);
+    font-weight: 700;
+  }
+
+  .step-head-inner {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+  }
+
+  .step-label {
+    font-family: var(--font-serif);
+    font-size: 1rem;
+    font-weight: 700;
+    color: var(--ink);
+  }
+
+  .time-pills {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem;
+  }
+
+  .step-body-row td {
     vertical-align: top;
     padding: var(--space-4);
   }
 
   .cell-ing {
     border-inline-end: 1px solid var(--border);
-    background: color-mix(in srgb, var(--surface-subtle) 45%, var(--surface));
+    background: color-mix(in srgb, var(--surface-subtle) 35%, var(--surface));
   }
 
   .check-list {
@@ -184,47 +236,28 @@
     color: var(--ink-faint);
   }
 
-  .proc-head {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: 0.5rem;
-    margin-block-end: 0.55rem;
-  }
-
-  .step-label {
-    font-weight: 700;
-    color: var(--ink);
-    font-size: 0.95rem;
-  }
-
-  .time-pills {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.35rem;
-  }
-
-  tr.group-done .step-label {
+  .step-tbody.group-done .step-label {
     color: var(--ink-faint);
     text-decoration: line-through;
   }
 
   @container (width < 600px) {
+    .step-tbody,
     tr,
+    th,
     td {
       display: block;
     }
 
-    tr {
+    .step-tbody:not(:last-child) {
       border-block-end: 1px solid var(--border);
     }
 
-    tr:last-child {
+    .step-tbody:not(:last-child) .step-body-row td {
       border-block-end: 0;
     }
 
-    td {
+    .step-body-row td {
       padding: var(--space-3) var(--space-4);
     }
 
