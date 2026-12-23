@@ -146,8 +146,8 @@ test.describe('Mise Recipe Web App E2E', () => {
 
     // Override active time with a manual range
     await page.locator('.time-toggle').click();
-    await page.getByLabel('Active (min)', { exact: true }).fill('5–10');
-    await page.getByLabel('Active (min)', { exact: true }).press('Tab');
+    await page.getByLabel('Active', { exact: true }).fill('5–10');
+    await page.getByLabel('Active', { exact: true }).press('Tab');
     await expect(page.locator('.time-toggle')).toContainText('Active 5 min–10 min');
 
     await page.getByRole('button', { name: 'Save' }).click();

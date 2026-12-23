@@ -74,36 +74,36 @@
 {#if editing}
   <div class="manual-times">
     <label class="mini-field">
-      <span>Active (min)</span>
+      <span>Active</span>
       <input
         type="text"
         inputmode="text"
         class="field tabular"
-        placeholder="15 or 10–15"
+        placeholder="15m or 10–15m"
         value={formatTimeSpanInput(times.active)}
         onchange={(e) =>
           setTimeField('active', (e.currentTarget as HTMLInputElement).value)}
       />
     </label>
     <label class="mini-field">
-      <span>Inactive (min)</span>
+      <span>Inactive</span>
       <input
         type="text"
         inputmode="text"
         class="field tabular"
-        placeholder="30 or 50–60"
+        placeholder="50–60m, 24h–4d"
         value={formatTimeSpanInput(times.inactive)}
         onchange={(e) =>
           setTimeField('inactive', (e.currentTarget as HTMLInputElement).value)}
       />
     </label>
     <label class="mini-field">
-      <span>Rest (min)</span>
+      <span>Rest</span>
       <input
         type="text"
         inputmode="text"
         class="field tabular"
-        placeholder="10 or 10–15"
+        placeholder="10m or 10–15m"
         value={formatTimeSpanInput(times.rest)}
         onchange={(e) =>
           setTimeField('rest', (e.currentTarget as HTMLInputElement).value)}

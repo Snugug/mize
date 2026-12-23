@@ -106,4 +106,52 @@ describe('parseProcedureTimes', () => {
       'Bake until golden.',
     ]);
   });
+
+  it('parses cross-unit and natural-language ranges including days', () => {
+    const brine = parseProcedureTimes(
+      'Refrigerate uncovered for at least 24 hours and up to 4 days.',
+    );
+    expect(brine.inactive).toEqual({ minMinutes: 1440, maxMinutes: 5760 });
+    expect(formatTimeSpan(brine.inactive)).toBe('1 day–4 days');
+
+    const proof = parseProcedureTimes(
+      'Let dough rise between 45 minutes and 1 hour 30 minutes.',
+    );
+    expect(proof.inactive).toEqual({ minMinutes: 45, maxMinutes: 90 });
+
+    const marinate = parseProcedureTimes(
+      'Marinate for at least 2 hours, up to 24 hours in the fridge.',
+    );
+    expect(marinate.inactive).toEqual({ minMinutes: 120, maxMinutes: 1440 });
+
+    const chill = parseProcedureTimes('Chill for 30 minutes to 1 hour.');
+    expect(chill.inactive).toEqual({ minMinutes: 30, maxMinutes: 60 });
+
+    const days = parseProcedureTimes('Cure for 2–4 days before slicing.');
+    expect(days.inactive).toEqual({ minMinutes: 2880, maxMinutes: 5760 });
+  });
+
+  it('does not merge separate action durations joined by "and" into one range', () => {
+    const res = parseProcedureTimes('Bake for 20 minutes and cool for 10 minutes.');
+    expect(res.inactive).toEqual({ minMinutes: 20 });
+    expect(res.rest).toEqual({ minMinutes: 10 });
+  });
+
+  it('parses and formats cross-unit manual time range inputs', () => {
+    expect(parseTimeSpanInput('at least 24 hours and up to 4 days')).toEqual({
+      minMinutes: 1440,
+      maxMinutes: 5760,
+    });
+    expect(parseTimeSpanInput('24h–4d')).toEqual({
+      minMinutes: 1440,
+      maxMinutes: 5760,
+    });
+    expect(parseTimeSpanInput('30m to 1h')).toEqual({
+      minMinutes: 30,
+      maxMinutes: 60,
+    });
+    expect(formatTimeSpanInput({ minMinutes: 1440, maxMinutes: 5760 })).toBe(
+      '1 day–4 days',
+    );
+  });
 });

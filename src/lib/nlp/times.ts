@@ -1,22 +1,46 @@
 /**
- * Deterministic procedure duration extractor classifying active, inactive, and rest times.
+ * Deterministic procedure duration & range parser (seconds, minutes, hours, days)
+ * classifying active, inactive, and rest times across prose and manual inputs.
  */
 import type { GroupTimes, RecipeGroup, TimeSpan } from '$lib/types';
 
 const EXPLICIT_RE =
-  /\b(active|inactive|rest(?:ing)?)\s*:\s*(\d+(?:\.\d+)?(?:\s*(?:–|—|-|to)\s*\d+(?:\.\d+)?)?\s*(?:hours?|hrs?|hr|h|minutes?|mins?|min|m|seconds?|secs?|sec|s)(?:\s+\d+\s*(?:minutes?|mins?|min|m))?)/gi;
+  /\b(active|inactive|rest(?:ing)?)\s*:\s*([^|\n;]+)/gi;
 
-const DURATION_RE =
-  /\b(?:(\d+(?:\.\d+)?)\s*(?:hours?|hrs?|hr)\s*(?:and\s+)?(\d+(?:\.\d+)?)\s*(?:minutes?|mins?|min)|(\d+(?:\.\d+)?|[½¼¾⅓⅔]|\d+\s*[½¼¾⅓⅔])(?:\s*(?:–|—|-|\bto\b)\s*(\d+(?:\.\d+)?|[½¼¾⅓⅔]|\d+\s*[½¼¾⅓⅔]))?\s*(hours?|hrs?|hr|minutes?|mins?|min|seconds?|secs?|sec))\b/gi;
+const NUM = '(?:\\d+\\s*[½¼¾⅓⅔]|\\d+(?:\\.\\d+)?|[½¼¾⅓⅔])';
+const PROSE_UNIT =
+  '(?:days?|hours?|hrs?|hr|minutes?|mins?|min|seconds?|secs?|sec)';
+const MANUAL_UNIT =
+  '(?:days?|d|hours?|hrs?|hr|h|minutes?|mins?|min|m|seconds?|secs?|sec|s)';
+
+function buildTokenRegex(unitPattern: string): RegExp {
+  return new RegExp(
+    `\\b(?:` +
+      `(\\d+(?:\\.\\d+)?)\\s*(?:days?${unitPattern === MANUAL_UNIT ? '|d' : ''})\\s*(?:and\\s+)?(\\d+(?:\\.\\d+)?)\\s*(?:hours?|hrs?|hr${unitPattern === MANUAL_UNIT ? '|h' : ''})` +
+      `|(\\d+(?:\\.\\d+)?)\\s*(?:hours?|hrs?|hr${unitPattern === MANUAL_UNIT ? '|h' : ''})\\s*(?:and\\s+)?(\\d+(?:\\.\\d+)?)\\s*(?:minutes?|mins?|min${unitPattern === MANUAL_UNIT ? '|m' : ''})` +
+      `|(${NUM})(?:\\s*(?:–|—|-|\\bto\\b|\\bor\\b)\\s*(${NUM}))?\\s*(${unitPattern})` +
+      `)\\b`,
+    'gi',
+  );
+}
+
+const PROSE_TOKEN_RE = buildTokenRegex(PROSE_UNIT);
+const MANUAL_TOKEN_RE = buildTokenRegex(MANUAL_UNIT);
+
+const RANGE_GAP_RE =
+  /^\s*(?:–|—|-|\bto\b|\bor\b|(?:,?\s*\band\s+|,\s*|\s+)(?:up\s+to|at\s+most)|(?:up\s+to|at\s+most))\s*$/i;
+const BETWEEN_GAP_RE = /^\s*\band\b\s*$/i;
+const BETWEEN_PREFIX_RE = /\bbetween\s+(?:about\s+)?$/i;
 
 const SUBWINDOW_PREFIX_RE =
   /\b(?:final|last|remaining|first|next|another\s+final)\s+(?:about\s+)?$/i;
 
-const REST_CUES = /\b(rest|resting|cool|cooling|let\s+sit|let\s+stand|stand\s+for|stand\s+before|set\s+aside\s+to\s+cool)\b/i;
+const REST_CUES =
+  /\b(rest|resting|cool|cooling|let\s+sit|let\s+stand|stand\s+for|stand\s+before|set\s+aside\s+to\s+cool)\b/i;
 const INACTIVE_CUES =
-  /\b(bake|baking|simmer|simmering|boil|boiling|roast|roasting|braise|braising|steam|steaming|chill|chilling|freeze|freezing|refrigerate|marinate|marinating|proof|proofing|rise|rising|steep|steeping|slow\s+cook|poach|poaching|broil|broiling|overnight)\b/i;
+  /\b(bake|baking|simmer|simmering|boil|boiling|roast|roasting|braise|braising|steam|steaming|chill|chilling|freeze|freezing|refrigerat\w*|fridge|marinat\w*|proof\w*|cold-proof\w*|rise|rising|steep\w*|slow\s+cook|poach\w*|broil\w*|brin\w*|dry-brin\w*|cur(?:e|ing)|ferment\w*|soak\w*|rehydrat\w*|hydrat\w*|thaw\w*|defrost\w*|overnight)\b/i;
 const ACTIVE_CUES =
-  /\b(saut[eé]|saut[eé]ing|stir|stirring|whisk|whisking|swirl|swirling|chop|chopping|mince|mincing|beat|beating|fold|folding|toss|tossing|knead|kneading|mix|mixing|sear|searing|brown|browning|cook\s+until\s+fragrant|fry|frying|caramelize|reduce|massage|scrub)\b/i;
+  /\b(saut[eé]\w*|stir\w*|whisk\w*|swirl\w*|chop\w*|minc\w*|beat\w*|fold\w*|toss\w*|knead\w*|mix\w*|sear\w*|brown\w*|cook\s+until\s+fragrant|fry\w*|carameliz\w*|reduc\w*|massag\w*|scrub\w*)\b/i;
 
 const FRAC_MAP: Record<string, number> = {
   '½': 0.5,
@@ -25,6 +49,12 @@ const FRAC_MAP: Record<string, number> = {
   '⅓': 1 / 3,
   '⅔': 2 / 3,
 };
+
+interface MatchedSpan {
+  start: number;
+  end: number;
+  span: TimeSpan;
+}
 
 function parseNum(token: string): number {
   const s = token.trim();
@@ -36,26 +66,71 @@ function parseNum(token: string): number {
 
 function toMinutes(value: number, unit: string): number {
   const u = unit.toLowerCase();
+  if (u.startsWith('d')) return Math.round(value * 1440);
   if (u.startsWith('h')) return Math.round(value * 60);
   if (u.startsWith('s')) return Math.max(0.25, Math.round((value / 60) * 4) / 4);
   return value;
 }
 
-function parseSingleSpanText(text: string): TimeSpan | undefined {
-  DURATION_RE.lastIndex = 0;
-  const m = DURATION_RE.exec(text);
-  if (!m) return undefined;
-  if (m[1] && m[2]) {
-    const mins = Number(m[1]) * 60 + Number(m[2]);
-    return { minMinutes: mins };
+function extractSpans(text: string, allowShortUnits: boolean): MatchedSpan[] {
+  const re = allowShortUnits ? MANUAL_TOKEN_RE : PROSE_TOKEN_RE;
+  re.lastIndex = 0;
+
+  const raw: MatchedSpan[] = [];
+  for (const m of text.matchAll(re)) {
+    const start = m.index ?? 0;
+    const end = start + m[0].length;
+    const before = text.slice(Math.max(0, start - 32), start);
+    if (SUBWINDOW_PREFIX_RE.test(before)) continue;
+
+    let span: TimeSpan | undefined;
+    if (m[1] && m[2]) {
+      span = { minMinutes: Math.round(Number(m[1]) * 1440 + Number(m[2]) * 60) };
+    } else if (m[3] && m[4]) {
+      span = { minMinutes: Math.round(Number(m[3]) * 60 + Number(m[4])) };
+    } else if (m[5] && m[7]) {
+      const min = toMinutes(parseNum(m[5]), m[7]);
+      const max = m[6] ? toMinutes(parseNum(m[6]), m[7]) : undefined;
+      if (Number.isFinite(min) && min > 0) {
+        span =
+          max !== undefined && max > min
+            ? { minMinutes: min, maxMinutes: max }
+            : { minMinutes: min };
+      }
+    }
+    if (span) raw.push({ start, end, span });
   }
-  const unit = m[5] ?? 'min';
-  const min = toMinutes(parseNum(m[3]), unit);
-  const max = m[4] ? toMinutes(parseNum(m[4]), unit) : undefined;
-  if (!Number.isFinite(min) || min <= 0) return undefined;
-  return max !== undefined && max > min
-    ? { minMinutes: min, maxMinutes: max }
-    : { minMinutes: min };
+
+  // Merge consecutive atomic durations connected by cross-unit range connectors
+  // (e.g. "24 hours and up to 4 days", "30 minutes to 1 hour", "between 45 min and 1 hr 30 min")
+  const merged: MatchedSpan[] = [];
+  for (let i = 0; i < raw.length; i++) {
+    const cur = raw[i];
+    const next = raw[i + 1];
+    if (next && cur.span.maxMinutes === undefined && next.span.maxMinutes === undefined) {
+      const gap = text.slice(cur.end, next.start);
+      const beforeCur = text.slice(Math.max(0, cur.start - 24), cur.start);
+      const isRangeConnector =
+        RANGE_GAP_RE.test(gap) ||
+        (BETWEEN_GAP_RE.test(gap) && BETWEEN_PREFIX_RE.test(beforeCur));
+
+      if (isRangeConnector && next.span.minMinutes > cur.span.minMinutes) {
+        merged.push({
+          start: cur.start,
+          end: next.end,
+          span: {
+            minMinutes: cur.span.minMinutes,
+            maxMinutes: next.span.minMinutes,
+          },
+        });
+        i += 1;
+        continue;
+      }
+    }
+    merged.push(cur);
+  }
+
+  return merged;
 }
 
 export function addTimeSpans(
@@ -68,9 +143,7 @@ export function addTimeSpans(
   const maxA = a.maxMinutes ?? a.minMinutes;
   const maxB = b.maxMinutes ?? b.minMinutes;
   const maxMinutes = maxA + maxB;
-  return maxMinutes > minMinutes
-    ? { minMinutes, maxMinutes }
-    : { minMinutes };
+  return maxMinutes > minMinutes ? { minMinutes, maxMinutes } : { minMinutes };
 }
 
 function classifyClause(context: string): 'active' | 'inactive' | 'rest' {
@@ -94,7 +167,7 @@ export function parseProcedureTimes(procedure: string): GroupTimes {
     const kind = match[1].toLowerCase().startsWith('rest')
       ? 'rest'
       : (match[1].toLowerCase() as 'active' | 'inactive');
-    const span = parseSingleSpanText(match[2]);
+    const span = parseTimeSpanInput(match[2]);
     if (span) {
       explicit[kind] = addTimeSpans(explicit[kind], span);
       hasExplicit = true;
@@ -103,33 +176,15 @@ export function parseProcedureTimes(procedure: string): GroupTimes {
   if (hasExplicit) return explicit;
 
   const result: GroupTimes = {};
-  const clauses = procedure.split(/(?<=[.!?;\n])\s+|,\s+(?=(?:then|and\s+then|let\s+|remove|cool|rest|bake|simmer|boil|roast|saut[eé]|stir|whisk)\b)/i);
+  const clauses = procedure.split(
+    /(?<=[.!?;\n])\s+|(?:,\s+|\s+and\s+)(?=(?:then|and\s+then|let\s+|remove|cool|rest|bake|simmer|boil|roast|saut[eé]|stir|whisk|refrigerat|chill|marinat)\b)/i,
+  );
 
   for (const clause of clauses) {
-    DURATION_RE.lastIndex = 0;
-    for (const match of clause.matchAll(DURATION_RE)) {
-      const idx = match.index ?? 0;
-      const before = clause.slice(Math.max(0, idx - 32), idx);
-      if (SUBWINDOW_PREFIX_RE.test(before)) continue;
-
-      let span: TimeSpan | undefined;
-      if (match[1] && match[2]) {
-        span = { minMinutes: Number(match[1]) * 60 + Number(match[2]) };
-      } else {
-        const unit = match[5] ?? 'min';
-        const min = toMinutes(parseNum(match[3]), unit);
-        const max = match[4] ? toMinutes(parseNum(match[4]), unit) : undefined;
-        if (Number.isFinite(min) && min > 0) {
-          span = max !== undefined && max > min
-            ? { minMinutes: min, maxMinutes: max }
-            : { minMinutes: min };
-        }
-      }
-      if (!span) continue;
-
-      const preceding = clause.slice(Math.max(0, idx - 80), idx);
+    for (const item of extractSpans(clause, false)) {
+      const preceding = clause.slice(Math.max(0, item.start - 96), item.start);
       const bucket = classifyClause(preceding.trim() ? preceding : clause);
-      result[bucket] = addTimeSpans(result[bucket], span);
+      result[bucket] = addTimeSpans(result[bucket], item.span);
     }
   }
 
@@ -163,6 +218,12 @@ function formatSingleMinutes(mins: number): string {
     return `${Math.round(mins * 60)} sec`;
   }
   const rounded = Math.round(mins);
+  if (rounded >= 1440) {
+    const days = Math.floor(rounded / 1440);
+    const remHrs = Math.round((rounded % 1440) / 60);
+    const dayLabel = days === 1 ? '1 day' : `${days} days`;
+    return remHrs === 0 ? dayLabel : `${dayLabel} ${remHrs} hr`;
+  }
   if (rounded < 60) return `${rounded} min`;
   const hrs = Math.floor(rounded / 60);
   const rem = rounded % 60;
@@ -178,10 +239,15 @@ export function formatTimeSpan(span?: TimeSpan): string {
 }
 
 /**
- * Format a TimeSpan for an editable manual time input (minutes, supporting ranges like "50–60").
+ * Format a TimeSpan for an editable manual time input.
+ * Uses compact bare minutes under 2 hours and readable units (hr / days) for longer spans.
  */
 export function formatTimeSpanInput(span?: TimeSpan): string {
   if (!span) return '';
+  const maxRef = span.maxMinutes ?? span.minMinutes;
+  if (maxRef >= 120) {
+    return formatTimeSpan(span);
+  }
   const min = Math.round(span.minMinutes * 100) / 100;
   if (span.maxMinutes !== undefined && span.maxMinutes > span.minMinutes) {
     const max = Math.round(span.maxMinutes * 100) / 100;
@@ -191,15 +257,17 @@ export function formatTimeSpanInput(span?: TimeSpan): string {
 }
 
 /**
- * Parse a manual time input such as "15", "20-25", "50–60 min", or "1-1.5 hr".
- * Bare numbers default to minutes.
+ * Parse a manual time input such as "15", "20-25", "50–60 min", "1-1.5 hr",
+ * "24h–4d", or "at least 24 hours and up to 4 days". Bare numbers default to minutes.
  */
 export function parseTimeSpanInput(raw: string): TimeSpan | undefined {
   const trimmed = raw.trim();
   if (!trimmed) return undefined;
 
-  const withUnit = parseSingleSpanText(trimmed);
-  if (withUnit) return withUnit;
+  const matched = extractSpans(trimmed, true);
+  if (matched.length > 0) {
+    return matched[0].span;
+  }
 
   const bareRange = trimmed.match(
     /^(\d+(?:\.\d+)?)\s*(?:–|—|-|\bto\b)\s*(\d+(?:\.\d+)?)$/i,
