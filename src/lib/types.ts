@@ -36,6 +36,11 @@ export interface GroupTimes {
   inactive?: TimeSpan;
   rest?: TimeSpan;
   manual?: boolean;
+  manualFields?: {
+    active?: boolean;
+    inactive?: boolean;
+    rest?: boolean;
+  };
 }
 
 export interface MakeAheadSpec {

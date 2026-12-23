@@ -144,11 +144,16 @@ test.describe('Mise Recipe Web App E2E', () => {
       .locator('textarea[id^="proc-"]')
       .fill('Preheat oven to 300°F.\nWhisk eggs for 2 minutes.\nBake for 30–40 minutes, then cool for 10 minutes.');
 
-    // Override active time with a manual range
-    await page.locator('.time-toggle').click();
+    // Always-visible time inputs (zero toggle/shift) accept ranges and preserve auto-parsed fields
+    await expect(page.locator('.parsed-preview')).toHaveCount(0);
+    await expect(page.getByLabel('Inactive', { exact: true })).toHaveValue('30–40');
+    await expect(page.getByLabel('Rest', { exact: true })).toHaveValue('10');
+
+    const groupBoxBefore = await page.locator('.group-card').boundingBox();
     await page.getByLabel('Active', { exact: true }).fill('5–10');
     await page.getByLabel('Active', { exact: true }).press('Tab');
-    await expect(page.locator('.time-toggle')).toContainText('Active 5 min–10 min');
+    const groupBoxAfter = await page.locator('.group-card').boundingBox();
+    expect(Math.abs(groupBoxBefore!.height - groupBoxAfter!.height)).toBeLessThanOrEqual(1);
 
     await page.getByRole('button', { name: 'Save' }).click();
 

@@ -1,12 +1,8 @@
 <script lang="ts">
   /**
-   * Single step-group editor with live NLP ingredient preview and delegated time controls.
+   * Single step editor pairing ingredients and procedure with always-visible time inputs.
    */
-  import {
-    parseIngredientBlock,
-    parseProcedureTimes,
-    scaleIngredient,
-  } from '$lib/nlp';
+  import { mergeParsedTimes, parseIngredientBlock } from '$lib/nlp';
   import type { RecipeGroup } from '$lib/types';
   import Icon from '$components/ui/Icon.svelte';
   import GroupTimeControls from './GroupTimeControls.svelte';
@@ -41,13 +37,6 @@
     }
   });
 
-  const previews = $derived(
-    group.ingredients.map((ing) => ({
-      id: ing.id,
-      scaled: scaleIngredient(ing, 1),
-    })),
-  );
-
   function handleIngredientsInput(e: Event): void {
     const val = (e.currentTarget as HTMLTextAreaElement).value;
     ingredientText = val;
@@ -60,9 +49,7 @@
 
   function handleProcedureInput(e: Event): void {
     const procedure = (e.currentTarget as HTMLTextAreaElement).value;
-    const times = group.times.manual
-      ? group.times
-      : parseProcedureTimes(procedure);
+    const times = mergeParsedTimes(group.times, procedure);
     onChange({ ...group, procedure, times });
   }
 </script>
@@ -73,7 +60,7 @@
     <input
       type="text"
       class="field title-input"
-      placeholder="Phase title (optional)"
+      placeholder="Title"
       aria-label={`Step ${index + 1} title`}
       value={group.title ?? ''}
       oninput={(e) =>
@@ -124,23 +111,10 @@
         id={`ing-${group.id}`}
         class="field area"
         rows="4"
-        placeholder="2 tbsp unsalted butter, melted&#10;1 large yellow onion, finely chopped"
+        placeholder="2 tbsp butter, melted"
         value={ingredientText}
         oninput={handleIngredientsInput}
       ></textarea>
-
-      {#if previews.length > 0}
-        <div class="parsed-preview" aria-label="Parsed ingredients preview">
-          {#each previews as p (p.id)}
-            <span class="chip tabular">
-              {#if p.scaled.quantityText}
-                <strong>{p.scaled.quantityText}</strong>
-              {/if}
-              <span>{p.scaled.nameText}</span>
-            </span>
-          {/each}
-        </div>
-      {/if}
     </div>
 
     <div class="col">
@@ -149,7 +123,7 @@
         id={`proc-${group.id}`}
         class="field area"
         rows="4"
-        placeholder="Sauté onions until translucent (4 minutes). Simmer for 15 minutes."
+        placeholder="One step per line"
         value={group.procedure}
         oninput={handleProcedureInput}
       ></textarea>
@@ -157,8 +131,6 @@
       <GroupTimeControls
         times={group.times}
         onUpdate={(times) => onChange({ ...group, times })}
-        onResetAuto={() =>
-          onChange({ ...group, times: parseProcedureTimes(group.procedure) })}
       />
     </div>
   </div>
@@ -232,11 +204,5 @@
     resize: vertical;
     min-block-size: 6.5rem;
     line-height: 1.45;
-  }
-
-  .parsed-preview {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.3rem;
   }
 </style>

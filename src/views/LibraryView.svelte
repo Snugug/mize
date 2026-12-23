@@ -62,7 +62,7 @@
         <input
           type="search"
           class="search-input"
-          placeholder="Search recipes, ingredients, equipment"
+          placeholder="Search"
           aria-label="Search recipes"
           bind:value={query}
         />

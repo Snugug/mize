@@ -1,144 +1,158 @@
 <script lang="ts">
-  import {
-    formatTimeSpan,
-    formatTimeSpanInput,
-    parseTimeSpanInput,
-  } from '$lib/nlp';
+  /**
+   * Always-visible compact Active / Inactive / Rest time inputs (zero toggle, zero layout shift).
+   * Editing any field locks only that field; clearing it returns it to automatic prose parsing.
+   */
+  import { formatTimeSpanInput, parseTimeSpanInput } from '$lib/nlp';
   import type { GroupTimes } from '$lib/types';
+
+  type TimeKind = 'active' | 'inactive' | 'rest';
 
   interface Props {
     times: GroupTimes;
     onUpdate: (next: GroupTimes) => void;
-    onResetAuto: () => void;
   }
 
-  const { times, onUpdate, onResetAuto }: Props = $props();
-  let editing = $state(false);
+  const { times, onUpdate }: Props = $props();
 
-  function setTimeField(
-    kind: 'active' | 'inactive' | 'rest',
-    rawVal: string,
-  ): void {
-    const next: GroupTimes = { ...times, manual: true };
-    const parsed = parseTimeSpanInput(rawVal);
-    if (parsed) {
-      next[kind] = parsed;
-    } else {
+  let focused = $state<TimeKind | null>(null);
+  let draftText = $state('');
+
+  const FIELDS: Array<{ kind: TimeKind; label: string; placeholder: string }> = [
+    { kind: 'active', label: 'Active', placeholder: '—' },
+    { kind: 'inactive', label: 'Inactive', placeholder: '—' },
+    { kind: 'rest', label: 'Rest', placeholder: '—' },
+  ];
+
+  function displayValue(kind: TimeKind): string {
+    if (focused === kind) return draftText;
+    return formatTimeSpanInput(times[kind]);
+  }
+
+  function handleFocus(kind: TimeKind): void {
+    focused = kind;
+    draftText = formatTimeSpanInput(times[kind]);
+  }
+
+  function commitValue(kind: TimeKind, rawVal: string): void {
+    const trimmed = rawVal.trim();
+    const prevManual = { ...(times.manualFields ?? {}) };
+    if (times.manual && !times.manualFields) {
+      if (times.active) prevManual.active = true;
+      if (times.inactive) prevManual.inactive = true;
+      if (times.rest) prevManual.rest = true;
+    }
+
+    const next: GroupTimes = {
+      ...(times.active ? { active: times.active } : {}),
+      ...(times.inactive ? { inactive: times.inactive } : {}),
+      ...(times.rest ? { rest: times.rest } : {}),
+    };
+
+    if (!trimmed) {
       delete next[kind];
+      delete prevManual[kind];
+    } else {
+      const parsed = parseTimeSpanInput(trimmed);
+      if (!parsed) return;
+      next[kind] = parsed;
+      prevManual[kind] = true;
+    }
+
+    if (Object.values(prevManual).some(Boolean)) {
+      next.manualFields = prevManual;
     }
     onUpdate(next);
   }
+
+  function handleInput(kind: TimeKind, rawVal: string): void {
+    draftText = rawVal;
+    commitValue(kind, rawVal);
+  }
+
+  function handleBlur(kind: TimeKind): void {
+    commitValue(kind, draftText);
+    if (focused === kind) focused = null;
+  }
 </script>
 
-<div class="times-row">
-  <button
-    type="button"
-    class="time-toggle"
-    aria-expanded={editing}
-    onclick={() => (editing = !editing)}
-  >
-    {#if times.active}
-      <span class="chip chip-accent tabular">
-        Active {formatTimeSpan(times.active)}
-      </span>
-    {/if}
-    {#if times.inactive}
-      <span class="chip tabular">
-        Inactive {formatTimeSpan(times.inactive)}
-      </span>
-    {/if}
-    {#if times.rest}
-      <span class="chip chip-warm tabular">
-        Rest {formatTimeSpan(times.rest)}
-      </span>
-    {/if}
-    {#if !times.active && !times.inactive && !times.rest}
-      <span class="chip">Set times</span>
-    {/if}
-  </button>
-
-  {#if times.manual}
-    <button
-      type="button"
-      class="btn btn-ghost btn-sm"
-      onclick={() => {
-        editing = false;
-        onResetAuto();
-      }}
-    >
-      Auto
-    </button>
-  {/if}
+<div class="time-fields" role="group" aria-label="Step times">
+  {#each FIELDS as field (field.kind)}
+    <label class="time-cell">
+      <span class="time-label">{field.label}</span>
+      <input
+        type="text"
+        class="time-input tabular"
+        placeholder={field.placeholder}
+        value={displayValue(field.kind)}
+        onfocus={() => handleFocus(field.kind)}
+        oninput={(e) =>
+          handleInput(field.kind, (e.currentTarget as HTMLInputElement).value)}
+        onblur={() => handleBlur(field.kind)}
+      />
+    </label>
+  {/each}
 </div>
 
-{#if editing}
-  <div class="manual-times">
-    <label class="mini-field">
-      <span>Active</span>
-      <input
-        type="text"
-        inputmode="text"
-        class="field tabular"
-        placeholder="15m or 10–15m"
-        value={formatTimeSpanInput(times.active)}
-        onchange={(e) =>
-          setTimeField('active', (e.currentTarget as HTMLInputElement).value)}
-      />
-    </label>
-    <label class="mini-field">
-      <span>Inactive</span>
-      <input
-        type="text"
-        inputmode="text"
-        class="field tabular"
-        placeholder="50–60m, 24h–4d"
-        value={formatTimeSpanInput(times.inactive)}
-        onchange={(e) =>
-          setTimeField('inactive', (e.currentTarget as HTMLInputElement).value)}
-      />
-    </label>
-    <label class="mini-field">
-      <span>Rest</span>
-      <input
-        type="text"
-        inputmode="text"
-        class="field tabular"
-        placeholder="10m or 10–15m"
-        value={formatTimeSpanInput(times.rest)}
-        onchange={(e) =>
-          setTimeField('rest', (e.currentTarget as HTMLInputElement).value)}
-      />
-    </label>
-  </div>
-{/if}
-
 <style>
-  .times-row {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 0.5rem;
-  }
-
-  .time-toggle {
-    display: inline-flex;
-    flex-wrap: wrap;
-    gap: 0.35rem;
-    padding: 0;
-    border: 0;
-    background: transparent;
-  }
-
-  .manual-times {
+  .time-fields {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 0.5rem;
+    gap: 0.45rem;
   }
 
-  .mini-field {
-    display: grid;
-    gap: 0.25rem;
-    font-size: 0.78rem;
+  .time-cell {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    min-block-size: 2.25rem;
+    padding: 0 0.6rem;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    background: var(--surface-subtle);
+  }
+
+  .time-cell:focus-within {
+    border-color: var(--accent);
+    background: var(--surface);
+    outline: var(--focus-ring);
+    outline-offset: 1px;
+  }
+
+  .time-label {
+    font-size: 0.74rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
     color: var(--ink-muted);
+    white-space: nowrap;
+  }
+
+  .time-input {
+    flex: 1;
+    min-inline-size: 0;
+    border: 0;
+    background: transparent;
+    color: var(--ink);
+    font-size: 0.86rem;
+    font-weight: 600;
+    text-align: right;
+  }
+
+  .time-input:focus-visible {
+    outline: none;
+  }
+
+  @media (max-width: 520px) {
+    .time-cell {
+      flex-direction: column;
+      align-items: stretch;
+      gap: 0.1rem;
+      padding: 0.3rem 0.5rem;
+    }
+
+    .time-input {
+      text-align: left;
+    }
   }
 </style>

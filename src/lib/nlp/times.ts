@@ -292,6 +292,34 @@ export function parseTimeSpanInput(raw: string): TimeSpan | undefined {
 }
 
 /**
+ * Merge newly parsed procedure times into existing GroupTimes without overwriting
+ * individual fields the user has manually edited.
+ */
+export function mergeParsedTimes(
+  current: GroupTimes,
+  procedure: string,
+): GroupTimes {
+  const parsed = parseProcedureTimes(procedure);
+  const manualFields = current.manualFields ?? {};
+  const legacyAllManual = Boolean(current.manual && !current.manualFields);
+  const next: GroupTimes = {};
+
+  for (const kind of ['active', 'inactive', 'rest'] as const) {
+    const locked = legacyAllManual || Boolean(manualFields[kind]);
+    const val = locked ? current[kind] : parsed[kind];
+    if (val) next[kind] = val;
+  }
+
+  if (legacyAllManual) {
+    next.manual = true;
+  } else if (Object.values(manualFields).some(Boolean)) {
+    next.manualFields = { ...manualFields };
+  }
+
+  return next;
+}
+
+/**
  * Split a step's procedure prose into checkable non-empty lines, stripping leading bullets.
  */
 export function splitProcedureLines(procedure: string): string[] {

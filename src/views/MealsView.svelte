@@ -51,7 +51,7 @@
       id="new-meal-name"
       type="text"
       class="field"
-      placeholder="New meal (e.g. Thanksgiving, Sunday Dinner)"
+      placeholder="Meal name"
       bind:value={newName}
     />
     <button type="submit" class="btn btn-primary" disabled={creating}>

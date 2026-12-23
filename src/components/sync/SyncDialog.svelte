@@ -111,7 +111,7 @@
         <h2 class="sec-title">Device Sync</h2>
 
         {#if offline}
-          <p class="status">Offline — use .recipebook backup below.</p>
+          <p class="status">Offline</p>
         {:else if syncState.phase === 'waiting'}
           <div class="pair-box">
             <div class="code-display">

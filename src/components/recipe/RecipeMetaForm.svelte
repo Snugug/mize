@@ -43,7 +43,7 @@
         type="text"
         class="field"
         required
-        placeholder="Brown Butter, Sage, and Wild Mushroom Dressing"
+        placeholder="Name"
         value={name}
         oninput={(e) => onName((e.currentTarget as HTMLInputElement).value)}
       />
@@ -54,7 +54,7 @@
       <input
         type="text"
         class="field"
-        placeholder="URL or cookbook"
+        placeholder="URL or book"
         value={source}
         oninput={(e) => onSource((e.currentTarget as HTMLInputElement).value)}
       />
@@ -90,7 +90,7 @@
       <input
         type="text"
         class="field"
-        placeholder="Saucepan, large skillet, 13x9 baking dish"
+        placeholder="Skillet, saucepan"
         value={equipmentInput}
         oninput={(e) => onEquipment((e.currentTarget as HTMLInputElement).value)}
       />

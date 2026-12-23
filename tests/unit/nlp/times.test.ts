@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   formatTimeSpan,
   formatTimeSpanInput,
+  mergeParsedTimes,
   parseProcedureTimes,
   parseTimeSpanInput,
   splitProcedureLines,
@@ -153,5 +154,20 @@ describe('parseProcedureTimes', () => {
     expect(formatTimeSpanInput({ minMinutes: 1440, maxMinutes: 5760 })).toBe(
       '1 day–4 days',
     );
+  });
+
+  it('merges parsed times per field without overwriting manually set fields', () => {
+    const manualActive = {
+      active: { minMinutes: 10 },
+      manualFields: { active: true },
+    };
+    const merged = mergeParsedTimes(
+      manualActive,
+      'Chop vegetables, then simmer for 20 minutes and rest for 5 minutes.',
+    );
+    expect(merged.active).toEqual({ minMinutes: 10 });
+    expect(merged.inactive).toEqual({ minMinutes: 20 });
+    expect(merged.rest).toEqual({ minMinutes: 5 });
+    expect(merged.manualFields).toEqual({ active: true });
   });
 });
