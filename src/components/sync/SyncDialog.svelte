@@ -125,7 +125,7 @@
                 id="sync-code-input"
                 type="text"
                 class="field code-input"
-                placeholder="Enter other device code"
+                placeholder="Device code"
                 autocomplete="off"
                 spellcheck="false"
                 bind:value={peerCode}
@@ -186,14 +186,19 @@
           <p class="status-err" role="alert">{backupError}</p>
         {/if}
         <div class="backup-actions">
-          <button type="button" class="btn" onclick={handleExport}>
+          <button
+            type="button"
+            class="btn"
+            title="Export .recipebook"
+            onclick={handleExport}
+          >
             <Icon name="download" size={16} />
-            <span>Export .recipebook</span>
+            <span>Export</span>
           </button>
 
-          <label class="btn">
+          <label class="btn" title="Import .recipebook">
             <Icon name="upload" size={16} />
-            <span>Import .recipebook</span>
+            <span>Import</span>
             <input
               type="file"
               accept=".recipebook,application/json"
@@ -212,6 +217,7 @@
   .sync-body {
     display: grid;
     gap: var(--space-4);
+    container: sync / inline-size;
   }
 
   .sync-section {
@@ -236,15 +242,15 @@
 
   .code-text {
     font-family: var(--font-mono);
-    font-size: 1.55rem;
+    font-size: clamp(1.25rem, 6cqi, 1.55rem);
     font-weight: 700;
     letter-spacing: 0.12em;
     color: var(--ink);
   }
 
   .qr {
-    inline-size: 9.5rem;
-    block-size: 9.5rem;
+    inline-size: min(9.5rem, 100%);
+    aspect-ratio: 1;
     border-radius: var(--radius-sm);
     overflow: hidden;
     border: 1px solid var(--border);
@@ -259,14 +265,23 @@
 
   .connect-form {
     display: flex;
-    gap: 0.5rem;
+    gap: var(--space-2);
   }
 
   .code-input {
-    flex: 1;
+    flex: 1 1 0;
     min-inline-size: 0;
     font-family: var(--font-mono);
     text-transform: uppercase;
+  }
+
+  .code-input::placeholder {
+    font-family: var(--font-body);
+    text-transform: none;
+  }
+
+  .connect-form button {
+    flex-shrink: 0;
   }
 
   .status-box {
@@ -297,8 +312,18 @@
   }
 
   .backup-actions {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.5rem;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-2);
+  }
+
+  @container sync (inline-size < 14rem) {
+    .connect-form {
+      flex-direction: column;
+    }
+
+    .backup-actions {
+      grid-template-columns: 1fr;
+    }
   }
 </style>

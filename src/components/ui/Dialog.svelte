@@ -91,13 +91,13 @@
     background: var(--surface);
     color: var(--ink);
     box-shadow: var(--shadow-md);
-    inline-size: min(92vw, 30rem);
+    inline-size: min(92dvw, 30rem);
     max-block-size: min(88dvh, 44rem);
     overflow: hidden;
   }
 
   dialog.wide {
-    inline-size: min(94vw, 42rem);
+    inline-size: min(94dvw, 42rem);
   }
 
   dialog[open] {

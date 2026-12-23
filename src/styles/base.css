@@ -173,13 +173,24 @@ input[type='checkbox']:not(.sr-only):checked::before {
   transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
 }
 
-.btn:hover:not(:disabled) {
+.btn:hover:not(:disabled):not(:has(:disabled)) {
   background: var(--surface-subtle);
 }
 
-.btn:disabled {
+.btn:disabled,
+label.btn:has(:disabled) {
   opacity: 0.45;
   cursor: not-allowed;
+}
+
+label.btn {
+  cursor: pointer;
+}
+
+label.btn:has(:focus-visible) {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 4px var(--surface);
 }
 
 .btn-primary {
@@ -232,6 +243,11 @@ input[type='checkbox']:not(.sr-only):checked::before {
 }
 
 @media (max-width: 719px), (pointer: coarse) {
+  .btn,
+  .field {
+    min-block-size: 2.75rem;
+  }
+
   .btn-sm,
   .btn-icon {
     min-inline-size: 2.75rem;
