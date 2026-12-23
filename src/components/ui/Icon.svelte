@@ -7,6 +7,7 @@
   import cookingSvg from '@material-symbols/svg-400/rounded/cooking.svg?raw';
   import restaurantSvg from '@material-symbols/svg-400/rounded/restaurant.svg?raw';
   import shoppingCartSvg from '@material-symbols/svg-400/rounded/shopping_cart.svg?raw';
+  import shoppingCartFillSvg from '@material-symbols/svg-400/rounded/shopping_cart-fill.svg?raw';
   import syncSvg from '@material-symbols/svg-400/rounded/sync.svg?raw';
   import addSvg from '@material-symbols/svg-400/rounded/add.svg?raw';
   import editSvg from '@material-symbols/svg-400/rounded/edit.svg?raw';
@@ -16,8 +17,8 @@
   import searchSvg from '@material-symbols/svg-400/rounded/search.svg?raw';
   import closeSvg from '@material-symbols/svg-400/rounded/close.svg?raw';
   import checkSvg from '@material-symbols/svg-400/rounded/check.svg?raw';
-  import lightModeSvg from '@material-symbols/svg-400/rounded/light_mode.svg?raw';
-  import lightModeFillSvg from '@material-symbols/svg-400/rounded/light_mode-fill.svg?raw';
+  import coffeeSvgRaw from '@material-symbols/svg-400/rounded/coffee.svg?raw';
+  import coffeeFillSvgRaw from '@material-symbols/svg-400/rounded/coffee-fill.svg?raw';
   import restartAltSvg from '@material-symbols/svg-400/rounded/restart_alt.svg?raw';
   import arrowUpSvg from '@material-symbols/svg-400/rounded/keyboard_arrow_up.svg?raw';
   import arrowDownSvg from '@material-symbols/svg-400/rounded/keyboard_arrow_down.svg?raw';
@@ -35,6 +36,7 @@ import starFillSvg from '@material-symbols/svg-400/rounded/star-fill.svg?raw';
     | 'restaurant'
     | 'utensils'
     | 'cart'
+    | 'cart-filled'
     | 'sync'
     | 'plus'
     | 'edit'
@@ -44,8 +46,8 @@ import starFillSvg from '@material-symbols/svg-400/rounded/star-fill.svg?raw';
     | 'search'
     | 'close'
     | 'check'
-    | 'sun'
-    | 'sun-filled'
+    | 'coffee'
+    | 'coffee-filled'
     | 'reset'
     | 'up'
     | 'down'
@@ -66,12 +68,23 @@ import starFillSvg from '@material-symbols/svg-400/rounded/star-fill.svg?raw';
 
   const { name, size = 18 }: Props = $props();
 
+  const STEAM_PATHS =
+    '<path d="M302-900q-28-40 0-80t0-80M442-900q-28-45 0-90t0-90M582-900q-28-40 0-80t0-80" fill="none" stroke="currentColor" stroke-width="58" stroke-linecap="round"/>';
+  const coffeeSvg = coffeeSvgRaw.replace(
+    'viewBox="0 -960 960 960"',
+    'viewBox="0 -1110 1040 1040"',
+  );
+  const coffeeFilledSvg = coffeeFillSvgRaw
+    .replace('viewBox="0 -960 960 960"', 'viewBox="0 -1110 1040 1040"')
+    .replace('</svg>', `${STEAM_PATHS}</svg>`);
+
   const SVGS: Record<IconName, string> = {
     book: menuBookSvg,
     restaurant: restaurantSvg,
     utensils: skilletSvg,
     flame: cookingSvg,
     cart: shoppingCartSvg,
+    'cart-filled': shoppingCartFillSvg,
     sync: syncSvg,
     plus: addSvg,
     edit: editSvg,
@@ -81,8 +94,8 @@ import starFillSvg from '@material-symbols/svg-400/rounded/star-fill.svg?raw';
     search: searchSvg,
     close: closeSvg,
     check: checkSvg,
-    sun: lightModeSvg,
-    'sun-filled': lightModeFillSvg,
+    coffee: coffeeSvg,
+    'coffee-filled': coffeeFilledSvg,
     reset: restartAltSvg,
     up: arrowUpSvg,
     down: arrowDownSvg,

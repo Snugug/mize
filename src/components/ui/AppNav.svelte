@@ -64,7 +64,7 @@
           title="Keep screen awake"
           onclick={() => setWakeLock(!wakeLock.desired)}
         >
-          <Icon name={wakeLock.desired ? 'sun-filled' : 'sun'} size={19} />
+          <Icon name={wakeLock.desired ? 'coffee-filled' : 'coffee'} size={21} />
         </button>
       {/if}
 
@@ -172,9 +172,7 @@
   }
 
   .wake-btn[aria-pressed='true'] {
-    background: var(--caution-soft);
     color: var(--caution);
-    border-color: var(--caution-border);
   }
 
   @media (max-width: 520px) {

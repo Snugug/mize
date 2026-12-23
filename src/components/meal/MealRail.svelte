@@ -109,7 +109,7 @@
             title="Shop"
             onclick={handleSelectShop}
           >
-            <Icon name="cart" size={19} />
+            <Icon name={mode === 'shop' ? 'cart-filled' : 'cart'} size={19} />
           </button>
 
           <button
@@ -216,9 +216,7 @@
   }
 
   .shop-btn[aria-pressed='true'] {
-    background: var(--accent-soft);
     color: var(--accent);
-    border-color: var(--accent);
   }
 
   /* Wide (side-by-side Split Rail): hide <summary>, show editable name input above menu */
