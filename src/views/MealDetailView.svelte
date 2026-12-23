@@ -133,9 +133,11 @@
               onclick={() => (selectedRecipeId = recipe.id)}
             >
               <span>{recipe.name}</span>
-              {#if Math.abs(entry.scale - 1) > 0.01}
-                <span class="pill-scale tabular">{entry.scale}×</span>
-              {/if}
+              <span
+                class={['pill-scale', 'tabular', Math.abs(entry.scale - 1) <= 0.01 && 'unity']}
+              >
+                {entry.scale}×
+              </span>
             </button>
           {/each}
         </div>
@@ -238,8 +240,14 @@
   }
 
   .pill-scale {
+    min-inline-size: 3ch;
+    text-align: right;
     font-size: 0.78rem;
-    opacity: 0.9;
+    opacity: 0.92;
+  }
+
+  .pill-scale.unity {
+    opacity: 0.55;
   }
 
   .embedded-wrap {

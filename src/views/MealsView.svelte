@@ -73,9 +73,6 @@
               <a href={href(`/meal/${meal.id}`)} class="meal-title">
                 <h2>{meal.name}</h2>
               </a>
-              {#if meal.isActive}
-                <span class="chip chip-warm">Current Meal</span>
-              {/if}
             </div>
 
             <p class="meal-sub tabular">
@@ -95,18 +92,18 @@
               <Icon name="cart" size={15} />
               <span>Shop</span>
             </a>
-            {#if !meal.isActive}
-              <button
-                type="button"
-                class="btn btn-ghost btn-sm"
-                onclick={async () => {
-                  await activateMeal(meal.id);
-                  notify(`${meal.name} set as Current Meal`);
-                }}
-              >
-                Set Active
-              </button>
-            {/if}
+            <button
+              type="button"
+              class={['btn', 'btn-sm', meal.isActive ? 'btn-warm' : 'btn-ghost']}
+              aria-pressed={meal.isActive}
+              disabled={meal.isActive}
+              onclick={async () => {
+                await activateMeal(meal.id);
+                notify(`${meal.name} set as Current Meal`);
+              }}
+            >
+              Current
+            </button>
             <button
               type="button"
               class="btn btn-ghost btn-icon"

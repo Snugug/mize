@@ -194,7 +194,7 @@
 
           <label class="btn">
             <Icon name="upload" size={16} />
-            <span>{importing ? 'Importing…' : 'Import .recipebook'}</span>
+            <span>Import .recipebook</span>
             <input
               type="file"
               accept=".recipebook,application/json"

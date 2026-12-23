@@ -62,21 +62,24 @@
   <header class="ed-head">
     <div class="title-slot">
       <h1>{recipeId ? 'Edit Recipe' : 'New Recipe'}</h1>
-      {#if editor.hasActiveDraft}
-        <span class="chip chip-warm">Draft</span>
-      {/if}
+      <span
+        class={['chip', 'chip-warm', 'draft-slot', !editor.hasActiveDraft && 'slot-hidden']}
+        aria-hidden={!editor.hasActiveDraft}
+      >
+        Draft
+      </span>
     </div>
 
     <div class="ed-actions">
-      {#if editor.hasActiveDraft}
-        <button
-          type="button"
-          class="btn btn-ghost btn-sm"
-          onclick={() => editor.discardDraft()}
-        >
-          Discard
-        </button>
-      {/if}
+      <button
+        type="button"
+        class={['btn', 'btn-ghost', 'btn-sm', !editor.hasActiveDraft && 'slot-hidden']}
+        disabled={!editor.hasActiveDraft}
+        tabindex={editor.hasActiveDraft ? 0 : -1}
+        onclick={() => editor.discardDraft()}
+      >
+        Discard
+      </button>
 
       <button type="button" class="btn btn-sm" onclick={() => (pasteOpen = true)}>
         <Icon name="paste" size={15} />
@@ -234,9 +237,16 @@
     gap: var(--space-3);
   }
 
+  .slot-hidden {
+    visibility: hidden;
+    pointer-events: none;
+  }
+
   .danger-slot {
     display: flex;
     align-items: center;
+    justify-content: flex-end;
+    min-inline-size: 13rem;
     gap: 0.35rem;
   }
 </style>

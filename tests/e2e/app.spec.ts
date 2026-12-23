@@ -77,9 +77,17 @@ test.describe('Mise Recipe Web App E2E', () => {
     await butterRow.locator('input[type="checkbox"]').check();
     await expect(page.getByText('1 / 5 purchased')).toBeVisible();
 
-    // 4. Add Dressing to Current Meal, create a second recipe (Lobster Mac & Cheese) and add to Current Meal
-    await page.getByRole('button', { name: 'Add to Meal' }).click();
-    await expect(page.getByRole('button', { name: 'In Meal' })).toBeVisible();
+    // 4. Add Dressing to Current Meal — verify zero layout shift on Meal toggle & sibling buttons
+    const mealBtn = page.getByRole('button', { name: 'Meal', exact: true });
+    const editBtn = page.getByRole('button', { name: 'Edit', exact: true });
+    const mealBoxBefore = await mealBtn.boundingBox();
+    const editBoxBefore = await editBtn.boundingBox();
+    await mealBtn.click();
+    await expect(mealBtn).toHaveAttribute('aria-pressed', 'true');
+    const mealBoxAfter = await mealBtn.boundingBox();
+    const editBoxAfter = await editBtn.boundingBox();
+    expect(Math.abs(mealBoxBefore!.width - mealBoxAfter!.width)).toBeLessThanOrEqual(0.5);
+    expect(Math.abs(editBoxBefore!.x - editBoxAfter!.x)).toBeLessThanOrEqual(0.5);
 
     await page.getByRole('link', { name: 'Recipes' }).first().click();
     await page.getByRole('button', { name: 'New Recipe' }).click();
@@ -87,7 +95,7 @@ test.describe('Mise Recipe Web App E2E', () => {
     await page.getByLabel(/Recipe text/i).fill(MAC_MD);
     await page.getByRole('button', { name: 'Parse into Editor' }).click();
     await page.getByRole('button', { name: 'Save' }).click();
-    await page.getByRole('button', { name: 'Add to Meal' }).click();
+    await page.getByRole('button', { name: 'Meal', exact: true }).click();
 
     // 5. Verify filter bar on Recipes library (segmented radios, equipment popover, zero-shift reset)
     await page.getByRole('link', { name: 'Recipes' }).first().click();
@@ -199,7 +207,14 @@ test.describe('Mise Recipe Web App E2E', () => {
     await expect(procCheckboxes.first()).toBeChecked();
     await expect(procCheckboxes.nth(1)).not.toBeChecked();
 
-    // Layout stability check: toggling Cook -> Shop -> Cook and checking an item does not shift toolbar vertically
+    // Layout stability check: Keep Awake toggle, scaling, and Cook/Shop tabs cause 0px shift
+    const awakeBtn = page.getByRole('button', { name: 'Keep Awake' });
+    const awakeBefore = await awakeBtn.boundingBox();
+    await awakeBtn.click();
+    const awakeAfter = await awakeBtn.boundingBox();
+    expect(Math.abs(awakeBefore!.width - awakeAfter!.width)).toBeLessThanOrEqual(0.5);
+    expect(Math.abs(awakeBefore!.height - awakeAfter!.height)).toBeLessThanOrEqual(0.5);
+
     const toolbarBefore = await page.locator('.toolbar').boundingBox();
     await page.getByRole('button', { name: '2×' }).click();
     const toolbarAfterScale = await page.locator('.toolbar').boundingBox();
@@ -223,9 +238,17 @@ test.describe('Mise Recipe Web App E2E', () => {
   }) => {
     await page.goto('/');
 
-    // Start a new recipe, type in-progress work, wait for debounced draft save, then reload
+    // Start a new recipe, verify first keystroke does NOT shift Save/Cancel/Quick Paste
     await page.getByRole('button', { name: 'New Recipe' }).first().click();
+    const saveBtn = page.getByRole('button', { name: 'Save' });
+    const pasteBtn = page.getByRole('button', { name: 'Quick Paste' });
+    const saveBefore = await saveBtn.boundingBox();
+    const pasteBefore = await pasteBtn.boundingBox();
     await page.getByLabel('Recipe Name').fill('Unfinished Brioche');
+    const saveAfter = await saveBtn.boundingBox();
+    const pasteAfter = await pasteBtn.boundingBox();
+    expect(Math.abs(saveBefore!.x - saveAfter!.x)).toBeLessThanOrEqual(0.5);
+    expect(Math.abs(pasteBefore!.x - pasteAfter!.x)).toBeLessThanOrEqual(0.5);
     await page.locator('textarea[id^="ing-"]').fill('500g bread flour');
     await page.locator('textarea[id^="proc-"]').fill('Knead dough for 10 minutes.');
     await expect(page.locator('.title-slot').getByText('Draft')).toBeVisible();

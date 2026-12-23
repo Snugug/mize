@@ -43,10 +43,11 @@
       type="button"
       class={['btn', 'btn-sm', wakeLock.desired && 'btn-warm']}
       aria-pressed={wakeLock.desired}
+      title={wakeLock.desired ? 'Allow screen sleep' : 'Keep screen awake while cooking'}
       onclick={() => setWakeLock(!wakeLock.desired)}
     >
       <Icon name="sun" size={15} />
-      <span>{wakeLock.desired ? 'Screen Awake' : 'Keep Awake'}</span>
+      <span>Keep Awake</span>
     </button>
   {/if}
 

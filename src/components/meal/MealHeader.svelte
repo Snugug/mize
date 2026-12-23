@@ -42,13 +42,15 @@
 
 <div class="top-row">
   <div class="top-actions">
-    {#if !isActive}
-      <button type="button" class="btn btn-sm" onclick={onSetActive}>
-        Set Current
-      </button>
-    {:else}
-      <span class="chip chip-warm">Current Meal</span>
-    {/if}
+    <button
+      type="button"
+      class={['btn', 'btn-sm', isActive && 'btn-warm']}
+      aria-pressed={isActive}
+      disabled={isActive}
+      onclick={onSetActive}
+    >
+      Current Meal
+    </button>
 
     <button type="button" class="btn btn-primary btn-sm" onclick={onOpenPicker}>
       <Icon name="plus" size={15} />
@@ -141,6 +143,7 @@
     border-radius: var(--radius-md);
     background: transparent;
     color: var(--ink);
+    min-block-size: 2.75rem;
   }
 
   .title-btn:hover {
@@ -149,17 +152,22 @@
 
   .title-btn h1 {
     font-size: clamp(1.45rem, 3vw, 2rem);
+    line-height: 1.2;
   }
 
   .rename-form {
     flex: 1;
     max-inline-size: 24rem;
+    margin-inline-start: -0.4rem;
   }
 
   .rename-input {
     font-family: var(--font-serif);
-    font-size: 1.35rem;
+    font-size: clamp(1.45rem, 3vw, 2rem);
     font-weight: 650;
+    line-height: 1.2;
+    padding: 0.25rem 0.4rem;
+    min-block-size: 2.75rem;
   }
 
   .tablist {

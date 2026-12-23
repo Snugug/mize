@@ -91,10 +91,11 @@
         type="button"
         class={['btn', 'btn-sm', inMeal && 'btn-warm']}
         aria-pressed={inMeal}
+        title={inMeal ? 'Remove from Current Meal' : 'Add to Current Meal'}
         onclick={handleToggleMeal}
       >
         <Icon name={inMeal ? 'check' : 'plus'} size={15} />
-        <span>{inMeal ? 'In Meal' : 'Meal'}</span>
+        <span>Meal</span>
       </button>
 
       <a href={href(`/recipe/${recipe.id}?mode=shop`)} class="btn btn-ghost btn-sm" title="Shop View">

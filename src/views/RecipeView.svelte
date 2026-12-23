@@ -132,13 +132,14 @@
             type="button"
             class={['btn', 'btn-sm', inMeal && 'btn-warm']}
             aria-pressed={inMeal}
+            title={inMeal ? 'Remove from Current Meal' : 'Add to Current Meal'}
             onclick={async () => {
               const added = await toggleRecipeInActiveMeal(recipe.id, activeScale);
               notify(added ? 'Added to Current Meal' : 'Removed from Current Meal');
             }}
           >
             <Icon name={inMeal ? 'check' : 'plus'} size={15} />
-            <span>{inMeal ? 'In Meal' : 'Add to Meal'}</span>
+            <span>Meal</span>
           </button>
 
           <button
