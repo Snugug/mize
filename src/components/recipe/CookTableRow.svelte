@@ -69,19 +69,19 @@
           {/if}
 
           {#if hasTimes}
-            <div class="time-pills">
+            <div class="step-times">
               {#if group.times.active}
-                <span class="chip chip-active tabular">
+                <span class="time-item time-active tabular">
                   Active {formatTimeSpan(group.times.active)}
                 </span>
               {/if}
               {#if group.times.inactive}
-                <span class="chip chip-caution tabular">
+                <span class="time-item time-inactive tabular">
                   Inactive {formatTimeSpan(group.times.inactive)}
                 </span>
               {/if}
               {#if group.times.rest}
-                <span class="chip chip-rest tabular">
+                <span class="time-item time-rest tabular">
                   Rest {formatTimeSpan(group.times.rest)}
                 </span>
               {/if}
@@ -145,42 +145,45 @@
   }
 
   .step-head-row th {
-    padding: 0.6rem var(--space-4);
+    padding: var(--space-4) 0 0.45rem;
     text-align: left;
-    background: color-mix(in srgb, var(--surface-subtle) 75%, var(--surface));
-    border-block-end: 1px solid var(--border);
     font-weight: 700;
+    border-block-end: 1px solid color-mix(in srgb, var(--border) 60%, transparent);
   }
 
   .step-head-inner {
     display: flex;
     flex-wrap: wrap;
-    align-items: center;
+    align-items: baseline;
     justify-content: space-between;
-    gap: 0.5rem;
+    gap: 0.5rem 1rem;
   }
 
   .step-label {
     font-family: var(--font-serif);
-    font-size: 1rem;
+    font-size: 1.05rem;
     font-weight: 700;
     color: var(--ink);
   }
 
-  .time-pills {
+  .step-times {
     display: flex;
     flex-wrap: wrap;
-    gap: 0.35rem;
+    gap: 0.3rem 0.9rem;
   }
 
   .step-body-row td {
     vertical-align: top;
-    padding: var(--space-4);
+    padding: var(--space-3) 0 var(--space-4);
   }
 
   .cell-ing {
-    border-inline-end: 1px solid var(--border);
-    background: color-mix(in srgb, var(--surface-subtle) 35%, var(--surface));
+    padding-inline-end: var(--space-4);
+    border-inline-end: 1px solid color-mix(in srgb, var(--border) 70%, transparent);
+  }
+
+  .cell-proc {
+    padding-inline-start: var(--space-4);
   }
 
   .check-list {
@@ -200,20 +203,20 @@
   }
 
   input[type='checkbox'] {
-    inline-size: 1.15rem;
-    block-size: 1.15rem;
-    margin-block-start: 0.2rem;
+    inline-size: 1.1rem;
+    block-size: 1.1rem;
+    margin-block-start: 0.22rem;
     accent-color: var(--accent);
     flex-shrink: 0;
     cursor: pointer;
   }
 
   .row-text {
-    line-height: 1.45;
+    line-height: 1.48;
   }
 
   .proc-line {
-    line-height: 1.55;
+    line-height: 1.58;
     color: var(--ink);
   }
 
@@ -263,12 +266,17 @@
     }
 
     .step-body-row td {
-      padding: var(--space-3) var(--space-4);
+      padding: var(--space-3) 0;
     }
 
     .cell-ing {
+      padding-inline-end: 0;
       border-inline-end: 0;
       border-block-end: 1px dashed var(--border);
+    }
+
+    .cell-proc {
+      padding-inline-start: 0;
     }
 
     .check-row {
@@ -277,8 +285,8 @@
     }
 
     input[type='checkbox'] {
-      inline-size: 1.3rem;
-      block-size: 1.3rem;
+      inline-size: 1.25rem;
+      block-size: 1.25rem;
       margin-block-start: 0;
     }
   }

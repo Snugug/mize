@@ -63,7 +63,7 @@
     <div class="title-slot">
       <h1>{recipeId ? 'Edit Recipe' : 'New Recipe'}</h1>
       <span
-        class={['chip', 'chip-warm', 'draft-slot', !editor.hasActiveDraft && 'slot-hidden']}
+        class={['draft-slot', !editor.hasActiveDraft && 'slot-hidden']}
         aria-hidden={!editor.hasActiveDraft}
       >
         Draft
@@ -213,8 +213,16 @@
 
   .title-slot {
     display: flex;
-    align-items: center;
-    gap: 0.5rem;
+    align-items: baseline;
+    gap: 0.65rem;
+  }
+
+  .draft-slot {
+    font-size: 0.78rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--warm);
   }
 
   .ed-actions {

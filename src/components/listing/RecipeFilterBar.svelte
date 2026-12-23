@@ -181,10 +181,8 @@
 <style>
   .list-toolbar {
     --tb-height: 2.25rem;
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-lg);
-    padding: 0.55rem 0.75rem;
+    border-block-end: 1px solid var(--border);
+    padding-block: 0 0.75rem;
   }
 
   @media (max-width: 719px), (pointer: coarse) {

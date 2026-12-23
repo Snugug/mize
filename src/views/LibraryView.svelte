@@ -245,9 +245,8 @@
     display: grid;
     justify-items: center;
     gap: var(--space-3);
-    padding: 3.5rem var(--space-4);
-    border: 1px dashed var(--border-strong);
-    border-radius: var(--radius-lg);
+    padding: 3.5rem 0;
+    border-block: 1px solid var(--border);
     color: var(--ink-muted);
     text-align: center;
   }

@@ -138,10 +138,8 @@
 
 <style>
   .group-card {
-    border: 1px solid var(--border);
-    border-radius: var(--radius-lg);
-    background: var(--surface);
-    padding: var(--space-4);
+    border-block-start: 1px solid var(--border);
+    padding-block: var(--space-4) var(--space-2);
     display: grid;
     gap: var(--space-3);
   }
@@ -149,18 +147,13 @@
   .group-head {
     display: flex;
     align-items: center;
-    gap: 0.5rem;
+    gap: 0.65rem;
   }
 
   .step-num {
-    display: inline-grid;
-    place-items: center;
-    inline-size: 1.85rem;
-    block-size: 1.85rem;
-    border-radius: 50%;
-    background: var(--accent-soft);
+    min-inline-size: 1.4rem;
     color: var(--accent);
-    font-size: 0.85rem;
+    font-size: 0.9rem;
     font-weight: 700;
     flex-shrink: 0;
   }

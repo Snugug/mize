@@ -145,7 +145,7 @@
 
   .meal-list {
     display: grid;
-    gap: var(--space-3);
+    border-block-start: 1px solid var(--border);
   }
 
   .meal-card {
@@ -154,14 +154,12 @@
     align-items: center;
     justify-content: space-between;
     gap: var(--space-3);
-    padding: var(--space-4);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-lg);
-    background: var(--surface);
+    padding: var(--space-4) 0;
+    border-block-end: 1px solid var(--border);
   }
 
-  .meal-card.active {
-    border-color: var(--warm);
+  .meal-card.active .meal-title {
+    color: var(--warm);
   }
 
   .meal-main {
@@ -203,10 +201,9 @@
   }
 
   .empty {
-    padding: 3rem var(--space-4);
+    padding: 3rem 0;
     text-align: center;
     color: var(--ink-muted);
-    border: 1px dashed var(--border-strong);
-    border-radius: var(--radius-lg);
+    border-block: 1px solid var(--border);
   }
 </style>

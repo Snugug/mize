@@ -124,12 +124,9 @@
 
 <style>
   .meta-card {
-    border: 1px solid var(--border);
-    border-radius: var(--radius-lg);
-    background: var(--surface);
-    padding: var(--space-4);
     display: grid;
     gap: var(--space-3);
+    padding-block: var(--space-2) var(--space-3);
   }
 
   .meta-grid {

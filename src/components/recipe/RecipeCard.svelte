@@ -66,8 +66,8 @@
         type="button"
         class={['btn', 'btn-ghost', 'btn-icon', 'fav-btn', recipe.favorite && 'active']}
         aria-pressed={recipe.favorite}
-        aria-label={recipe.favorite ? 'Remove favorite' : 'Favorite'}
-        title={recipe.favorite ? 'Remove favorite' : 'Favorite'}
+        aria-label="Favorite"
+        title="Favorite"
         onclick={handleFav}
       >
         <Icon name={recipe.favorite ? 'heart-filled' : 'heart'} size={18} />
@@ -75,9 +75,11 @@
     </div>
 
     <div class="card-meta">
-      <span class="chip chip-diff">{recipe.difficulty}</span>
-      <span class="chip tabular">{scaleYield(recipe.yield, 1)}</span>
+      <span class="diff">{recipe.difficulty}</span>
+      <span class="dot" aria-hidden="true">·</span>
+      <span class="tabular">{scaleYield(recipe.yield, 1)}</span>
       {#if recipe.rating > 0}
+        <span class="dot" aria-hidden="true">·</span>
         <StarRating value={recipe.rating} readonly size="sm" label={`${recipe.name} rating`} />
       {/if}
     </div>
@@ -110,22 +112,16 @@
   .card {
     display: flex;
     flex-direction: column;
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-lg);
-    overflow: hidden;
-    box-shadow: var(--shadow-sm);
-    transition: border-color 120ms ease;
-  }
-
-  .card:hover {
-    border-color: var(--border-strong);
+    gap: 0.7rem;
+    padding-block-end: var(--space-4);
+    border-block-end: 1px solid var(--border);
   }
 
   .card-media {
     display: block;
     aspect-ratio: 16 / 10;
-    background: var(--surface-subtle);
+    border-radius: var(--radius-md);
+    background: var(--surface);
     overflow: hidden;
     text-decoration: none;
   }
@@ -142,10 +138,10 @@
     block-size: 100%;
     display: grid;
     place-items: center;
-    background: linear-gradient(135deg, var(--accent-soft), var(--surface-subtle));
-    color: var(--accent);
+    background: var(--surface);
+    color: var(--ink-faint);
     font-family: var(--font-serif);
-    font-size: 2.5rem;
+    font-size: 2.4rem;
     font-weight: 700;
   }
 
@@ -153,8 +149,7 @@
     flex: 1;
     display: flex;
     flex-direction: column;
-    gap: 0.55rem;
-    padding: var(--space-3) var(--space-4) var(--space-4);
+    gap: 0.35rem;
   }
 
   .card-top {
@@ -165,7 +160,7 @@
   }
 
   .card-title {
-    font-size: 1.1rem;
+    font-size: 1.15rem;
     line-height: 1.25;
   }
 
@@ -179,7 +174,7 @@
   }
 
   .fav-btn {
-    margin: -0.35rem -0.45rem 0 0;
+    margin: -0.35rem -0.4rem 0 0;
     color: var(--ink-faint);
   }
 
@@ -191,17 +186,29 @@
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 0.4rem;
+    gap: 0.35rem;
+    font-size: 0.85rem;
+    color: var(--ink-muted);
+  }
+
+  .diff {
+    text-transform: capitalize;
+    color: var(--ink);
+    font-weight: 550;
+  }
+
+  .dot {
+    color: var(--ink-faint);
   }
 
   .card-times {
-    font-size: 0.82rem;
-    color: var(--ink-muted);
+    font-size: 0.8rem;
+    color: var(--ink-faint);
   }
 
   .card-footer {
     margin-block-start: auto;
-    padding-block-start: 0.35rem;
+    padding-block-start: 0.45rem;
     display: flex;
     align-items: center;
     justify-content: space-between;

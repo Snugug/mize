@@ -197,7 +197,7 @@ test.describe('Mise Recipe Web App E2E', () => {
 
     await expect(page.getByRole('heading', { name: 'Tamago Egg Sandwiches' })).toBeVisible();
     await expect(page.locator('.hero .times-row')).toContainText('Active 5 min–10 min');
-    await expect(page.locator('.hero .times-row .chip-caution')).toContainText('Inactive 30 min–40 min');
+    await expect(page.locator('.hero .times-row .time-inactive')).toContainText('Inactive 30 min–40 min');
 
     // Step title spans full row without number prefix, and procedure formats fractions
     const stepHead = page.locator('.step-head-row th[colspan="2"]');

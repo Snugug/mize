@@ -48,7 +48,7 @@
   </label>
 
   {#if yieldSpec && currentTargetYield !== undefined}
-    <span class="divider" role="separator" aria-orientation="vertical"></span>
+    <span class="sep" aria-hidden="true">/</span>
     <label class="scale-field">
       <span class="sr-only">Target {yieldSpec.unit}</span>
       <input
@@ -70,55 +70,52 @@
 <style>
   .scale-bar {
     display: inline-flex;
-    align-items: stretch;
-    border: 1px solid var(--border-strong);
-    border-radius: var(--radius-md);
-    background: var(--surface);
-    overflow: hidden;
+    align-items: baseline;
+    gap: 0.55rem;
   }
 
   .scale-field {
     display: inline-flex;
-    align-items: center;
+    align-items: baseline;
     gap: 0.25rem;
-    padding: 0 0.55rem;
-    min-block-size: 2.25rem;
-    font-size: 0.85rem;
+    min-block-size: 2.2rem;
+    font-size: 0.88rem;
     color: var(--ink-muted);
-  }
-
-  .scale-field:focus-within {
-    background: var(--surface-subtle);
   }
 
   @media (max-width: 719px), (pointer: coarse) {
     .scale-field {
       min-block-size: 2.75rem;
+      align-items: center;
     }
   }
 
   .scale-input {
     inline-size: 3.1rem;
+    padding: 0.2rem 0.15rem;
     border: 0;
+    border-block-end: 1px solid var(--border-strong);
+    border-radius: 0;
     background: transparent;
     color: var(--ink);
-    font-weight: 600;
+    font-weight: 650;
     text-align: right;
+    transition: border-color 120ms ease;
+  }
+
+  .scale-input:hover {
+    border-block-end-color: var(--ink-muted);
   }
 
   .scale-input:focus-visible {
     outline: none;
+    border-block-end-color: var(--focus);
+    box-shadow: 0 1px 0 0 var(--focus);
   }
 
-  .scale-bar:focus-within {
-    outline: var(--focus-ring);
-    outline-offset: 1px;
-  }
-
-  .divider {
-    inline-size: 1px;
-    border-inline-start: 1px solid var(--border);
-    margin-block: 0.35rem;
+  .sep {
+    color: var(--ink-faint);
+    font-size: 0.85rem;
   }
 
   .suffix {

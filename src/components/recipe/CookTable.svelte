@@ -1,6 +1,6 @@
 <script lang="ts">
   /**
-   * Grouped side-by-side recipe table following modern-web-guidance: responsive-table.
+   * Open editorial grouped recipe table following modern-web-guidance: responsive-table.
    * Each step renders as its own semantic <tbody> with a full-width step header row.
    */
   import type { RecipeGroup } from '$lib/types';
@@ -62,9 +62,6 @@
 <style>
   .table-wrapper {
     container-type: inline-size;
-    border: 1px solid var(--border);
-    border-radius: var(--radius-lg);
-    background: var(--surface);
     overflow: auto;
   }
 
@@ -78,23 +75,25 @@
     position: sticky;
     inset-block-start: 0;
     z-index: 2;
-    padding: 0.7rem var(--space-4);
+    padding: 0.55rem 0;
     text-align: left;
-    font-size: 0.8rem;
+    font-size: 0.75rem;
     font-weight: 700;
-    letter-spacing: 0.04em;
+    letter-spacing: 0.06em;
     text-transform: uppercase;
-    color: var(--ink-muted);
-    background: var(--surface-subtle);
-    border-block-end: 1px solid var(--border);
+    color: var(--ink-faint);
+    background: var(--bg);
+    border-block-end: 1px solid var(--border-strong);
   }
 
   .col-ing {
-    inline-size: 40%;
+    inline-size: 38%;
+    padding-inline-end: var(--space-4);
   }
 
   .col-proc {
-    inline-size: 60%;
+    inline-size: 62%;
+    padding-inline-start: var(--space-4);
   }
 
   @container (width < 600px) {

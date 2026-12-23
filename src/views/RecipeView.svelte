@@ -315,8 +315,8 @@
     content: '';
     position: absolute;
     inset-inline: 0.3rem;
-    inset-block-end: -0.4rem;
-    border-block-end: 3px solid var(--accent);
+    inset-block-end: 0;
+    border-block-end: 2.5px solid var(--accent);
   }
 
   .missing {
