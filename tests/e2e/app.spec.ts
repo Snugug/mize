@@ -89,7 +89,22 @@ test.describe('Mise Recipe Web App E2E', () => {
     await page.getByRole('button', { name: 'Save' }).click();
     await page.getByRole('button', { name: 'Add to Meal' }).click();
 
-    // 5. Open Current Meal — flip between recipes & check combined shopping list
+    // 5. Verify filter bar on Recipes library (segmented radios, equipment popover, zero-shift reset)
+    await page.getByRole('link', { name: 'Recipes' }).first().click();
+    const filterBar = page.locator('search.list-toolbar');
+    await expect(filterBar).toBeVisible();
+    await expect(filterBar.locator('.count')).toContainText('2 / 2');
+    const barBefore = await filterBar.boundingBox();
+    await filterBar.getByRole('button', { name: 'Equipment' }).click();
+    await page.getByRole('group', { name: 'Filter by equipment' }).getByText('Saucepan').click();
+    await expect(filterBar.locator('.count')).toContainText('1 / 2');
+    await expect(filterBar.locator('.dd-badge')).toHaveText('1');
+    const barAfter = await filterBar.boundingBox();
+    expect(Math.abs(barBefore!.height - barAfter!.height)).toBeLessThanOrEqual(1);
+    await filterBar.getByRole('button', { name: 'Reset filters' }).click();
+    await expect(filterBar.locator('.count')).toContainText('2 / 2');
+
+    // 6. Open Current Meal — flip between recipes & check combined shopping list
     await page.getByRole('button', { name: /Current Meal/i }).click();
     await expect(
       page.getByRole('tab', { name: /Brown Butter/i }),

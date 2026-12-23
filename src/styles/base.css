@@ -197,19 +197,19 @@ button {
 .chip-active {
   background: var(--active-time-soft);
   color: var(--active-time);
-  border-color: transparent;
+  border-color: var(--active-time-border);
 }
 
 .chip-caution {
   background: var(--caution-soft);
   color: var(--caution);
-  border-color: transparent;
+  border-color: var(--caution-border);
 }
 
 .chip-rest {
   background: var(--rest-time-soft);
   color: var(--rest-time);
-  border-color: transparent;
+  border-color: var(--rest-time-border);
 }
 
 .chip-warm {

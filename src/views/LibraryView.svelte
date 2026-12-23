@@ -1,8 +1,12 @@
 <script lang="ts">
   import { cookbook, hasDraft } from '$lib/state/cookbook.svelte';
   import { navigate } from '$lib/state/router.svelte';
-  import type { Difficulty } from '$lib/types';
+  import type { Difficulty, RecipeRecord } from '$lib/types';
   import Icon from '$components/ui/Icon.svelte';
+  import RecipeFilterBar, {
+    type SortDim,
+    type SortDir,
+  } from '$components/listing/RecipeFilterBar.svelte';
   import RecipeCard from '$components/recipe/RecipeCard.svelte';
 
   interface Props {
@@ -14,32 +18,131 @@
   let query = $state('');
   let onlyFavorites = $state(false);
   let difficulty = $state<'' | Difficulty>('');
-  let minRating = $state(0);
-  let sortBy = $state<'recent' | 'name' | 'rating'>('recent');
+  let minRating = $state<'' | '3' | '4' | '4.5'>('');
+  let selectedEquipment = $state<string[]>([]);
+  let sortDim = $state<SortDim>('recent');
+  let sortDir = $state<SortDir>('desc');
+
+  function matchesQuery(r: RecipeRecord, q: string): boolean {
+    if (!q) return true;
+    if (r.name.toLowerCase().includes(q)) return true;
+    if (r.source.toLowerCase().includes(q)) return true;
+    if (r.equipment.some((eq) => eq.toLowerCase().includes(q))) return true;
+    return r.groups.some(
+      (g) =>
+        g.procedure.toLowerCase().includes(q) ||
+        g.ingredients.some((i) => i.raw.toLowerCase().includes(q)),
+    );
+  }
+
+  function matchesAll(
+    r: RecipeRecord,
+    opts: {
+      ignoreDifficulty?: boolean;
+      ignoreRating?: boolean;
+      ignoreEquipment?: boolean;
+    } = {},
+  ): boolean {
+    const q = query.trim().toLowerCase();
+    if (!matchesQuery(r, q)) return false;
+    if (onlyFavorites && !r.favorite) return false;
+    if (!opts.ignoreDifficulty && difficulty && r.difficulty !== difficulty) {
+      return false;
+    }
+    if (!opts.ignoreRating && minRating && r.rating < Number(minRating)) {
+      return false;
+    }
+    if (!opts.ignoreEquipment && selectedEquipment.length > 0) {
+      const rEq = new Set(r.equipment.map((e) => e.toLowerCase()));
+      if (!selectedEquipment.some((sel) => rEq.has(sel))) return false;
+    }
+    return true;
+  }
+
+  const difficultyDisabled = $derived.by(() => {
+    const base = cookbook.recipes.filter((r) =>
+      matchesAll(r, { ignoreDifficulty: true }),
+    );
+    return {
+      easy: !base.some((r) => r.difficulty === 'easy'),
+      medium: !base.some((r) => r.difficulty === 'medium'),
+      hard: !base.some((r) => r.difficulty === 'hard'),
+    };
+  });
+
+  const ratingDisabled = $derived.by(() => {
+    const base = cookbook.recipes.filter((r) =>
+      matchesAll(r, { ignoreRating: true }),
+    );
+    return {
+      '3': !base.some((r) => r.rating >= 3),
+      '4': !base.some((r) => r.rating >= 4),
+      '4.5': !base.some((r) => r.rating >= 4.5),
+    };
+  });
+
+  const equipmentOptions = $derived.by(() => {
+    const seen = new Map<string, string>();
+    for (const r of cookbook.recipes) {
+      for (const eq of r.equipment) {
+        const key = eq.trim().toLowerCase();
+        if (key && !seen.has(key)) seen.set(key, eq.trim());
+      }
+    }
+    const base = cookbook.recipes.filter((r) =>
+      matchesAll(r, { ignoreEquipment: true }),
+    );
+    return [...seen.entries()]
+      .sort((a, b) => a[1].localeCompare(b[1]))
+      .map(([value, label]) => ({
+        value,
+        label,
+        disabled: !base.some((r) =>
+          r.equipment.some((e) => e.trim().toLowerCase() === value),
+        ),
+      }));
+  });
 
   const filtered = $derived.by(() => {
-    const q = query.trim().toLowerCase();
-    const list = cookbook.recipes.filter((r) => {
-      if (onlyFavorites && !r.favorite) return false;
-      if (difficulty && r.difficulty !== difficulty) return false;
-      if (minRating > 0 && r.rating < minRating) return false;
-      if (!q) return true;
-      if (r.name.toLowerCase().includes(q)) return true;
-      if (r.source.toLowerCase().includes(q)) return true;
-      if (r.equipment.some((eq) => eq.toLowerCase().includes(q))) return true;
-      return r.groups.some(
-        (g) =>
-          g.procedure.toLowerCase().includes(q) ||
-          g.ingredients.some((i) => i.raw.toLowerCase().includes(q)),
-      );
-    });
-
+    const list = cookbook.recipes.filter((r) => matchesAll(r));
+    const dir = sortDir === 'asc' ? 1 : -1;
     return list.toSorted((a, b) => {
-      if (sortBy === 'name') return a.name.localeCompare(b.name);
-      if (sortBy === 'rating') return b.rating - a.rating || b.updatedAt - a.updatedAt;
-      return b.updatedAt - a.updatedAt;
+      if (sortDim === 'name') return a.name.localeCompare(b.name) * dir;
+      if (sortDim === 'rating') {
+        return (a.rating - b.rating) * dir || (b.updatedAt - a.updatedAt);
+      }
+      return (a.updatedAt - b.updatedAt) * dir;
     });
   });
+
+  const hasFilters = $derived(
+    Boolean(
+      query.trim() ||
+        onlyFavorites ||
+        difficulty ||
+        minRating ||
+        selectedEquipment.length > 0,
+    ),
+  );
+
+  function resetFilters(): void {
+    query = '';
+    onlyFavorites = false;
+    difficulty = '';
+    minRating = '';
+    selectedEquipment = [];
+  }
+
+  function toggleEquipment(val: string): void {
+    selectedEquipment = selectedEquipment.includes(val)
+      ? selectedEquipment.filter((e) => e !== val)
+      : [...selectedEquipment, val];
+  }
+
+  function handleSortDim(next: SortDim): void {
+    sortDim = next;
+    sortDir = next === 'name' ? 'asc' : 'desc';
+  }
 </script>
 
 <section class="library" aria-label="Recipes">
@@ -56,58 +159,29 @@
   </header>
 
   {#if cookbook.recipes.length > 0}
-    <div class="controls">
-      <div class="search-box">
-        <Icon name="search" size={17} />
-        <input
-          type="search"
-          class="search-input"
-          placeholder="Search"
-          aria-label="Search recipes"
-          bind:value={query}
-        />
-      </div>
-
-      <div class="filters">
-        <button
-          type="button"
-          class={['btn', 'btn-sm', onlyFavorites && 'btn-warm']}
-          aria-pressed={onlyFavorites}
-          onclick={() => (onlyFavorites = !onlyFavorites)}
-        >
-          <Icon name={onlyFavorites ? 'heart-filled' : 'heart'} size={15} />
-          <span>Favorites</span>
-        </button>
-
-        <select
-          class="select-sm"
-          aria-label="Difficulty filter"
-          bind:value={difficulty}
-        >
-          <option value="">All levels</option>
-          <option value="easy">Easy</option>
-          <option value="medium">Medium</option>
-          <option value="hard">Hard</option>
-        </select>
-
-        <select
-          class="select-sm"
-          aria-label="Minimum rating filter"
-          bind:value={minRating}
-        >
-          <option value={0}>Any rating</option>
-          <option value={3}>3+ stars</option>
-          <option value={4}>4+ stars</option>
-          <option value={4.5}>4.5+ stars</option>
-        </select>
-
-        <select class="select-sm" aria-label="Sort recipes" bind:value={sortBy}>
-          <option value="recent">Recent</option>
-          <option value="name">A–Z</option>
-          <option value="rating">Top rated</option>
-        </select>
-      </div>
-    </div>
+    <RecipeFilterBar
+      {query}
+      {onlyFavorites}
+      {difficulty}
+      {minRating}
+      {selectedEquipment}
+      {equipmentOptions}
+      {difficultyDisabled}
+      {ratingDisabled}
+      {sortDim}
+      {sortDir}
+      shownCount={filtered.length}
+      totalCount={cookbook.recipes.length}
+      {hasFilters}
+      onQuery={(v) => (query = v)}
+      onToggleFavorites={() => (onlyFavorites = !onlyFavorites)}
+      onDifficulty={(v) => (difficulty = v)}
+      onMinRating={(v) => (minRating = v)}
+      onToggleEquipment={toggleEquipment}
+      onSortDim={handleSortDim}
+      onToggleSortDir={() => (sortDir = sortDir === 'asc' ? 'desc' : 'asc')}
+      onReset={resetFilters}
+    />
 
     {#if filtered.length > 0}
       <div class="grid">
@@ -118,17 +192,8 @@
     {:else}
       <div class="empty">
         <p>No matching recipes.</p>
-        <button
-          type="button"
-          class="btn btn-sm"
-          onclick={() => {
-            query = '';
-            onlyFavorites = false;
-            difficulty = '';
-            minRating = 0;
-          }}
-        >
-          Clear filters
+        <button type="button" class="btn btn-sm" onclick={resetFilters}>
+          Reset filters
         </button>
       </div>
     {/if}
@@ -168,58 +233,6 @@
 
   .head h1 {
     font-size: clamp(1.5rem, 3vw, 2rem);
-  }
-
-  .controls {
-    display: grid;
-    gap: var(--space-3);
-  }
-
-  .search-box {
-    display: flex;
-    align-items: center;
-    gap: 0.55rem;
-    padding-inline: 0.75rem;
-    min-block-size: 2.75rem;
-    border: 1px solid var(--border-strong);
-    border-radius: var(--radius-md);
-    background: var(--surface);
-    color: var(--ink-muted);
-  }
-
-  .search-box:focus-within {
-    outline: var(--focus-ring);
-    outline-offset: 1px;
-    border-color: var(--accent);
-  }
-
-  .search-input {
-    flex: 1;
-    border: 0;
-    background: transparent;
-    color: var(--ink);
-    min-inline-size: 0;
-  }
-
-  .search-input:focus-visible {
-    outline: none;
-  }
-
-  .filters {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.5rem;
-  }
-
-  .select-sm {
-    min-block-size: 2.25rem;
-    padding: 0.25rem 0.65rem;
-    border: 1px solid var(--border-strong);
-    border-radius: var(--radius-md);
-    background: var(--surface);
-    color: var(--ink);
-    font-size: 0.85rem;
   }
 
   .grid {

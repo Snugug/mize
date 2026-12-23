@@ -25,6 +25,7 @@
   import downloadSvg from '@material-symbols/svg-400/rounded/download.svg?raw';
   import openInNewSvg from '@material-symbols/svg-400/rounded/open_in_new.svg?raw';
   import photoCameraSvg from '@material-symbols/svg-400/rounded/photo_camera.svg?raw';
+import starFillSvg from '@material-symbols/svg-400/rounded/star-fill.svg?raw';
 
   export type IconName =
     | 'book'
@@ -49,7 +50,8 @@
     | 'link'
     | 'flame'
     | 'camera'
-    | 'list';
+    | 'list'
+    | 'star';
 
   interface Props {
     name: IconName;
@@ -82,6 +84,7 @@
     download: downloadSvg,
     link: openInNewSvg,
     camera: photoCameraSvg,
+    star: starFillSvg,
   };
 </script>
 
