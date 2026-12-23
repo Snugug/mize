@@ -122,8 +122,13 @@ export async function createMeal(name: string): Promise<MealRecord> {
 export async function saveMeal(meal: MealRecord): Promise<void> {
   const plain: MealRecord = structuredClone($state.snapshot(meal));
   plain.updatedAt = Date.now();
+  const exists = cookbook.meals.some((m) => m.id === plain.id);
+  cookbook.meals = (
+    exists
+      ? cookbook.meals.map((m) => (m.id === plain.id ? plain : m))
+      : [...cookbook.meals, plain]
+  ).sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
   await database.putMeal(plain);
-  await loadCookbook();
 }
 
 export async function removeMeal(id: string): Promise<void> {

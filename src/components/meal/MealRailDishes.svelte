@@ -94,8 +94,12 @@
   }
 
   .rail-row:hover {
-    background: color-mix(in srgb, var(--spine-gold) 26%, var(--surface));
-    color: var(--ink);
+    background: var(--surface-bright);
+    color: var(--accent);
+  }
+
+  .rail-row:hover::before {
+    opacity: 0.45;
   }
 
   .rail-row[aria-current='true'] {
@@ -108,7 +112,8 @@
   }
 
   .rail-row[aria-current='true']:hover {
-    background: color-mix(in srgb, var(--spine-gold) 26%, var(--surface));
+    background: var(--surface-bright);
+    color: var(--accent);
   }
 
   .rail-row-title {
@@ -119,6 +124,10 @@
 
   .rail-row[aria-current='true'] .rail-row-title {
     color: var(--ink);
+  }
+
+  .rail-row[aria-current='true']:hover .rail-row-title {
+    color: var(--accent);
   }
 
   .rail-row-meta {

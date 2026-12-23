@@ -8,6 +8,8 @@
   interface Props {
     items: AggregatedIngredient[];
     checkedKeys: string[];
+    title?: string;
+    showBar?: boolean;
     showSources?: boolean;
     onToggle: (canonicalKey: string) => void;
     onReset: () => void;
@@ -16,6 +18,8 @@
   const {
     items,
     checkedKeys,
+    title,
+    showBar = true,
     showSources = false,
     onToggle,
     onReset,
@@ -28,21 +32,24 @@
 </script>
 
 <div class="shop-wrap">
-  <div class="shop-bar">
-    <span class="progress tabular">
-      {purchasedCount} / {items.length} purchased
-    </span>
+  {#if showBar}
+    <div class="shop-bar">
+      {#if title}
+        <h2 class="shop-title">{title}</h2>
+      {/if}
 
-    <button
-      type="button"
-      class="btn btn-ghost btn-sm reset-btn"
-      disabled={purchasedCount === 0}
-      onclick={onReset}
-    >
-      <Icon name="reset" size={15} />
-      <span>Reset</span>
-    </button>
-  </div>
+      <button
+        type="button"
+        class="btn btn-ghost btn-icon reset-btn"
+        aria-label="Reset purchased items"
+        title="Reset purchased items"
+        disabled={purchasedCount === 0}
+        onclick={onReset}
+      >
+        <Icon name="reset" size={17} />
+      </button>
+    </div>
+  {/if}
 
   {#if items.length === 0}
     <p class="empty">No ingredients.</p>
@@ -56,22 +63,30 @@
               checked={checkedSet.has(item.canonicalKey)}
               onchange={() => onToggle(item.canonicalKey)}
             />
-            <span class="shop-amount tabular">
-              {item.alternatives ? 'Either' : item.amountSummary || '—'}
-            </span>
-            <span class="shop-name">
-              {#if item.alternatives}
-                <span class="alt-choice">
-                  {#each item.alternatives as alt, i}
-                    {#if i > 0}{' '}<em class="or-sep">or</em>{' '}{/if}{#if alt.amountSummary}<strong class="alt-qty tabular">{alt.amountSummary}</strong>{' '}{/if}{alt.displayName}
-                  {/each}
-                </span>
-              {:else}
-                <span>{item.displayName}</span>
-              {/if}
-              {#if showSources && item.sources.length > 0}
-                <span class="sources">{item.sources.join(' · ')}</span>
-              {/if}
+            <span class="shop-item-body">
+              <span
+                class={[
+                  'shop-amount',
+                  'tabular',
+                  !(item.alternatives || item.amountSummary) && 'empty-amt',
+                ]}
+              >
+                {item.alternatives ? 'Either' : item.amountSummary || '—'}
+              </span>
+              <span class="shop-name">
+                {#if item.alternatives}
+                  <span class="alt-choice">
+                    {#each item.alternatives as alt, i}
+                      {#if i > 0}{' '}<em class="or-sep">or</em>{' '}{/if}{#if alt.amountSummary}<strong class="alt-qty tabular">{alt.amountSummary}</strong>{' '}{/if}{alt.displayName}
+                    {/each}
+                  </span>
+                {:else}
+                  <span>{item.displayName}</span>
+                {/if}
+                {#if showSources && item.sources.length > 0}
+                  <span class="sources">{item.sources.join(' · ')}</span>
+                {/if}
+              </span>
             </span>
           </label>
         </li>
@@ -82,6 +97,7 @@
 
 <style>
   .shop-wrap {
+    container-type: inline-size;
     display: grid;
     gap: var(--space-3);
   }
@@ -90,13 +106,18 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    min-block-size: 2.4rem;
+    gap: 0.6rem;
   }
 
-  .progress {
-    font-size: 0.88rem;
-    font-weight: var(--font-body-bold-weight);
-    color: var(--ink-muted);
+  .shop-title {
+    font-family: var(--font-title);
+    font-weight: var(--font-title-weight);
+    font-synthesis-weight: none;
+    font-size: clamp(1.35rem, 2.3vw, 1.65rem);
+  }
+
+  .reset-btn {
+    margin-inline-start: auto;
   }
 
   .reset-btn:disabled {
@@ -107,10 +128,19 @@
     list-style: none;
     margin: 0;
     padding: 0;
+    display: grid;
+    grid-template-columns: auto fit-content(5.5rem) minmax(0, 1fr);
     border: 1.5px solid var(--border-strong);
     border-radius: var(--radius-md);
     background: var(--surface);
     overflow: hidden;
+  }
+
+  .shop-row {
+    grid-column: 1 / -1;
+    display: grid;
+    grid-template-columns: auto minmax(3rem, 5rem) minmax(0, 1fr);
+    grid-template-columns: subgrid;
   }
 
   .shop-row:not(:last-child) {
@@ -118,30 +148,47 @@
   }
 
   .shop-label {
+    grid-column: 1 / -1;
     display: grid;
-    grid-template-columns: auto minmax(5.5rem, 8.5rem) 1fr;
-    align-items: center;
-    gap: 0.75rem;
-    min-block-size: 3rem;
+    grid-template-columns: auto minmax(3rem, 5rem) minmax(0, 1fr);
+    grid-template-columns: subgrid;
+    align-items: start;
+    column-gap: 0.65rem;
+    min-block-size: 2.85rem;
     padding: 0.65rem var(--space-4);
     cursor: pointer;
+    transition: background-color 120ms ease;
   }
 
   .shop-label:hover {
-    background: var(--surface-subtle);
+    background: var(--surface-bright);
+  }
+
+  .shop-label:hover input[type='checkbox']:not(:checked) {
+    border-color: var(--accent);
+  }
+
+  .shop-row:not(.done) .shop-label:hover .shop-name {
+    color: var(--accent);
   }
 
   input[type='checkbox'] {
     inline-size: 1.25rem;
     block-size: 1.25rem;
+    margin-block-start: 0.1rem;
     accent-color: var(--accent);
     cursor: pointer;
+  }
+
+  .shop-item-body {
+    display: contents;
   }
 
   .shop-amount {
     font-weight: var(--font-body-bold-weight);
     color: var(--accent);
-    font-size: 0.94rem;
+    font-size: 0.92rem;
+    line-height: 1.4;
   }
 
   .shop-name {
@@ -149,6 +196,8 @@
     flex-direction: column;
     gap: 0.1rem;
     min-inline-size: 0;
+    line-height: 1.4;
+    transition: color 120ms ease;
   }
 
   .sources {
@@ -176,5 +225,44 @@
     text-align: center;
     color: var(--ink-muted);
     border-block: 1px solid var(--border);
+  }
+
+  @container (width < 480px) {
+    .shop-list,
+    .shop-row {
+      display: block;
+    }
+
+    .shop-label {
+      display: grid;
+      grid-template-columns: auto minmax(0, 1fr);
+      align-items: start;
+      gap: 0.6rem;
+      padding: 0.6rem 0.75rem;
+    }
+
+    .shop-item-body {
+      display: block;
+      min-inline-size: 0;
+      line-height: 1.4;
+    }
+
+    .shop-amount {
+      display: inline;
+      margin-inline-end: 0.35rem;
+    }
+
+    .shop-amount.empty-amt {
+      display: none;
+    }
+
+    .shop-name {
+      display: inline;
+    }
+
+    .sources {
+      display: block;
+      margin-block-start: 0.12rem;
+    }
   }
 </style>

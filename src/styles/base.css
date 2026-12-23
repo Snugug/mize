@@ -174,7 +174,9 @@ input[type='checkbox']:not(.sr-only):checked::before {
 }
 
 .btn:hover:not(:disabled):not(:has(:disabled)) {
-  background: var(--surface-subtle);
+  background: var(--surface-bright);
+  border-color: var(--accent);
+  color: var(--accent);
 }
 
 .btn:disabled,
@@ -202,6 +204,7 @@ label.btn:has(:focus-visible) {
 .btn-primary:hover:not(:disabled) {
   background: var(--accent-hover);
   border-color: var(--accent-hover);
+  color: var(--accent-ink);
 }
 
 .btn-accent-soft {
@@ -211,7 +214,9 @@ label.btn:has(:focus-visible) {
 }
 
 .btn-accent-soft:hover:not(:disabled) {
-  background: var(--spine-gold-soft);
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-ink);
 }
 
 .btn-danger {
@@ -220,14 +225,21 @@ label.btn:has(:focus-visible) {
   border-color: var(--danger);
 }
 
+.btn-danger:hover:not(:disabled) {
+  background: var(--danger);
+  border-color: var(--danger);
+  color: var(--accent-ink);
+}
+
 .btn-ghost {
   background: transparent;
   border-color: transparent;
 }
 
 .btn-ghost:hover:not(:disabled) {
-  background: var(--surface-subtle);
-  border-color: var(--border);
+  background: transparent;
+  border-color: var(--accent);
+  color: var(--accent);
 }
 
 .btn-icon {

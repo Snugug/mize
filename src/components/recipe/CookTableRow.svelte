@@ -187,10 +187,10 @@
 
   .cell-ing {
     border-inline-end: 1px solid var(--border);
-    background: color-mix(in srgb, var(--surface-subtle) 35%, var(--surface));
   }
 
-  .cell-proc {
+  .cell-proc,
+  .cell-ing {
     background: var(--surface);
   }
 
@@ -278,8 +278,18 @@
     }
 
     .cell-ing {
+      position: relative;
       border-inline-end: 0;
+      border-block-end: 0;
+    }
+
+    .cell-ing::after {
+      content: '';
+      position: absolute;
+      inset-inline: var(--space-4);
+      inset-block-end: 0;
       border-block-end: 1px dashed var(--border);
+      pointer-events: none;
     }
 
     .cell-ing::before,

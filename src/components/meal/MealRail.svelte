@@ -208,14 +208,25 @@
   }
 
   .grocery-btn:hover {
-    background: color-mix(in srgb, var(--spine-gold) 26%, var(--surface));
-    border-color: var(--border-strong);
+    background: var(--surface-bright);
+    border-color: var(--accent);
+    color: var(--accent);
+  }
+
+  .grocery-btn:hover::before {
+    opacity: 0.45;
   }
 
   .grocery-btn[aria-pressed='true'] {
     background: transparent;
     border-color: var(--border-strong);
     color: var(--ink);
+  }
+
+  .grocery-btn[aria-pressed='true']:hover {
+    background: var(--surface-bright);
+    border-color: var(--accent);
+    color: var(--accent);
   }
 
   .grocery-btn[aria-pressed='true']::before {
@@ -232,12 +243,14 @@
     border-radius: var(--radius-md);
     background: transparent;
     color: var(--ink);
-    transition: background-color 120ms ease, border-color 120ms ease;
+    transition: background-color 120ms ease, border-color 120ms ease,
+      color 120ms ease;
   }
 
   .add-btn:hover {
-    background: color-mix(in srgb, var(--spine-gold) 26%, var(--surface));
-    border-color: var(--border-strong);
+    background: var(--surface-bright);
+    border-color: var(--accent);
+    color: var(--accent);
   }
 
   /* Wide: Band & Spine boxed rail */

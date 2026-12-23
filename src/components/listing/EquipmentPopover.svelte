@@ -86,8 +86,9 @@
   }
 
   .dd-btn:hover {
-    background: var(--surface-hover);
-    border-color: var(--focus);
+    background: var(--surface-bright);
+    border-color: var(--accent);
+    color: var(--accent);
   }
 
   .caret {
@@ -178,7 +179,9 @@
   }
 
   .pop-chip:not(:has(input:checked)):not(:has(input:disabled)):hover {
-    background: var(--surface-subtle);
+    background: var(--surface-bright);
+    border-color: var(--accent);
+    color: var(--accent);
   }
 
   .pop-chip:has(input:checked) {

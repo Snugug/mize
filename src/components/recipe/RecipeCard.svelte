@@ -220,6 +220,11 @@
     color: var(--favorite);
   }
 
+  .fav-btn.active:hover {
+    color: var(--favorite);
+    border-color: var(--favorite);
+  }
+
   .card-ledger {
     display: flex;
     flex-wrap: wrap;

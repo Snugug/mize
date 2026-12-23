@@ -246,7 +246,9 @@
   }
 
   .fav-chip:not(:has(input:checked)):hover {
-    background: var(--surface-subtle);
+    background: var(--surface-bright);
+    border-color: var(--accent);
+    color: var(--accent);
   }
 
   .fav-chip:has(input:checked) {
@@ -286,7 +288,9 @@
 
   .dir-btn:hover:not(:disabled),
   .reset-btn:hover:not(:disabled) {
-    background: var(--surface-subtle);
+    background: var(--surface-bright);
+    border-color: var(--accent);
+    color: var(--accent);
   }
 
   .reset-btn:disabled {

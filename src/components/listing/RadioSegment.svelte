@@ -97,8 +97,8 @@
   }
 
   .seg-opt:has(input:not(:checked)):not(:has(input:disabled)):hover {
-    background: var(--surface-hover);
-    color: var(--ink);
+    background: var(--surface-bright);
+    color: var(--accent);
   }
 
   .seg-opt:has(input:checked) {

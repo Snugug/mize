@@ -4,8 +4,8 @@
   /* 1970s Band & Spine palette (orange, espresso brown, harvest gold, warm tan & cream) */
   --bg: #efe0c6;
   --surface: #faf4e8;
+  --surface-bright: #fffdf8;
   --surface-subtle: #e5d2b2;
-  --surface-hover: #dcc5a0;
 
   /* Polaroid-inspired dark espresso spine & masthead tokens */
   --spine-bg: #24150b;

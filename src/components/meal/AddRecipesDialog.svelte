@@ -84,7 +84,12 @@
   }
 
   .row:hover {
-    background: var(--surface-subtle);
+    background: var(--surface-bright);
+    color: var(--accent);
+  }
+
+  .row:hover input[type='checkbox']:not(:checked) {
+    border-color: var(--accent);
   }
 
   input[type='checkbox'] {

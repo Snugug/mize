@@ -228,21 +228,19 @@
             }}
           />
         {:else}
-          <div class="shop-stage">
-            <h2 class="stage-title">Grocery List</h2>
-            <ShopList
-              items={combinedShopItems}
-              checkedKeys={meal.checkedShopKeys}
-              showSources
-              onToggle={(key) =>
-                mutateMeal((c) => {
-                  c.checkedShopKeys = c.checkedShopKeys.includes(key)
-                    ? c.checkedShopKeys.filter((k) => k !== key)
-                    : [...c.checkedShopKeys, key];
-                })}
-              onReset={() => mutateMeal((c) => (c.checkedShopKeys = []))}
-            />
-          </div>
+          <ShopList
+            title="Grocery List"
+            items={combinedShopItems}
+            checkedKeys={meal.checkedShopKeys}
+            showSources
+            onToggle={(key) =>
+              mutateMeal((c) => {
+                c.checkedShopKeys = c.checkedShopKeys.includes(key)
+                  ? c.checkedShopKeys.filter((k) => k !== key)
+                  : [...c.checkedShopKeys, key];
+              })}
+            onReset={() => mutateMeal((c) => (c.checkedShopKeys = []))}
+          />
         {/if}
       </div>
     </div>
@@ -323,18 +321,6 @@
 
   .meal-stage {
     min-inline-size: 0;
-  }
-
-  .shop-stage {
-    display: grid;
-    gap: var(--space-3);
-  }
-
-  .stage-title {
-    font-family: var(--font-title);
-    font-weight: var(--font-title-weight);
-    font-synthesis-weight: none;
-    font-size: clamp(1.35rem, 2.3vw, 1.65rem);
   }
 
   .empty {

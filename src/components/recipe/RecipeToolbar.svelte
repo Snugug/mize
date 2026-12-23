@@ -1,34 +1,55 @@
 <script lang="ts">
+  import type { Snippet } from 'svelte';
   import type { YieldSpec } from '$lib/types';
   import Icon from '$components/ui/Icon.svelte';
   import ScaleBar from '$components/ui/ScaleBar.svelte';
 
   interface Props {
     embedded: boolean;
+    embeddedTitle?: Snippet;
     mode: 'cook' | 'shop';
     scale: number;
     yieldSpec: YieldSpec;
     hasCookProgress: boolean;
+    hasShopProgress?: boolean;
     onModeChange: (next: 'cook' | 'shop') => void;
     onScaleChange: (next: number) => void;
     onResetProgress: () => void;
+    onResetShop?: () => void;
   }
 
   const {
     embedded,
+    embeddedTitle,
     mode,
     scale,
     yieldSpec,
     hasCookProgress,
+    hasShopProgress = false,
     onModeChange,
     onScaleChange,
     onResetProgress,
+    onResetShop,
   }: Props = $props();
+
+  const canReset = $derived(mode === 'cook' ? hasCookProgress : hasShopProgress);
+  const resetLabel = $derived(
+    mode === 'cook' ? 'Reset checked steps' : 'Reset purchased items',
+  );
+
+  function handleReset(): void {
+    if (mode === 'cook') onResetProgress();
+    else onResetShop?.();
+  }
 </script>
 
-<div class="toolbar">
+<div class={['toolbar', embedded && 'embedded']}>
   {#if embedded}
-    <span class="embedded-kicker">Dish Scale</span>
+    {#if embeddedTitle}
+      <div class="embedded-heading">
+        {@render embeddedTitle()}
+      </div>
+    {/if}
   {:else}
     <div class="tablist" role="tablist" aria-label="Recipe mode">
       <button
@@ -57,18 +78,16 @@
   {/if}
 
   <div class="toolbar-controls">
-    {#if mode === 'cook'}
-      <button
-        type="button"
-        class="btn btn-ghost btn-icon reset-btn"
-        aria-label="Reset checked steps"
-        title="Reset checked steps"
-        disabled={!hasCookProgress}
-        onclick={onResetProgress}
-      >
-        <Icon name="reset" size={17} />
-      </button>
-    {/if}
+    <button
+      type="button"
+      class="btn btn-ghost btn-icon reset-btn"
+      aria-label={resetLabel}
+      title={resetLabel}
+      disabled={!canReset}
+      onclick={handleReset}
+    >
+      <Icon name="reset" size={17} />
+    </button>
 
     <ScaleBar {scale} {yieldSpec} onChange={onScaleChange} />
   </div>
@@ -81,16 +100,19 @@
     align-items: center;
     justify-content: space-between;
     gap: 0.6rem;
-    padding-block-end: 0.35rem;
+    padding-block-end: 0.45rem;
     border-block-end: 2px solid var(--border-strong);
   }
 
-  .embedded-kicker {
-    font-size: 0.8rem;
-    font-weight: var(--font-body-bold-weight);
-    text-transform: uppercase;
-    letter-spacing: 0.06em;
-    color: var(--ink-muted);
+  .toolbar.embedded {
+    align-items: flex-end;
+    padding-block-end: 0;
+    border-block-end: 0;
+  }
+
+  .embedded-heading {
+    flex: 1 1 16rem;
+    min-inline-size: 0;
   }
 
   .toolbar-controls {
@@ -121,6 +143,10 @@
     color: var(--ink-muted);
     font-weight: var(--font-body-bold-weight);
     font-size: 0.94rem;
+  }
+
+  .tab:hover {
+    color: var(--accent);
   }
 
   .tab[aria-selected='true'] {

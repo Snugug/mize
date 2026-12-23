@@ -78,10 +78,10 @@
     });
   });
 
-  function persistSession(): void {
+  function persistSession(scaleOverride?: number): void {
     const record: CookSessionRecord = {
       key: sessionKey,
-      scale: activeScale,
+      scale: scaleOverride ?? activeScale,
       checkedIngredientIds: [...checkedIngredientIds],
       checkedGroupIds: [...checkedGroupIds],
       checkedShopKeys: [...checkedShopKeys],
@@ -94,7 +94,7 @@
   function handleScaleChange(next: number): void {
     if (onControlledScaleChange) onControlledScaleChange(next);
     else scale = next;
-    persistSession();
+    persistSession(next);
   }
 
   function toggleItem(list: string[], value: string): string[] {
@@ -125,11 +125,7 @@
 
 {#if recipe}
   <article class="recipe-view">
-    {#if embedded}
-      <h2 class="embedded-title">
-        <a href={href(`/recipe/${recipe.id}`)}>{recipe.name}</a>
-      </h2>
-    {:else}
+    {#if !embedded}
       <RecipeHero {recipe} {imageUrl} scale={activeScale}>
         {#snippet actions()}
           <AddToMealPopover recipeId={recipe.id} scale={activeScale} />
@@ -169,6 +165,7 @@
       scale={activeScale}
       yieldSpec={recipe.yield}
       {hasCookProgress}
+      hasShopProgress={checkedShopKeys.length > 0}
       onModeChange={switchMode}
       onScaleChange={handleScaleChange}
       onResetProgress={() => {
@@ -176,7 +173,17 @@
         checkedGroupIds = [];
         persistSession();
       }}
-    />
+      onResetShop={() => {
+        checkedShopKeys = [];
+        persistSession();
+      }}
+    >
+      {#snippet embeddedTitle()}
+        <h2 class="embedded-title">
+          <a href={href(`/recipe/${recipe.id}`)}>{recipe.name}</a>
+        </h2>
+      {/snippet}
+    </RecipeToolbar>
 
     {#if mode === 'cook'}
       <div
@@ -204,6 +211,7 @@
         <ShopList
           items={shopItems}
           checkedKeys={checkedShopKeys}
+          showBar={false}
           onToggle={(key) => {
             checkedShopKeys = toggleItem(checkedShopKeys, key);
             persistSession();

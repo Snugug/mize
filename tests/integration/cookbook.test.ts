@@ -151,6 +151,38 @@ describe('cookbook CRUD and meal workflows (fake-indexeddb)', () => {
     expect(cookbook.meals.map((m) => m.name)).toEqual(['Dinner']);
   });
 
+  it('keeps recipe scaling scoped per meal and isolated from standalone recipe sessions', async () => {
+    const dressing = toRecord(DRESSING_MD);
+    await saveRecipe(dressing);
+
+    const dinner = await createMealWithRecipe('Dinner', dressing.id, 1);
+    const lunch = await createMealWithRecipe('Lunch', dressing.id, 1);
+
+    await ops.putSession({
+      key: `recipe:${dressing.id}`,
+      scale: 1,
+      checkedIngredientIds: [],
+      checkedGroupIds: [],
+      checkedShopKeys: [],
+      updatedAt: Date.now(),
+    });
+
+    await saveMeal({
+      ...dinner,
+      items: dinner.items.map((i) =>
+        i.recipeId === dressing.id ? { ...i, scale: 3 } : i,
+      ),
+    });
+
+    const reloadedDinner = cookbook.meals.find((m) => m.id === dinner.id)!;
+    const reloadedLunch = cookbook.meals.find((m) => m.id === lunch.id)!;
+    const standaloneSession = await ops.getSession(`recipe:${dressing.id}`);
+
+    expect(reloadedDinner.items[0].scale).toBe(3);
+    expect(reloadedLunch.items[0].scale).toBe(1);
+    expect(standaloneSession?.scale).toBe(1);
+  });
+
   it('tracks in-progress drafts separately from saved recipes', async () => {
     await ops.putDraft({
       key: 'recipe:new',

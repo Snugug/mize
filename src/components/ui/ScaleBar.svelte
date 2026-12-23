@@ -12,7 +12,8 @@
   function handleMultiplier(e: Event): void {
     const val = Number((e.currentTarget as HTMLInputElement).value);
     if (Number.isFinite(val) && val > 0 && val <= 20) {
-      onChange(Math.round(val * 100) / 100);
+      const next = Math.round(val * 100) / 100;
+      if (next !== scale) onChange(next);
     }
   }
 
@@ -21,7 +22,7 @@
     const target = Number((e.currentTarget as HTMLInputElement).value);
     if (Number.isFinite(target) && target > 0) {
       const next = Math.round((target / yieldSpec.min) * 100) / 100;
-      if (next > 0 && next <= 20) onChange(next);
+      if (next > 0 && next <= 20 && next !== scale) onChange(next);
     }
   }
 

@@ -10,21 +10,6 @@
   let newName = $state('');
   let creating = $state(false);
 
-  const recipeMap = $derived(new Map(cookbook.recipes.map((r) => [r.id, r])));
-
-  const mealRows = $derived(
-    cookbook.meals.map((meal) => {
-      const names = meal.items
-        .map((i) => recipeMap.get(i.recipeId)?.name)
-        .filter((n): n is string => Boolean(n));
-      return {
-        meal,
-        count: names.length,
-        names,
-      };
-    }),
-  );
-
   async function handleCreate(e: SubmitEvent): Promise<void> {
     e.preventDefault();
     if (creating) return;
@@ -64,7 +49,7 @@
     </div>
   {:else}
     <div class="meal-list">
-      {#each mealRows as { meal, count, names } (meal.id)}
+      {#each cookbook.meals as meal (meal.id)}
         <article class="meal-card">
           <div class="meal-main">
             <h2 class="meal-heading">
@@ -72,16 +57,6 @@
                 {meal.name}
               </a>
             </h2>
-
-            <p class="meal-sub">
-              <strong class="tabular">
-                {count === 0 ? 'No recipes' : `${count} ${count === 1 ? 'recipe' : 'recipes'}`}
-              </strong>
-              {#if names.length > 0}
-                <span aria-hidden="true"> · </span>
-                <span>{names.join(' · ')}</span>
-              {/if}
-            </p>
           </div>
 
           <div class="meal-actions">
@@ -159,11 +134,16 @@
     background: var(--surface);
     border: 1.5px solid var(--border-strong);
     border-radius: var(--radius-md);
-    transition: background-color 120ms ease;
+    transition: background-color 120ms ease, border-color 120ms ease;
   }
 
   .meal-card:has(a.card-link:hover) {
-    background: var(--surface-subtle);
+    background: var(--surface-bright);
+    border-color: var(--accent);
+  }
+
+  .meal-card:has(a.card-link:hover) a.card-link {
+    color: var(--accent);
   }
 
   .meal-card:has(a.card-link:focus-visible) {
@@ -205,11 +185,6 @@
     font-weight: var(--font-title-weight);
     font-synthesis-weight: none;
     font-size: 1.15rem;
-  }
-
-  .meal-sub {
-    font-size: 0.85rem;
-    color: var(--ink-muted);
   }
 
   .meal-actions {
