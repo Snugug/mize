@@ -62,4 +62,26 @@ describe('scaling and fraction formatting', () => {
       'Use 3/16 inch slices on 12/25/2026.',
     );
   });
+
+  it('formats F and C cooking temperatures with the degree symbol without mangling cups', () => {
+    expect(formatProcedureText('Preheat oven to 350F (175C).')).toBe(
+      'Preheat oven to 350°F (175°C).',
+    );
+    expect(formatProcedureText('Heat oil to 350 F or water to 100 C.')).toBe(
+      'Heat oil to 350°F or water to 100°C.',
+    );
+    expect(formatProcedureText('Bake at 350-375F until internal temp reaches 165° F.')).toBe(
+      'Bake at 350–375°F until internal temp reaches 165°F.',
+    );
+    expect(formatProcedureText('Chill to 4 degrees C or freeze at -18C.')).toBe(
+      'Chill to 4°C or freeze at -18°C.',
+    );
+    expect(formatProcedureText('Roast at 400 degrees Fahrenheit (205 degrees Celsius).')).toBe(
+      'Roast at 400°F (205°C).',
+    );
+    // Idempotent and does not corrupt lowercase "2 c" (cups)
+    expect(formatProcedureText('Add 2 c stock and bake at 350°F.')).toBe(
+      'Add 2 c stock and bake at 350°F.',
+    );
+  });
 });

@@ -175,7 +175,7 @@ test.describe('Mise Recipe Web App E2E', () => {
     await page.locator('textarea[id^="ing-"]').fill('8 large eggs\n2 tbsp mirin');
     await page
       .locator('textarea[id^="proc-"]')
-      .fill('Preheat oven to 300°F.\nWhisk eggs with 2.5 tbsp dashi and 1 1/2 tbsp mirin for 2 minutes.\nBake for 30–40 minutes, then cool for 10 minutes.');
+      .fill('Preheat oven to 300F (150 C).\nWhisk eggs with 2.5 tbsp dashi and 1 1/2 tbsp mirin for 2 minutes.\nBake for 30–40 minutes, then cool for 10 minutes.');
 
     // Always-visible time inputs (zero toggle/shift) accept ranges and preserve auto-parsed fields
     await expect(page.locator('.parsed-preview')).toHaveCount(0);
@@ -198,6 +198,7 @@ test.describe('Mise Recipe Web App E2E', () => {
     const stepHead = page.locator('.step-head-row th[colspan="2"]');
     await expect(stepHead).toContainText('Egg Custard');
     await expect(stepHead).not.toContainText('1. Egg Custard');
+    await expect(page.locator('.cell-proc')).toContainText('Preheat oven to 300°F (150°C).');
     await expect(page.locator('.cell-proc')).toContainText('2½ tbsp dashi and 1½ tbsp mirin');
 
     // Multi-line procedure renders one checkbox per newline

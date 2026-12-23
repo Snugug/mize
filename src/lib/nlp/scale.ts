@@ -163,8 +163,51 @@ const DECIMAL_TO_UNICODE_FRACTION: Record<string, string> = {
 };
 
 /**
- * Convert ASCII fractions (e.g. "2 1/2", "3/4") and clean culinary decimals ("2.5", "0.25")
- * in procedure prose into their proper Unicode fraction glyphs when available.
+ * Format cooking temperatures ("350F", "350 F", "100C", "100 C", "350-375F",
+ * "4 degrees C", "400 degrees Fahrenheit") with a proper degree symbol ("350°F", "100°C")
+ * without corrupting lowercase cup abbreviations like "2 c".
+ */
+function formatTemperatures(text: string): string {
+  // 1. Explicit degree / spelled-out unit: "165° F", "4 degrees C", "400 degrees Fahrenheit"
+  let out = text.replace(
+    /(?<![A-Za-z0-9])(-?\d+(?:\.\d+)?)(?:\s*(?:–|—|-)\s*(-?\d+(?:\.\d+)?))?\s*(?:°\s*|\bdeg(?:rees?)?\s+)(fahrenheit|celsius|[FCfc])\b/gi,
+    (_m, min: string, max: string | undefined, rawUnit: string) => {
+      const unit = rawUnit[0].toUpperCase();
+      return max ? `${min}–${max}°${unit}` : `${min}°${unit}`;
+    },
+  );
+
+  // 2. Spelled-out without "degrees": "350 Fahrenheit", "100 Celsius"
+  out = out.replace(
+    /(?<![A-Za-z0-9])(-?\d+(?:\.\d+)?)(?:\s*(?:–|—|-)\s*(-?\d+(?:\.\d+)?))?\s+\b(fahrenheit|celsius)\b/gi,
+    (_m, min: string, max: string | undefined, rawUnit: string) => {
+      const unit = rawUnit[0].toUpperCase();
+      return max ? `${min}–${max}°${unit}` : `${min}°${unit}`;
+    },
+  );
+
+  // 3. Compact or spaced F/C: "350F", "350 F", "100C", "100 C", "350-375F", "-18C"
+  // Preserves lowercase spaced "2 c" (cups).
+  out = out.replace(
+    /(?<![A-Za-z0-9°])(-?\d+(?:\.\d+)?)(?:\s*(?:–|—|-)\s*(-?\d+(?:\.\d+)?))?(\s*)([FCfc])\b/g,
+    (match, min: string, max: string | undefined, space: string, rawUnit: string) => {
+      const n = Number(min);
+      const upper = rawUnit.toUpperCase();
+      const isLowerC = rawUnit === 'c';
+      if (isLowerC && space.length > 0) return match;
+      if (isLowerC && n > 0 && n < 25) return match;
+      if (upper === 'C' && space.length > 0 && n > 0 && n < 25) return match;
+      if (upper === 'F' && n > 0 && n < 20) return match;
+      return max ? `${min}–${max}°${upper}` : `${min}°${upper}`;
+    },
+  );
+
+  return out;
+}
+
+/**
+ * Convert ASCII fractions (e.g. "2 1/2", "3/4"), clean culinary decimals ("2.5", "0.25"),
+ * and cooking temperatures ("350F", "100 C") in procedure prose into proper typography.
  */
 export function formatProcedureText(text: string): string {
   // 1. Mixed ASCII fractions like "2 1/2" -> "2½"
@@ -191,5 +234,6 @@ export function formatProcedureText(text: string): string {
     },
   );
 
-  return out;
+  // 4. Cooking temperatures ("350F", "100 C", "350-375F") -> "350°F", "100°C", "350–375°F"
+  return formatTemperatures(out);
 }
