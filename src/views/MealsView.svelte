@@ -66,12 +66,6 @@
         <article class={['meal-card', meal.isActive && 'active']}>
           <div class="meal-main">
             <h2 class="meal-heading">
-              <span
-                class={['active-mark', !meal.isActive && 'off']}
-                aria-hidden="true"
-              >
-                <Icon name="flame" size={17} />
-              </span>
               <a href={href(`/meal/${meal.id}`)} class="card-link">
                 {meal.name}
               </a>
@@ -88,7 +82,10 @@
               <span>Shop</span>
             </a>
 
-            <label class="switch-control" title="Active meal">
+            <label class={['switch-control', meal.isActive && 'on']} title="Active meal">
+              <span class="switch-icon" aria-hidden="true">
+                <Icon name="flame" size={16} />
+              </span>
               <input
                 type="checkbox"
                 role="switch"
@@ -204,20 +201,7 @@
   }
 
   .meal-heading {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.45rem;
     font-size: 1.15rem;
-  }
-
-  .active-mark {
-    display: inline-flex;
-    color: var(--warm);
-    flex-shrink: 0;
-  }
-
-  .active-mark.off {
-    visibility: hidden;
   }
 
   .meal-sub {
@@ -231,15 +215,26 @@
     gap: 0.5rem;
   }
 
-  /* Accessible on/off switch */
+  /* Accessible on/off switch paired with cooking icon */
   .switch-control {
     position: relative;
     display: inline-flex;
     align-items: center;
-    justify-content: center;
-    min-inline-size: 2.75rem;
+    gap: 0.35rem;
     min-block-size: 2.5rem;
+    padding-inline: 0.25rem;
+    color: var(--ink-faint);
     cursor: pointer;
+    transition: color 140ms ease;
+  }
+
+  .switch-control.on {
+    color: var(--warm);
+  }
+
+  .switch-icon {
+    display: inline-flex;
+    pointer-events: none;
   }
 
   .switch-input {

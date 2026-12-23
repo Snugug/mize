@@ -66,7 +66,10 @@
     {/if}
 
     <div class="head-actions">
-      <label class="switch-control" title="Active meal">
+      <label class={['switch-control', isActive && 'on']} title="Active meal">
+        <span class="switch-icon" aria-hidden="true">
+          <Icon name="flame" size={16} />
+        </span>
         <input
           type="checkbox"
           role="switch"
@@ -136,10 +139,21 @@
     position: relative;
     display: inline-flex;
     align-items: center;
-    justify-content: center;
-    min-inline-size: 2.75rem;
+    gap: 0.35rem;
     min-block-size: 2.5rem;
+    padding-inline: 0.25rem;
+    color: var(--ink-faint);
     cursor: pointer;
+    transition: color 140ms ease;
+  }
+
+  .switch-control.on {
+    color: var(--warm);
+  }
+
+  .switch-icon {
+    display: inline-flex;
+    pointer-events: none;
   }
 
   .switch-input {
