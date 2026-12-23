@@ -1,9 +1,9 @@
 <script lang="ts">
   /**
-   * Split Rail (wide) / Collapsible <details> Menu (narrow) adapted from monsters-and-magic.
-   * Uses --collapsed style queries with a direct inline editable meal name input placed
-   * as a sibling of <details> (never nested inside <summary>) so the meal name is never
-   * duplicated and can be edited directly at every viewport width with zero layout shift.
+   * Band & Spine meal rail (wide) / collapsible <details> recipe menu (narrow).
+   * Keeps the exact Band & Spine rail layout (Grocery List button + dish progress
+   * list + Add recipes control) and collapses cleanly on narrow viewports via
+   * --collapsed style queries.
    */
   import { collapse } from '$lib/ui/collapse';
   import Icon from '$components/ui/Icon.svelte';
@@ -14,7 +14,6 @@
     mode: 'cook' | 'shop';
     items: MealDishItem[];
     selectedRecipeId?: string;
-    onRename: (next: string) => void;
     onSelectRecipe: (recipeId: string) => void;
     onSelectShop: () => void;
     onOpenPicker: () => void;
@@ -25,40 +24,12 @@
     mode,
     items,
     selectedRecipeId,
-    onRename,
     onSelectRecipe,
     onSelectShop,
     onOpenPicker,
   }: Props = $props();
 
   let detailsEl = $state<HTMLDetailsElement>();
-  let draftName = $state('');
-
-  $effect(() => {
-    draftName = name;
-  });
-
-  function commitRename(): void {
-    const trimmed = draftName.trim();
-    if (!trimmed) {
-      draftName = name;
-      return;
-    }
-    if (trimmed !== name) {
-      onRename(trimmed);
-    }
-  }
-
-  function handleNameKeydown(e: KeyboardEvent): void {
-    if (e.isComposing) return;
-    if (e.key === 'Enter') {
-      e.preventDefault();
-      (e.currentTarget as HTMLInputElement).blur();
-    } else if (e.key === 'Escape') {
-      draftName = name;
-      (e.currentTarget as HTMLInputElement).blur();
-    }
-  }
 
   function collapseIfNarrow(): void {
     if (!detailsEl) return;
@@ -78,100 +49,54 @@
   }
 </script>
 
-<nav class="rail-nav" aria-label={name}>
-  <div class="rail-frame">
-    <input
-      id="meal-name-input"
-      name="mealName"
-      type="text"
-      class="rail-name-input"
-      aria-label="Meal name"
-      enterkeyhint="done"
-      bind:value={draftName}
-      onblur={commitRename}
-      onkeydown={handleNameKeydown}
-    />
+<nav class="rail-nav" aria-label={`${name} recipes`}>
+  <details bind:this={detailsEl} class="rail" {@attach collapse}>
+    <summary class="rail-summary">
+      <span class="summary-text">
+        <span class="summary-title">Recipes</span>
+        <span class="summary-count tabular">{items.length}</span>
+      </span>
+      <span class="chev" aria-hidden="true">
+        <Icon name="right" size={19} />
+      </span>
+    </summary>
 
-    <details bind:this={detailsEl} class="rail" {@attach collapse}>
-      <summary class="rail-summary" aria-label={`Toggle ${name} menu`}>
-        <span class="chev" aria-hidden="true">
-          <Icon name="right" size={19} />
-        </span>
-      </summary>
+    <div class="rail-body">
+      <div class="rail-actions" role="toolbar" aria-label="Meal actions">
+        <button
+          type="button"
+          class="grocery-btn"
+          aria-pressed={mode === 'shop'}
+          onclick={handleSelectShop}
+        >
+          <Icon name={mode === 'shop' ? 'cart-filled' : 'cart'} size={17} />
+          <span>Grocery List</span>
+        </button>
 
-      <div class="rail-body">
-        <div class="rail-actions" role="toolbar" aria-label="Meal actions">
-          <button
-            type="button"
-            class="btn btn-ghost btn-icon shop-btn"
-            aria-pressed={mode === 'shop'}
-            aria-label="Shop"
-            title="Shop"
-            onclick={handleSelectShop}
-          >
-            <Icon name={mode === 'shop' ? 'cart-filled' : 'cart'} size={19} />
-          </button>
-
-          <button
-            type="button"
-            class="btn btn-ghost btn-icon"
-            aria-label="Add recipes"
-            title="Add recipes"
-            onclick={onOpenPicker}
-          >
-            <Icon name="plus" size={19} />
-          </button>
-        </div>
-
-        <MealRailDishes
-          {items}
-          {selectedRecipeId}
-          highlightSelection={mode === 'cook'}
-          onSelect={handleSelectRecipe}
-        />
+        <button
+          type="button"
+          class="add-btn"
+          aria-label="Add recipes"
+          title="Add recipes"
+          onclick={onOpenPicker}
+        >
+          <Icon name="plus" size={18} />
+        </button>
       </div>
-    </details>
-  </div>
+
+      <MealRailDishes
+        {items}
+        {selectedRecipeId}
+        highlightSelection={mode === 'cook'}
+        onSelect={handleSelectRecipe}
+      />
+    </div>
+  </details>
 </nav>
 
 <style>
   .rail-nav {
     min-inline-size: 0;
-  }
-
-  .rail-frame {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .rail-name-input {
-    field-sizing: content;
-    inline-size: auto;
-    min-inline-size: 4ch;
-    max-inline-size: 100%;
-    justify-self: start;
-    min-block-size: 3rem;
-    padding: 0.4rem 0.5rem;
-    border: 1px solid transparent;
-    border-radius: var(--radius-md);
-    background: transparent;
-    font-family: var(--font-serif);
-    font-size: max(1rem, 1.25rem);
-    font-weight: 700;
-    line-height: 1.25;
-    color: var(--ink);
-    transition: border-color 120ms ease, background-color 120ms ease;
-  }
-
-  .rail-name-input:focus {
-    background: var(--surface);
-    border-color: var(--border-strong);
-  }
-
-  .rail-name-input:focus-visible {
-    border-color: var(--focus);
-    outline: var(--focus-ring);
-    outline-offset: -1px;
   }
 
   .rail {
@@ -182,11 +107,16 @@
   .rail-summary {
     list-style: none;
     cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
     min-block-size: 3rem;
-    padding: 0.4rem 0.65rem;
-    border: 1px solid var(--border);
+    padding: 0.55rem 0.75rem;
+    border: 1.5px solid var(--border-strong);
     border-radius: var(--radius-md);
     background: var(--surface);
+    color: var(--ink);
   }
 
   .rail-summary::-webkit-details-marker {
@@ -198,12 +128,31 @@
     border-end-end-radius: 0;
   }
 
+  .summary-text {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.25rem 0.6rem;
+    min-inline-size: 0;
+  }
+
+  .summary-title {
+    font-weight: var(--font-body-bold-weight);
+    color: var(--ink);
+  }
+
+  .summary-count {
+    font-size: 0.8rem;
+    color: var(--ink-muted);
+  }
+
   .chev {
     display: inline-grid;
     place-items: center;
-    inline-size: 2.25rem;
-    block-size: 2.25rem;
+    inline-size: 2rem;
+    block-size: 2rem;
     color: var(--ink-muted);
+    flex-shrink: 0;
     transition: rotate 150ms ease;
   }
 
@@ -211,34 +160,95 @@
     rotate: 90deg;
   }
 
-  .rail-actions {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
+  .rail-body {
+    display: grid;
     gap: 0.75rem;
-    padding-block: 0.35rem 0.65rem;
   }
 
-  .shop-btn[aria-pressed='true'] {
-    color: var(--accent);
+  .rail-actions {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 0.4rem;
   }
 
-  /* Wide (side-by-side Split Rail): hide <summary>, show editable name input above menu */
+  .grocery-btn {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.45rem;
+    min-block-size: 2.75rem;
+    padding: 0.35rem 0.75rem;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    background: transparent;
+    color: var(--ink);
+    font-size: 0.82rem;
+    font-weight: var(--font-body-bold-weight);
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    transition: background-color 120ms ease, border-color 120ms ease,
+      color 120ms ease;
+  }
+
+  .grocery-btn::before {
+    content: '';
+    position: absolute;
+    inset-block: 0;
+    inset-inline-start: 0;
+    inline-size: 9px;
+    background: linear-gradient(
+      to right,
+      var(--spine-gold) 0 33.333%,
+      var(--spine-orange) 33.333% 66.666%,
+      var(--spine-roast) 66.666% 100%
+    );
+    opacity: 0;
+    transition: opacity 120ms ease;
+  }
+
+  .grocery-btn:hover {
+    background: color-mix(in srgb, var(--spine-gold) 26%, var(--surface));
+    border-color: var(--border-strong);
+  }
+
+  .grocery-btn[aria-pressed='true'] {
+    background: transparent;
+    border-color: var(--border-strong);
+    color: var(--ink);
+  }
+
+  .grocery-btn[aria-pressed='true']::before {
+    opacity: 1;
+  }
+
+  .add-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-inline-size: 2.75rem;
+    min-block-size: 2.75rem;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    background: transparent;
+    color: var(--ink);
+    transition: background-color 120ms ease, border-color 120ms ease;
+  }
+
+  .add-btn:hover {
+    background: color-mix(in srgb, var(--spine-gold) 26%, var(--surface));
+    border-color: var(--border-strong);
+  }
+
+  /* Wide: Band & Spine boxed rail */
   @container style(--collapsed: 0) {
     .rail-nav {
       position: sticky;
-      inset-block-start: calc(var(--nav-height) + var(--space-4));
-      padding-inline-end: var(--space-4);
-      border-inline-end: 1px solid var(--border);
-    }
-
-    .rail-frame {
-      gap: var(--space-1);
-    }
-
-    .rail-name-input {
-      margin-inline-start: -0.5rem;
-      max-inline-size: calc(100% + 0.5rem);
+      inset-block-start: var(--space-4);
+      padding: 1rem;
+      background: var(--surface);
+      border: 1.5px solid var(--border-strong);
+      border-radius: var(--radius-md);
     }
 
     .rail-summary {
@@ -250,31 +260,11 @@
     }
   }
 
-  /* Narrow (collapsible <details>): editable name sits cleanly beside the <summary> chevron */
+  /* Narrow: collapsible <details> panel */
   @container style(--collapsed: 1) {
-    .rail-name-input {
-      grid-area: 1 / 1;
-      align-self: start;
-      justify-self: start;
-      z-index: 1;
-      inline-size: auto;
-      max-inline-size: calc(100% - 3rem);
-      padding-inline: 0.75rem 0.5rem;
-    }
-
-    .rail {
-      grid-area: 1 / 1;
-    }
-
-    .rail-summary {
-      display: flex;
-      align-items: center;
-      justify-content: flex-end;
-    }
-
     .rail-body {
-      padding: 0.5rem 0.75rem 0.75rem;
-      border: 1px solid var(--border);
+      padding: 0.75rem;
+      border: 1.5px solid var(--border-strong);
       border-block-start: 0;
       border-end-start-radius: var(--radius-md);
       border-end-end-radius: var(--radius-md);

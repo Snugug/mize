@@ -229,15 +229,17 @@
     align-items: center;
     justify-content: space-between;
     gap: var(--space-3);
+    padding-block-end: var(--space-3);
+    border-block-end: 2px solid var(--border-strong);
   }
 
   .head h1 {
-    font-size: clamp(1.5rem, 3vw, 2rem);
+    font-size: clamp(1.8rem, 3.4vw, 2.5rem);
   }
 
   .grid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(min(100%, 17.5rem), 1fr));
+    grid-template-columns: minmax(0, 1fr);
     gap: var(--space-4);
   }
 

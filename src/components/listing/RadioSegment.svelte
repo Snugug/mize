@@ -68,10 +68,10 @@
   .seg {
     display: inline-grid;
     grid-auto-flow: column;
-    border: 1px solid var(--border-strong);
-    border-radius: 100vmax;
+    border: 1.5px solid var(--border-strong);
+    border-radius: var(--radius-md);
     overflow: hidden;
-    background: var(--surface-subtle);
+    background: var(--surface);
     block-size: var(--tb-height, 2.25rem);
   }
 
@@ -86,7 +86,7 @@
     cursor: pointer;
     color: var(--ink-muted);
     font-size: 0.84rem;
-    font-weight: 600;
+    font-weight: var(--font-body-bold-weight);
     line-height: 1;
     white-space: nowrap;
     transition: background-color 120ms ease, color 120ms ease;
@@ -102,8 +102,8 @@
   }
 
   .seg-opt:has(input:checked) {
-    background: var(--accent);
-    color: var(--accent-ink);
+    background: var(--spine-bg);
+    color: var(--spine-ink);
   }
 
   .seg-opt:has(input:disabled) {

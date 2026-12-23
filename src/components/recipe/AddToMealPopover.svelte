@@ -97,8 +97,12 @@
 
 <style>
   .meal-pop {
+    --ink: #24150b;
+    --ink-muted: #5a3b24;
+    --border: #b6966f;
+    --border-strong: #24150b;
     padding: 0;
-    border: 1px solid var(--border-strong);
+    border: 1.5px solid var(--border-strong);
     border-radius: var(--radius-md);
     background: var(--surface);
     color: var(--ink);
@@ -119,7 +123,7 @@
     padding: 0.55rem 0.75rem;
     border-block-end: 1px solid var(--border);
     font-size: 0.75rem;
-    font-weight: 700;
+    font-weight: var(--font-body-bold-weight);
     text-transform: uppercase;
     letter-spacing: 0.06em;
     color: var(--ink-muted);
@@ -161,7 +165,7 @@
     text-overflow: ellipsis;
     white-space: nowrap;
     font-size: 0.9rem;
-    font-weight: 550;
+    font-weight: var(--font-body-bold-weight);
   }
 
   .pop-empty {

@@ -74,12 +74,12 @@
     gap: 0.35rem;
     block-size: var(--tb-height, 2.25rem);
     padding: 0 0.75rem;
-    border: 1px solid var(--border-strong);
-    border-radius: 100vmax;
-    background: var(--surface-subtle);
+    border: 1.5px solid var(--border-strong);
+    border-radius: var(--radius-md);
+    background: var(--surface);
     color: var(--ink);
     font-size: 0.84rem;
-    font-weight: 600;
+    font-weight: var(--font-body-bold-weight);
     line-height: 1;
     white-space: nowrap;
     transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
@@ -109,7 +109,7 @@
     background: var(--accent);
     color: var(--accent-ink);
     font-size: 0.72rem;
-    font-weight: 700;
+    font-weight: var(--font-body-bold-weight);
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -117,15 +117,15 @@
   }
 
   .dd:has(.dd-panel:popover-open) .dd-btn {
-    background: var(--accent);
-    border-color: var(--accent);
-    color: var(--accent-ink);
+    background: var(--spine-bg);
+    border-color: var(--spine-bg);
+    color: var(--spine-ink);
   }
 
   .dd:has(.dd-panel:popover-open) .dd-badge {
-    background: var(--surface);
-    color: var(--accent);
-    box-shadow: 0 0 0 2px var(--accent);
+    background: var(--spine-gold);
+    color: var(--spine-bg);
+    box-shadow: 0 0 0 2px var(--spine-bg);
   }
 
   .dd:has(.dd-panel:popover-open) .caret {
@@ -151,7 +151,7 @@
     display: block;
     margin-block-end: 0.5rem;
     font-size: 0.74rem;
-    font-weight: 700;
+    font-weight: var(--font-body-bold-weight);
     text-transform: uppercase;
     letter-spacing: 0.05em;
     color: var(--accent);
@@ -167,25 +167,24 @@
     display: inline-flex;
     align-items: center;
     padding: 0.3rem 0.65rem;
-    border: 1px solid var(--border-strong);
-    border-radius: 100vmax;
-    background: transparent;
+    border: 1.5px solid var(--border-strong);
+    border-radius: var(--radius-md);
+    background: var(--surface);
     color: var(--ink);
     font-size: 0.84rem;
-    font-weight: 550;
+    font-weight: var(--font-body-bold-weight);
     cursor: pointer;
     transition: background-color 120ms ease, color 120ms ease, border-color 120ms ease;
   }
 
   .pop-chip:not(:has(input:checked)):not(:has(input:disabled)):hover {
-    background: var(--surface-hover);
-    border-color: var(--focus);
+    background: var(--surface-subtle);
   }
 
   .pop-chip:has(input:checked) {
-    background: var(--accent);
-    border-color: var(--accent);
-    color: var(--accent-ink);
+    background: var(--spine-bg);
+    border-color: var(--spine-bg);
+    color: var(--spine-ink);
   }
 
   .pop-chip:has(input:disabled) {

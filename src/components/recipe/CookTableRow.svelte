@@ -72,17 +72,17 @@
             <div class="step-times">
               {#if group.times.active}
                 <span class="time-item time-active tabular">
-                  Active {formatTimeSpan(group.times.active)}
+                  <strong>Active</strong> {formatTimeSpan(group.times.active)}
                 </span>
               {/if}
               {#if group.times.inactive}
                 <span class="time-item time-inactive tabular">
-                  Inactive {formatTimeSpan(group.times.inactive)}
+                  <strong>Inactive</strong> {formatTimeSpan(group.times.inactive)}
                 </span>
               {/if}
               {#if group.times.rest}
                 <span class="time-item time-rest tabular">
-                  Rest {formatTimeSpan(group.times.rest)}
+                  <strong>Rest</strong> {formatTimeSpan(group.times.rest)}
                 </span>
               {/if}
             </div>
@@ -147,9 +147,10 @@
   .step-head-row th {
     padding: 0.6rem var(--space-4);
     text-align: left;
-    background: color-mix(in srgb, var(--surface-subtle) 75%, var(--surface));
+    background: color-mix(in srgb, var(--surface-subtle) 65%, var(--surface));
+    color: var(--ink);
     border-block-end: 1px solid var(--border);
-    font-weight: 700;
+    font-weight: var(--font-body-bold-weight);
   }
 
   .step-head-inner {
@@ -161,16 +162,22 @@
   }
 
   .step-label {
-    font-family: var(--font-serif);
+    font-family: var(--font-title);
     font-size: 1rem;
-    font-weight: 700;
+    font-weight: var(--font-title-weight);
+    font-synthesis-weight: none;
+    font-variant-ligatures: common-ligatures discretionary-ligatures contextual;
+    font-variant-numeric: diagonal-fractions ordinal;
+    font-feature-settings: var(--font-title-features);
     color: var(--ink);
   }
 
   .step-times {
     display: flex;
     flex-wrap: wrap;
+    justify-content: flex-end;
     gap: 0.35rem;
+    margin-inline-start: auto;
   }
 
   .step-body-row td {
@@ -273,6 +280,18 @@
     .cell-ing {
       border-inline-end: 0;
       border-block-end: 1px dashed var(--border);
+    }
+
+    .cell-ing::before,
+    .cell-proc::before {
+      content: attr(data-label);
+      display: block;
+      margin-block-end: 0.5rem;
+      font-size: 0.72rem;
+      font-weight: var(--font-body-bold-weight);
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--ink-muted);
     }
 
     .check-row {

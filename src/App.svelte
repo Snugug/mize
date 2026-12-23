@@ -52,27 +52,29 @@
 
 <a href="#main-content" class="skip-link">Skip to content</a>
 
-<AppNav onOpenSync={openSync} />
+<div class="app-shell">
+  <AppNav onOpenSync={openSync} />
 
-<main id="main-content" class="main-shell">
-  {#if router.route.name === 'library' || router.route.name === 'sync'}
-    <LibraryView onOpenSync={openSync} />
-  {:else if router.route.name === 'recipe-new'}
-    <RecipeEditorView />
-  {:else if router.route.name === 'recipe-edit'}
-    <RecipeEditorView recipeId={router.route.id} />
-  {:else if router.route.name === 'recipe-detail'}
-    <RecipeView recipeId={router.route.id} initialMode={router.route.mode} />
-  {:else if router.route.name === 'meals'}
-    <MealsView />
-  {:else if router.route.name === 'meal-detail'}
-    <MealDetailView
-      mealId={router.route.id}
-      initialMode={router.route.mode}
-      initialRecipeId={router.route.recipeId}
-    />
-  {/if}
-</main>
+  <main id="main-content" class="main-shell">
+    {#if router.route.name === 'library' || router.route.name === 'sync'}
+      <LibraryView onOpenSync={openSync} />
+    {:else if router.route.name === 'recipe-new'}
+      <RecipeEditorView />
+    {:else if router.route.name === 'recipe-edit'}
+      <RecipeEditorView recipeId={router.route.id} />
+    {:else if router.route.name === 'recipe-detail'}
+      <RecipeView recipeId={router.route.id} initialMode={router.route.mode} />
+    {:else if router.route.name === 'meals'}
+      <MealsView />
+    {:else if router.route.name === 'meal-detail'}
+      <MealDetailView
+        mealId={router.route.id}
+        initialMode={router.route.mode}
+        initialRecipeId={router.route.recipeId}
+      />
+    {/if}
+  </main>
+</div>
 
 <SyncDialog open={syncOpen} initialCode={deepLinkCode} onClose={closeSync} />
 
@@ -87,21 +89,33 @@
     background: var(--accent);
     color: var(--accent-ink);
     text-decoration: none;
-    font-weight: 600;
+    font-weight: var(--font-body-bold-weight);
   }
 
   .skip-link:focus {
     inset-block-start: 0.75rem;
   }
 
+  .app-shell {
+    display: grid;
+    grid-template-columns: var(--spine-width) minmax(0, 1fr);
+    min-block-size: 100dvh;
+  }
+
   .main-shell {
+    inline-size: 100%;
     max-inline-size: 74rem;
     margin-inline: auto;
-    padding: var(--space-5) var(--space-4)
+    padding: var(--space-5) clamp(1rem, 3vw, 2.5rem)
       calc(env(safe-area-inset-bottom) + var(--space-6));
   }
 
-  @media (max-width: 600px) {
+  @media (max-width: 820px) {
+    .app-shell {
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-rows: auto 1fr;
+    }
+
     .main-shell {
       padding: var(--space-4) var(--space-3)
         calc(env(safe-area-inset-bottom) + var(--space-5));

@@ -28,7 +28,7 @@
   import uploadSvg from '@material-symbols/svg-400/rounded/upload.svg?raw';
   import downloadSvg from '@material-symbols/svg-400/rounded/download.svg?raw';
   import openInNewSvg from '@material-symbols/svg-400/rounded/open_in_new.svg?raw';
-  import photoCameraSvg from '@material-symbols/svg-400/rounded/photo_camera.svg?raw';
+import photoCameraSvg from '@material-symbols/svg-400/rounded/photo_camera.svg?raw';
 import starFillSvg from '@material-symbols/svg-400/rounded/star-fill.svg?raw';
 
   export type IconName =

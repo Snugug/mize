@@ -10,13 +10,19 @@
   let newName = $state('');
   let creating = $state(false);
 
-  const recipeIds = $derived(new Set(cookbook.recipes.map((r) => r.id)));
+  const recipeMap = $derived(new Map(cookbook.recipes.map((r) => [r.id, r])));
 
   const mealRows = $derived(
-    cookbook.meals.map((meal) => ({
-      meal,
-      count: meal.items.filter((i) => recipeIds.has(i.recipeId)).length,
-    })),
+    cookbook.meals.map((meal) => {
+      const names = meal.items
+        .map((i) => recipeMap.get(i.recipeId)?.name)
+        .filter((n): n is string => Boolean(n));
+      return {
+        meal,
+        count: names.length,
+        names,
+      };
+    }),
   );
 
   async function handleCreate(e: SubmitEvent): Promise<void> {
@@ -36,22 +42,21 @@
 <section class="meals-page" aria-label="Meals">
   <header class="head">
     <h1>Meals</h1>
+    <form class="create-bar" onsubmit={handleCreate}>
+      <label class="sr-only" for="new-meal-name">New meal name</label>
+      <input
+        id="new-meal-name"
+        type="text"
+        class="field"
+        placeholder="Meal name"
+        bind:value={newName}
+      />
+      <button type="submit" class="btn btn-primary" disabled={creating}>
+        <Icon name="plus" size={16} />
+        <span>New Meal</span>
+      </button>
+    </form>
   </header>
-
-  <form class="create-bar" onsubmit={handleCreate}>
-    <label class="sr-only" for="new-meal-name">New meal name</label>
-    <input
-      id="new-meal-name"
-      type="text"
-      class="field"
-      placeholder="Meal name"
-      bind:value={newName}
-    />
-    <button type="submit" class="btn btn-primary" disabled={creating}>
-      <Icon name="plus" size={16} />
-      <span>Create Meal</span>
-    </button>
-  </form>
 
   {#if cookbook.meals.length === 0 && cookbook.ready}
     <div class="empty">
@@ -59,7 +64,7 @@
     </div>
   {:else}
     <div class="meal-list">
-      {#each mealRows as { meal, count } (meal.id)}
+      {#each mealRows as { meal, count, names } (meal.id)}
         <article class="meal-card">
           <div class="meal-main">
             <h2 class="meal-heading">
@@ -68,8 +73,14 @@
               </a>
             </h2>
 
-            <p class="meal-sub tabular">
-              {count === 0 ? 'No recipes' : `${count} ${count === 1 ? 'recipe' : 'recipes'}`}
+            <p class="meal-sub">
+              <strong class="tabular">
+                {count === 0 ? 'No recipes' : `${count} ${count === 1 ? 'recipe' : 'recipes'}`}
+              </strong>
+              {#if names.length > 0}
+                <span aria-hidden="true"> · </span>
+                <span>{names.join(' · ')}</span>
+              {/if}
             </p>
           </div>
 
@@ -77,8 +88,8 @@
             <a
               href={href(`/meal/${meal.id}?mode=shop`)}
               class="btn btn-ghost btn-icon"
-              aria-label={`Shop ${meal.name}`}
-              title="Shop"
+              aria-label={`Grocery List for ${meal.name}`}
+              title="Grocery List"
             >
               <Icon name="cart" size={18} />
             </a>
@@ -105,13 +116,25 @@
     gap: var(--space-4);
   }
 
+  .head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem 1rem;
+    padding-block-end: var(--space-3);
+    border-block-end: 2px solid var(--border-strong);
+  }
+
   .head h1 {
-    font-size: clamp(1.5rem, 3vw, 2rem);
+    font-size: clamp(1.8rem, 3.4vw, 2.5rem);
   }
 
   .create-bar {
     display: flex;
+    flex: 0 1 22rem;
     gap: 0.5rem;
+    min-inline-size: 0;
   }
 
   .create-bar .field {
@@ -121,10 +144,10 @@
 
   .meal-list {
     display: grid;
-    border-block-start: 1px solid var(--border);
+    gap: var(--space-3);
   }
 
-  /* Stretched-link clickable row per modern-web-guidance: card */
+  /* Stretched-link Band & Spine meal row */
   .meal-card {
     position: relative;
     display: flex;
@@ -132,13 +155,15 @@
     align-items: center;
     justify-content: space-between;
     gap: var(--space-3);
-    padding: var(--space-3) var(--space-3);
-    border-block-end: 1px solid var(--border);
+    padding: 1rem 1.25rem;
+    background: var(--surface);
+    border: 1.5px solid var(--border-strong);
+    border-radius: var(--radius-md);
     transition: background-color 120ms ease;
   }
 
   .meal-card:has(a.card-link:hover) {
-    background: var(--surface);
+    background: var(--surface-subtle);
   }
 
   .meal-card:has(a.card-link:focus-visible) {
@@ -153,6 +178,7 @@
 
   .meal-card a.card-link:focus-visible {
     outline: none;
+    box-shadow: none;
   }
 
   .meal-card a.card-link::after {
@@ -175,6 +201,9 @@
   }
 
   .meal-heading {
+    font-family: var(--font-title);
+    font-weight: var(--font-title-weight);
+    font-synthesis-weight: none;
     font-size: 1.15rem;
   }
 

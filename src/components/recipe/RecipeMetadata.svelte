@@ -37,17 +37,17 @@
     <div class="times-row">
       {#if totals.active}
         <span class="time-item time-active tabular">
-          Active {formatTimeSpan(totals.active)}
+          <strong>Active</strong> {formatTimeSpan(totals.active)}
         </span>
       {/if}
       {#if totals.inactive}
         <span class="time-item time-inactive tabular">
-          Inactive {formatTimeSpan(totals.inactive)}
+          <strong>Inactive</strong> {formatTimeSpan(totals.inactive)}
         </span>
       {/if}
       {#if totals.rest}
         <span class="time-item time-rest tabular">
-          Rest {formatTimeSpan(totals.rest)}
+          <strong>Rest</strong> {formatTimeSpan(totals.rest)}
         </span>
       {/if}
     </div>
@@ -78,7 +78,7 @@
 
   .diff {
     text-transform: capitalize;
-    font-weight: 600;
+    font-weight: var(--font-body-bold-weight);
   }
 
   .dot {
@@ -108,7 +108,7 @@
 
   .equip-label {
     font-size: 0.74rem;
-    font-weight: 700;
+    font-weight: var(--font-body-bold-weight);
     text-transform: uppercase;
     letter-spacing: 0.06em;
     color: var(--ink-faint);

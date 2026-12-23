@@ -78,6 +78,34 @@
   let mode = $state<'cook' | 'shop'>('cook');
   let selectedRecipeId = $state<string | undefined>(undefined);
   let pickerOpen = $state(false);
+  let draftName = $state('');
+
+  $effect(() => {
+    draftName = meal?.name ?? '';
+  });
+
+  function commitRename(): void {
+    if (!meal) return;
+    const trimmed = draftName.trim();
+    if (!trimmed) {
+      draftName = meal.name;
+      return;
+    }
+    if (trimmed !== meal.name) {
+      void mutateMeal((c) => (c.name = trimmed));
+    }
+  }
+
+  function handleNameKeydown(e: KeyboardEvent): void {
+    if (e.isComposing || !meal) return;
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      (e.currentTarget as HTMLInputElement).blur();
+    } else if (e.key === 'Escape') {
+      draftName = meal.name;
+      (e.currentTarget as HTMLInputElement).blur();
+    }
+  }
 
   $effect(() => {
     mode = initialMode;
@@ -140,65 +168,83 @@
 </script>
 
 {#if meal}
-  <section class="meal-shell">
-    <MealRail
-      name={meal.name}
-      {mode}
-      items={dishItems}
-      {selectedRecipeId}
-      onRename={(next) => mutateMeal((c) => (c.name = next))}
-      onSelectRecipe={selectRecipe}
-      onSelectShop={toggleShop}
-      onOpenPicker={() => (pickerOpen = true)}
-    />
+  <section class="meal-page">
+    <header class="meal-head">
+      <label class="sr-only" for="meal-name-input">Meal name</label>
+      <input
+        id="meal-name-input"
+        name="mealName"
+        type="text"
+        class="meal-name-edit"
+        aria-label="Meal name"
+        enterkeyhint="done"
+        bind:value={draftName}
+        onblur={commitRename}
+        onkeydown={handleNameKeydown}
+      />
+    </header>
 
-    <div class="meal-stage">
-      {#if resolvedItems.length === 0}
-        <div class="empty">
-          <p>No recipes in this meal.</p>
-          <button
-            type="button"
-            class="btn btn-primary"
-            onclick={() => (pickerOpen = true)}
-          >
-            <Icon name="plus" size={16} />
-            <span>Add Recipes</span>
-          </button>
-        </div>
-      {:else if mode === 'cook' && activeEntry}
-        <RecipeView
-          recipeId={activeEntry.recipe.id}
-          syncRoute={false}
-          sessionKeyOverride={`meal:${meal.id}:${activeEntry.recipe.id}`}
-          controlledScale={activeEntry.entry.scale}
-          onControlledScaleChange={(next) =>
-            mutateMeal((c) => {
-              c.items = c.items.map((i) =>
-                i.recipeId === activeEntry.recipe.id
-                  ? { ...i, scale: next }
-                  : i,
-              );
-            })}
-          onStepsChange={(done) => {
-            doneByRecipe = { ...doneByRecipe, [activeEntry.recipe.id]: done };
-          }}
-        />
-      {:else}
-        <div class="shop-stage">
-          <ShopList
-            items={combinedShopItems}
-            checkedKeys={meal.checkedShopKeys}
-            showSources
-            onToggle={(key) =>
+    <div class="meal-shell">
+      <MealRail
+        name={meal.name}
+        {mode}
+        items={dishItems}
+        {selectedRecipeId}
+        onSelectRecipe={selectRecipe}
+        onSelectShop={toggleShop}
+        onOpenPicker={() => (pickerOpen = true)}
+      />
+
+      <div class="meal-stage">
+        {#if resolvedItems.length === 0}
+          <div class="empty">
+            <p>No recipes in this meal.</p>
+            <button
+              type="button"
+              class="btn btn-primary"
+              onclick={() => (pickerOpen = true)}
+            >
+              <Icon name="plus" size={16} />
+              <span>Add Recipes</span>
+            </button>
+          </div>
+        {:else if mode === 'cook' && activeEntry}
+          <RecipeView
+            recipeId={activeEntry.recipe.id}
+            syncRoute={false}
+            embedded
+            sessionKeyOverride={`meal:${meal.id}:${activeEntry.recipe.id}`}
+            controlledScale={activeEntry.entry.scale}
+            onControlledScaleChange={(next) =>
               mutateMeal((c) => {
-                c.checkedShopKeys = c.checkedShopKeys.includes(key)
-                  ? c.checkedShopKeys.filter((k) => k !== key)
-                  : [...c.checkedShopKeys, key];
+                c.items = c.items.map((i) =>
+                  i.recipeId === activeEntry.recipe.id
+                    ? { ...i, scale: next }
+                    : i,
+                );
               })}
-            onReset={() => mutateMeal((c) => (c.checkedShopKeys = []))}
+            onStepsChange={(done) => {
+              doneByRecipe = { ...doneByRecipe, [activeEntry.recipe.id]: done };
+            }}
           />
-        </div>
-      {/if}
+        {:else}
+          <div class="shop-stage">
+            <h2 class="stage-title">Grocery List</h2>
+            <ShopList
+              items={combinedShopItems}
+              checkedKeys={meal.checkedShopKeys}
+              showSources
+              onToggle={(key) =>
+                mutateMeal((c) => {
+                  c.checkedShopKeys = c.checkedShopKeys.includes(key)
+                    ? c.checkedShopKeys.filter((k) => k !== key)
+                    : [...c.checkedShopKeys, key];
+                })}
+              onReset={() => mutateMeal((c) => (c.checkedShopKeys = []))}
+            />
+          </div>
+        {/if}
+      </div>
     </div>
   </section>
 
@@ -222,11 +268,48 @@
 {/if}
 
 <style>
+  .meal-page {
+    display: grid;
+    gap: var(--space-5);
+  }
+
+  .meal-head {
+    display: flex;
+    align-items: center;
+    padding-block-end: 0.65rem;
+    border-block-end: 2px solid var(--border-strong);
+  }
+
+  .meal-name-edit {
+    inline-size: 100%;
+    min-block-size: 2.75rem;
+    padding: 0.2rem 0.35rem;
+    margin-inline-start: -0.35rem;
+    border: 1px solid transparent;
+    border-radius: var(--radius-md);
+    background: transparent;
+    font-family: var(--font-title);
+    font-weight: var(--font-title-weight);
+    font-synthesis-weight: none;
+    font-variant-ligatures: common-ligatures discretionary-ligatures contextual;
+    font-variant-numeric: diagonal-fractions ordinal;
+    font-feature-settings: var(--font-title-features);
+    font-size: clamp(1.6rem, 3vw, 2.25rem);
+    line-height: 1.18;
+    color: var(--ink);
+    transition: border-color 120ms ease, background-color 120ms ease;
+  }
+
+  .meal-name-edit:focus {
+    background: var(--surface);
+    border-color: var(--border-strong);
+  }
+
   .meal-shell {
     --collapsed: 0;
     display: grid;
     grid-template-columns: 16.5rem minmax(0, 1fr);
-    gap: var(--space-6);
+    gap: var(--space-5);
     align-items: start;
   }
 
@@ -245,6 +328,13 @@
   .shop-stage {
     display: grid;
     gap: var(--space-3);
+  }
+
+  .stage-title {
+    font-family: var(--font-title);
+    font-weight: var(--font-title-weight);
+    font-synthesis-weight: none;
+    font-size: clamp(1.35rem, 2.3vw, 1.65rem);
   }
 
   .empty {

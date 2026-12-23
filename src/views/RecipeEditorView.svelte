@@ -219,7 +219,7 @@
 
   .draft-slot {
     font-size: 0.78rem;
-    font-weight: 700;
+    font-weight: var(--font-body-bold-weight);
     text-transform: uppercase;
     letter-spacing: 0.06em;
     color: var(--accent);

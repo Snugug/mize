@@ -95,7 +95,7 @@
 
   .progress {
     font-size: 0.88rem;
-    font-weight: 600;
+    font-weight: var(--font-body-bold-weight);
     color: var(--ink-muted);
   }
 
@@ -107,8 +107,8 @@
     list-style: none;
     margin: 0;
     padding: 0;
-    border: 1px solid var(--border);
-    border-radius: var(--radius-lg);
+    border: 1.5px solid var(--border-strong);
+    border-radius: var(--radius-md);
     background: var(--surface);
     overflow: hidden;
   }
@@ -139,7 +139,7 @@
   }
 
   .shop-amount {
-    font-weight: 700;
+    font-weight: var(--font-body-bold-weight);
     color: var(--accent);
     font-size: 0.94rem;
   }

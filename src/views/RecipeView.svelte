@@ -10,9 +10,9 @@
   import type { CookSessionRecord, RecipeRecord } from '$lib/types';
   import AddToMealPopover from '$components/recipe/AddToMealPopover.svelte';
   import Icon from '$components/ui/Icon.svelte';
-  import ScaleBar from '$components/ui/ScaleBar.svelte';
   import CookTable from '$components/recipe/CookTable.svelte';
   import RecipeHero from '$components/recipe/RecipeHero.svelte';
+  import RecipeToolbar from '$components/recipe/RecipeToolbar.svelte';
   import ShopList from '$components/recipe/ShopList.svelte';
 
   interface Props {
@@ -23,6 +23,7 @@
     onControlledScaleChange?: (next: number) => void;
     onStepsChange?: (doneCount: number) => void;
     syncRoute?: boolean;
+    embedded?: boolean;
   }
 
   const {
@@ -33,6 +34,7 @@
     onControlledScaleChange,
     onStepsChange,
     syncRoute = true,
+    embedded = false,
   }: Props = $props();
 
   const recipe = $derived<RecipeRecord | undefined>(
@@ -123,92 +125,64 @@
 
 {#if recipe}
   <article class="recipe-view">
-    <RecipeHero {recipe} {imageUrl} scale={activeScale}>
-      {#snippet actions()}
-        <AddToMealPopover recipeId={recipe.id} scale={activeScale} />
+    {#if embedded}
+      <h2 class="embedded-title">
+        <a href={href(`/recipe/${recipe.id}`)}>{recipe.name}</a>
+      </h2>
+    {:else}
+      <RecipeHero {recipe} {imageUrl} scale={activeScale}>
+        {#snippet actions()}
+          <AddToMealPopover recipeId={recipe.id} scale={activeScale} />
 
-        <button
-          type="button"
-          class={['btn', 'btn-ghost', 'btn-icon', recipe.favorite && 'fav-active']}
-          aria-pressed={recipe.favorite}
-          aria-label="Favorite"
-          title="Favorite"
-          onclick={() => updateRecipeMeta(recipe.id, { favorite: !recipe.favorite })}
-        >
-          <Icon name={recipe.favorite ? 'heart-filled' : 'heart'} size={18} />
-        </button>
-
-        <button
-          type="button"
-          class={[
-            'btn',
-            'btn-ghost',
-            'btn-icon',
-            hasDraft(`recipe:${recipe.id}`) && 'draft-active',
-          ]}
-          aria-label={hasDraft(`recipe:${recipe.id}`) ? 'Edit Draft' : 'Edit'}
-          title={hasDraft(`recipe:${recipe.id}`) ? 'Edit Draft' : 'Edit'}
-          onclick={() => navigate(`/recipe/${recipe.id}/edit`)}
-        >
-          <Icon name="edit" size={18} />
-        </button>
-      {/snippet}
-    </RecipeHero>
-
-    <div class="toolbar">
-      <div class="tablist" role="tablist" aria-label="Recipe mode">
-        <button
-          type="button"
-          role="tab"
-          id="tab-cook"
-          class="tab"
-          aria-selected={mode === 'cook'}
-          onclick={() => switchMode('cook')}
-        >
-          <Icon name="utensils" size={16} />
-          <span>Cook</span>
-        </button>
-        <button
-          type="button"
-          role="tab"
-          id="tab-shop"
-          class="tab"
-          aria-selected={mode === 'shop'}
-          onclick={() => switchMode('shop')}
-        >
-          <Icon name="cart" size={16} />
-          <span>Shop</span>
-        </button>
-      </div>
-
-      <div class="toolbar-controls">
-        {#if mode === 'cook'}
           <button
             type="button"
-            class="btn btn-ghost btn-icon reset-btn"
-            aria-label="Reset checked steps"
-            title="Reset checked steps"
-            disabled={!hasCookProgress}
-            onclick={() => {
-              checkedIngredientIds = [];
-              checkedGroupIds = [];
-              persistSession();
-            }}
+            class={['btn', 'btn-ghost', 'btn-icon', recipe.favorite && 'fav-active']}
+            aria-pressed={recipe.favorite}
+            aria-label="Favorite"
+            title="Favorite"
+            onclick={() => updateRecipeMeta(recipe.id, { favorite: !recipe.favorite })}
           >
-            <Icon name="reset" size={17} />
+            <Icon name={recipe.favorite ? 'heart-filled' : 'heart'} size={18} />
           </button>
-        {/if}
 
-        <ScaleBar
-          scale={activeScale}
-          yieldSpec={recipe.yield}
-          onChange={handleScaleChange}
-        />
-      </div>
-    </div>
+          <button
+            type="button"
+            class={[
+              'btn',
+              'btn-ghost',
+              'btn-icon',
+              hasDraft(`recipe:${recipe.id}`) && 'draft-active',
+            ]}
+            aria-label={hasDraft(`recipe:${recipe.id}`) ? 'Edit Draft' : 'Edit'}
+            title={hasDraft(`recipe:${recipe.id}`) ? 'Edit Draft' : 'Edit'}
+            onclick={() => navigate(`/recipe/${recipe.id}/edit`)}
+          >
+            <Icon name="edit" size={18} />
+          </button>
+        {/snippet}
+      </RecipeHero>
+    {/if}
+
+    <RecipeToolbar
+      {embedded}
+      {mode}
+      scale={activeScale}
+      yieldSpec={recipe.yield}
+      {hasCookProgress}
+      onModeChange={switchMode}
+      onScaleChange={handleScaleChange}
+      onResetProgress={() => {
+        checkedIngredientIds = [];
+        checkedGroupIds = [];
+        persistSession();
+      }}
+    />
 
     {#if mode === 'cook'}
-      <div role="tabpanel" aria-labelledby="tab-cook">
+      <div
+        role={embedded ? undefined : 'tabpanel'}
+        aria-labelledby={embedded ? undefined : 'tab-cook'}
+      >
         <CookTable
           recipeName={recipe.name}
           groups={recipe.groups}
@@ -256,61 +230,28 @@
     gap: var(--space-3);
   }
 
-  .fav-active,
+  .embedded-title {
+    font-family: var(--font-title);
+    font-weight: var(--font-title-weight);
+    font-synthesis-weight: none;
+    font-size: clamp(1.35rem, 2.3vw, 1.65rem);
+  }
+
+  .embedded-title a {
+    color: var(--ink);
+    text-decoration: none;
+  }
+
+  .embedded-title a:hover {
+    color: var(--accent);
+  }
+
+  .fav-active {
+    color: var(--favorite-dark) !important;
+  }
+
   .draft-active {
-    color: var(--accent);
-  }
-
-  .toolbar {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: 0.6rem;
-    padding-block-end: 0.35rem;
-    border-block-end: 1px solid var(--border);
-  }
-
-  .toolbar-controls {
-    display: flex;
-    align-items: center;
-    gap: 0.35rem;
-    margin-inline-start: auto;
-  }
-
-  .reset-btn:disabled {
-    visibility: hidden;
-  }
-
-  .tablist {
-    display: inline-flex;
-    gap: 0.25rem;
-  }
-
-  .tab {
-    position: relative;
-    display: inline-flex;
-    align-items: center;
-    gap: 0.45rem;
-    min-block-size: 2.5rem;
-    padding: 0.35rem 0.85rem;
-    border: 0;
-    background: transparent;
-    color: var(--ink-muted);
-    font-weight: 600;
-    font-size: 0.94rem;
-  }
-
-  .tab[aria-selected='true'] {
-    color: var(--accent);
-  }
-
-  .tab[aria-selected='true']::after {
-    content: '';
-    position: absolute;
-    inset-inline: 0.3rem;
-    inset-block-end: 0;
-    border-block-end: 2.5px solid var(--accent);
+    color: var(--spine-gold-bright) !important;
   }
 
   .missing {

@@ -107,9 +107,7 @@
 <Dialog {open} title="Sync & Backup" {onClose}>
   {#snippet body()}
     <div class="sync-body">
-      <section class="sync-section" aria-live="polite">
-        <h2 class="sec-title">Device Sync</h2>
-
+      <section class="sync-section" aria-live="polite" aria-label="Device sync">
         {#if offline}
           <p class="status">Offline</p>
         {:else if syncState.phase === 'waiting'}
@@ -183,8 +181,7 @@
 
       <hr class="divider" />
 
-      <section class="sync-section">
-        <h2 class="sec-title">File Backup</h2>
+      <section class="sync-section" aria-label="File backup">
         {#if backupError}
           <p class="status-err" role="alert">{backupError}</p>
         {/if}
@@ -220,15 +217,6 @@
   .sync-section {
     display: grid;
     gap: var(--space-3);
-  }
-
-  .sec-title {
-    font-family: var(--font-sans);
-    font-size: 0.8rem;
-    font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: 0.05em;
-    color: var(--ink-muted);
   }
 
   .pair-box {
@@ -294,7 +282,7 @@
 
   .status-ok {
     color: var(--accent);
-    font-weight: 600;
+    font-weight: var(--font-body-bold-weight);
   }
 
   .status-err {

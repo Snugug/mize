@@ -62,8 +62,8 @@
 <style>
   .table-wrapper {
     container-type: inline-size;
-    border: 1px solid var(--border);
-    border-radius: var(--radius-lg);
+    border: 1.5px solid var(--border-strong);
+    border-radius: var(--radius-md);
     background: var(--surface);
     overflow: auto;
   }
@@ -80,13 +80,13 @@
     z-index: 2;
     padding: 0.7rem var(--space-4);
     text-align: left;
-    font-size: 0.8rem;
-    font-weight: 700;
-    letter-spacing: 0.04em;
+    font-size: 0.78rem;
+    font-weight: var(--font-body-bold-weight);
+    letter-spacing: 0.06em;
     text-transform: uppercase;
     color: var(--ink-muted);
     background: var(--surface-subtle);
-    border-block-end: 1px solid var(--border);
+    border-block-end: 1.5px solid var(--border-strong);
   }
 
   .col-ing {

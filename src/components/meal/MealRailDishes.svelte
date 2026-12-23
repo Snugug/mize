@@ -64,10 +64,11 @@
   }
 
   .rail-row {
+    position: relative;
     inline-size: 100%;
     display: grid;
     gap: 0.35rem;
-    padding: 0.65rem 0.5rem;
+    padding: 0.65rem 0.55rem 0.65rem calc(0.6rem + 9px);
     border: 0;
     border-radius: var(--radius-sm);
     background: transparent;
@@ -76,24 +77,48 @@
     transition: background-color 120ms ease, color 120ms ease;
   }
 
+  .rail-row::before {
+    content: '';
+    position: absolute;
+    inset-block: 0;
+    inset-inline-start: 0;
+    inline-size: 9px;
+    background: linear-gradient(
+      to right,
+      var(--spine-gold) 0 33.333%,
+      var(--spine-orange) 33.333% 66.666%,
+      var(--spine-roast) 66.666% 100%
+    );
+    opacity: 0;
+    transition: opacity 120ms ease;
+  }
+
   .rail-row:hover {
-    background: var(--surface);
+    background: color-mix(in srgb, var(--spine-gold) 26%, var(--surface));
     color: var(--ink);
   }
 
   .rail-row[aria-current='true'] {
-    background: var(--surface);
+    background: transparent;
     color: var(--ink);
+  }
+
+  .rail-row[aria-current='true']::before {
+    opacity: 1;
+  }
+
+  .rail-row[aria-current='true']:hover {
+    background: color-mix(in srgb, var(--spine-gold) 26%, var(--surface));
   }
 
   .rail-row-title {
     font-size: 0.9rem;
-    font-weight: 600;
+    font-weight: var(--font-body-bold-weight);
     line-height: 1.3;
   }
 
   .rail-row[aria-current='true'] .rail-row-title {
-    color: var(--accent);
+    color: var(--ink);
   }
 
   .rail-row-meta {
@@ -111,12 +136,12 @@
     block-size: 0.35rem;
     border: 0;
     border-radius: var(--radius-pill);
-    background: var(--surface-hover);
+    background: rgb(36 21 11 / 0.14);
     overflow: hidden;
   }
 
   .step-progress::-webkit-progress-bar {
-    background: var(--surface-hover);
+    background: rgb(36 21 11 / 0.14);
     border-radius: var(--radius-pill);
   }
 
@@ -133,5 +158,7 @@
 
   .step-count {
     white-space: nowrap;
+    font-variant-numeric: lining-nums tabular-nums;
+    font-feature-settings: 'lnum' 1, 'tnum' 1;
   }
 </style>

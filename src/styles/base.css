@@ -7,11 +7,16 @@
 html {
   background: var(--bg);
   color: var(--ink);
-  font-family: var(--font-sans);
+  font-family: var(--font-body);
+  font-weight: var(--font-body-weight);
+  font-kerning: normal;
+  font-variant-ligatures: common-ligatures contextual;
+  font-variant-numeric: lining-nums tabular-nums diagonal-fractions ordinal;
+  font-feature-settings: var(--font-body-features);
   line-height: 1.5;
   -webkit-text-size-adjust: 100%;
   scrollbar-gutter: stable;
-  scrollbar-color: var(--border-strong) var(--bg);
+  scrollbar-color: var(--ink-muted) var(--bg);
 }
 
 body {
@@ -23,7 +28,7 @@ body {
 }
 
 ::selection {
-  background: var(--accent-soft);
+  background: var(--spine-gold);
   color: var(--ink);
 }
 
@@ -38,8 +43,27 @@ h4 {
 
 h1,
 h2 {
-  font-family: var(--font-serif);
-  font-weight: 650;
+  font-family: var(--font-title);
+  font-weight: var(--font-title-weight);
+  font-synthesis-weight: none;
+  font-variant-ligatures: common-ligatures discretionary-ligatures contextual;
+  font-variant-numeric: diagonal-fractions ordinal;
+  font-feature-settings: var(--font-title-features);
+}
+
+sup {
+  font-variant-position: super;
+  font-feature-settings: 'sups' 1;
+}
+
+sub {
+  font-variant-position: sub;
+  font-feature-settings: 'subs' 1;
+}
+
+strong,
+b {
+  font-weight: var(--font-body-bold-weight);
 }
 
 p {
@@ -56,6 +80,8 @@ input,
 select,
 textarea {
   font: inherit;
+  font-variant-ligatures: inherit;
+  font-feature-settings: inherit;
   color: inherit;
 }
 
@@ -63,9 +89,17 @@ button {
   cursor: pointer;
 }
 
+/* Surface-proof dual focus ring: >= 12:1 contrast on light, colored, and dark espresso surfaces */
 :focus-visible {
-  outline: var(--focus-ring);
-  outline-offset: var(--focus-offset);
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 4px var(--surface);
+}
+
+.on-dark :focus-visible {
+  outline: 2px solid var(--spine-ink);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 4px var(--spine-bg);
 }
 
 .tabular {
@@ -84,6 +118,41 @@ button {
   border: 0;
 }
 
+/* Custom vintage-print flat checkbox (replaces unthemed browser gray default) */
+input[type='checkbox']:not(.sr-only) {
+  appearance: none;
+  -webkit-appearance: none;
+  inline-size: 1.15rem;
+  block-size: 1.15rem;
+  border: 1.5px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  display: inline-grid;
+  place-content: center;
+  flex-shrink: 0;
+  cursor: pointer;
+  transition: background-color 120ms ease, border-color 120ms ease;
+}
+
+input[type='checkbox']:not(.sr-only)::before {
+  content: '';
+  inline-size: 0.65rem;
+  block-size: 0.65rem;
+  transform: scale(0);
+  background: var(--accent-ink);
+  clip-path: polygon(14% 48%, 0 62%, 42% 100%, 100% 22%, 85% 9%, 41% 72%);
+  transition: transform 100ms ease;
+}
+
+input[type='checkbox']:not(.sr-only):checked {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+input[type='checkbox']:not(.sr-only):checked::before {
+  transform: scale(1);
+}
+
 /* Shared button primitives with transparent borders for zero layout shift */
 .btn {
   display: inline-flex;
@@ -91,12 +160,12 @@ button {
   justify-content: center;
   gap: 0.4rem;
   min-block-size: 2.5rem;
-  padding: 0.45rem 0.85rem;
-  border: 1px solid var(--border-strong);
+  padding: 0.45rem 0.9rem;
+  border: 1.5px solid var(--border-strong);
   border-radius: var(--radius-md);
-  background: transparent;
+  background: var(--surface);
   color: var(--ink);
-  font-weight: 550;
+  font-weight: var(--font-body-bold-weight);
   font-size: 0.9rem;
   line-height: 1.2;
   text-decoration: none;
@@ -116,28 +185,28 @@ button {
 .btn-primary {
   background: var(--accent);
   color: var(--accent-ink);
-  border-color: transparent;
+  border-color: var(--accent);
 }
 
 .btn-primary:hover:not(:disabled) {
-  filter: brightness(1.07);
-  background: var(--accent);
+  background: var(--accent-hover);
+  border-color: var(--accent-hover);
 }
 
 .btn-accent-soft {
   background: var(--accent-soft);
   color: var(--accent);
-  border-color: transparent;
+  border-color: var(--accent);
 }
 
 .btn-accent-soft:hover:not(:disabled) {
-  filter: brightness(1.08);
+  background: var(--spine-gold-soft);
 }
 
 .btn-danger {
   background: var(--danger-soft);
   color: var(--danger);
-  border-color: transparent;
+  border-color: var(--danger);
 }
 
 .btn-ghost {
@@ -147,6 +216,7 @@ button {
 
 .btn-ghost:hover:not(:disabled) {
   background: var(--surface-subtle);
+  border-color: var(--border);
 }
 
 .btn-icon {
@@ -156,7 +226,7 @@ button {
 }
 
 .btn-sm {
-  min-block-size: 2.15rem;
+  min-block-size: 2.2rem;
   padding: 0.25rem 0.65rem;
   font-size: 0.84rem;
 }
@@ -172,27 +242,31 @@ button {
 .field {
   inline-size: 100%;
   padding: 0.5rem 0.65rem;
-  border: 1px solid var(--border-strong);
+  border: 1.5px solid var(--border-strong);
   border-radius: var(--radius-md);
   background: var(--surface);
   color: var(--ink);
   min-block-size: 2.5rem;
 }
 
-.field:focus-visible {
-  border-color: var(--accent);
+.field::placeholder {
+  color: var(--ink-muted);
 }
 
-/* Traffic-light time chips: Active (green), Inactive (yellow), Rest (maroon) */
+.field:focus-visible {
+  border-color: var(--ink);
+}
+
+/* 1970s autumn time badges: Active (burnt orange), Inactive (harvest gold), Rest (roasted brown) */
 .time-item {
   display: inline-flex;
   align-items: center;
   gap: 0.3rem;
-  padding: 0.2rem 0.6rem;
-  border-radius: var(--radius-pill);
-  border: 1px solid var(--border);
-  font-size: 0.8rem;
-  font-weight: 550;
+  padding: 0.2rem 0.55rem;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-strong);
+  font-size: 0.78rem;
+  font-weight: var(--font-body-weight);
   line-height: 1.3;
   white-space: nowrap;
 }
@@ -223,7 +297,7 @@ dialog:modal {
 dialog::backdrop {
   overflow: hidden;
   overscroll-behavior: contain;
-  background: rgb(0 0 0 / 0.55);
+  background: rgb(36 21 11 / 0.58);
   backdrop-filter: blur(2px);
 }
 

@@ -151,7 +151,7 @@
 
   .label {
     font-size: 0.8rem;
-    font-weight: 700;
+    font-weight: var(--font-body-bold-weight);
     text-transform: uppercase;
     letter-spacing: 0.04em;
     color: var(--ink-muted);

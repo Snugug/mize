@@ -30,8 +30,8 @@ export default defineConfig({
         name: 'Mise — Offline Cookbook',
         short_name: 'Mise',
         description: 'Offline-first grouped recipe book, meal switcher, and grocery planner.',
-        theme_color: '#17131b',
-        background_color: '#17131b',
+        theme_color: '#24150b',
+        background_color: '#efe0c6',
         display: 'standalone',
         start_url: '/',
         scope: '/',
@@ -53,6 +53,22 @@ export default defineConfig({
         globPatterns: ['**/*.{js,css,html,svg,png,ico,webmanifest,woff2}'],
         navigateFallback: '/index.html',
         cleanupOutdatedCaches: true,
+        runtimeCaching: [
+          {
+            urlPattern: /^https:\/\/(?:use|p)\.typekit\.net\/.*/i,
+            handler: 'StaleWhileRevalidate',
+            options: {
+              cacheName: 'typekit-fonts',
+              expiration: {
+                maxEntries: 60,
+                maxAgeSeconds: 60 * 60 * 24 * 30,
+              },
+              cacheableResponse: {
+                statuses: [0, 200],
+              },
+            },
+          },
+        ],
       },
     }),
   ],

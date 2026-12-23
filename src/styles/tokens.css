@@ -1,46 +1,63 @@
 :root {
-  color-scheme: dark;
+  color-scheme: light;
 
-  /* Dark Neon neutral surfaces + single disciplined interactive accent */
-  --bg: hsl(276, 16%, 9%);
-  --surface: hsl(276, 13%, 13%);
-  --surface-subtle: hsl(276, 11%, 17%);
-  --surface-hover: hsl(276, 11%, 22%);
+  /* 1970s Band & Spine palette (orange, espresso brown, harvest gold, warm tan & cream) */
+  --bg: #efe0c6;
+  --surface: #faf4e8;
+  --surface-subtle: #e5d2b2;
+  --surface-hover: #dcc5a0;
 
-  --ink: hsl(0, 0%, 98%);
-  --ink-muted: hsl(276, 10%, 78%);
-  --ink-faint: hsl(276, 8%, 64%);
+  /* Polaroid-inspired dark espresso spine & masthead tokens */
+  --spine-bg: #24150b;
+  --spine-surface: #331e11;
+  --spine-roast: #4e2c15;
+  --spine-orange: #e46a1a;
+  --spine-gold: #eab030;
+  --spine-gold-bright: #f2bc41;
+  --spine-ink: #faf4e8;
+  --spine-muted: #dfc6a2;
+  --spine-border: #593a24;
 
-  --border: hsl(276, 10%, 26%);
-  --border-strong: hsl(276, 12%, 42%);
+  --ink: #24150b;
+  --ink-muted: #5a3b24;
+  --ink-faint: #66452b;
 
-  /* Single brand / interactive accent for all highlights, toggles, links, focus, and progress */
-  --accent: hsl(278, 92%, 72%);
-  --accent-ink: hsl(276, 20%, 8%);
-  --accent-soft: hsl(278, 44%, 17%);
+  --border: #b6966f;
+  --border-strong: #24150b;
 
-  --link: var(--accent);
-  --focus: var(--accent);
+  /* Consistent interactive accent & semantic roles across all screens */
+  --accent: #a63806;
+  --accent-hover: #8d2e04;
+  --accent-ink: #fffbf5;
+  --accent-soft: #f5dcc7;
 
-  /* Semantic-only: traffic-light cooking time chips (Active green, Inactive yellow, Rest maroon) */
-  --active-time: hsl(145, 92%, 64%);
-  --active-time-soft: hsl(148, 60%, 14%);
-  --active-time-border: hsl(145, 75%, 42%);
+  /* Consistent Favorite (brick red) & Star Rating (bright harvest gold) */
+  --favorite: #c43b29;
+  --favorite-dark: #c43b29;
 
-  --inactive-time: hsl(48, 100%, 62%);
-  --inactive-time-soft: hsl(45, 68%, 14%);
-  --inactive-time-border: hsl(46, 88%, 44%);
+  --color-star-filled: #f2bc41;
+  --color-star-empty: #b6966f;
 
-  --rest-time: hsl(350, 100%, 94%);
-  --rest-time-soft: hsl(344, 66%, 24%);
-  --rest-time-border: hsl(344, 64%, 48%);
+  --link: #a63806;
+  --link-dark: #f2bc41;
+  --focus: #24150b;
 
-  /* Semantic-only: errors/destructive & star ratings */
-  --danger: hsl(352, 95%, 76%);
-  --danger-soft: hsl(348, 58%, 19%);
+  /* 1970s Kitchen Classic time tags: Avocado Green, Harvest Gold, Brick Red */
+  --active-time: #fffbf5;
+  --active-time-soft: #3f5d22;
+  --active-time-border: #24150b;
 
-  --color-star-filled: hsl(46, 95%, 60%);
-  --color-star-empty: hsl(276, 8%, 36%);
+  --inactive-time: #24150b;
+  --inactive-time-soft: #f2bc41;
+  --inactive-time-border: #24150b;
+
+  --rest-time: #fffbf5;
+  --rest-time-soft: #9c2b1c;
+  --rest-time-border: #24150b;
+
+  /* Destructive / errors */
+  --danger: #8f1d0c;
+  --danger-soft: #f5d3ca;
 
   --font-sans: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto,
     sans-serif;
@@ -48,10 +65,22 @@
     serif;
   --font-mono: ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
 
-  --radius-sm: 2px;
-  --radius-md: 4px;
-  --radius-lg: 6px;
-  --radius-pill: 999px;
+  /* Locked typography: Grante wordmark, Krete titles, Abacaxi Variable 300/500 body */
+  --font-wordmark: 'grante', sans-serif;
+  --font-wordmark-weight: 800;
+  --font-wordmark-features: 'liga' 1;
+  --font-title: 'krete', serif;
+  --font-title-weight: 700;
+  --font-title-features: 'dlig' 1, 'frac' 1, 'liga' 1, 'ordn' 1, 'salt' 1, 'ss01' 1;
+  --font-body: 'abacaxi-latin-variable', sans-serif;
+  --font-body-weight: 300;
+  --font-body-bold-weight: 500;
+  --font-body-features: 'frac' 1, 'lnum' 1, 'ordn' 1, 'ss01' 1, 'ss02' 1, 'tnum' 1;
+
+  --radius-sm: 0px;
+  --radius-md: 2px;
+  --radius-lg: 2px;
+  --radius-pill: 2px;
 
   --space-1: 0.25rem;
   --space-2: 0.5rem;
@@ -63,7 +92,8 @@
   --focus-ring: 2px solid var(--focus);
   --focus-offset: 2px;
 
-  --nav-height: 3.5rem;
-  --shadow-sm: 0 1px 2px rgb(0 0 0 / 0.3);
-  --shadow-md: 0 12px 32px rgb(0 0 0 / 0.6);
+  --spine-width: 6.5rem;
+  --nav-height: 3.75rem;
+  --shadow-sm: 0 1px 2px rgb(36 21 11 / 0.14);
+  --shadow-md: 0 10px 28px rgb(36 21 11 / 0.26);
 }

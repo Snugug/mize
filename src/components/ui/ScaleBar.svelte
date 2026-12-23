@@ -71,10 +71,9 @@
   .scale-bar {
     display: inline-flex;
     align-items: stretch;
-    border: 1px solid var(--border-strong);
+    border: 1.5px solid var(--border-strong);
     border-radius: var(--radius-md);
     background: var(--surface);
-    overflow: hidden;
   }
 
   .scale-field {
@@ -85,10 +84,6 @@
     min-block-size: 2.25rem;
     font-size: 0.86rem;
     color: var(--ink-muted);
-  }
-
-  .scale-field:focus-within {
-    background: var(--surface-subtle);
   }
 
   @media (max-width: 719px), (pointer: coarse) {
@@ -102,17 +97,19 @@
     border: 0;
     background: transparent;
     color: var(--ink);
-    font-weight: 650;
+    font-weight: var(--font-body-bold-weight);
     text-align: right;
   }
 
   .scale-input:focus-visible {
     outline: none;
+    box-shadow: none;
   }
 
   .scale-bar:focus-within {
-    outline: var(--focus-ring);
-    outline-offset: 1px;
+    outline: 2px solid var(--ink);
+    outline-offset: 2px;
+    box-shadow: 0 0 0 4px var(--surface);
   }
 
   .divider {

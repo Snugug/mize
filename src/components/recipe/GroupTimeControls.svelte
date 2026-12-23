@@ -109,19 +109,19 @@
     padding: 0 0.6rem;
     border: 1px solid var(--border);
     border-radius: var(--radius-md);
-    background: var(--surface-subtle);
+    background: var(--surface);
   }
 
   .time-cell:focus-within {
-    border-color: var(--accent);
-    background: var(--surface);
-    outline: var(--focus-ring);
-    outline-offset: 1px;
+    border-color: var(--ink);
+    outline: 2px solid var(--ink);
+    outline-offset: 2px;
+    box-shadow: 0 0 0 4px var(--surface);
   }
 
   .time-label {
     font-size: 0.74rem;
-    font-weight: 700;
+    font-weight: var(--font-body-bold-weight);
     text-transform: uppercase;
     letter-spacing: 0.03em;
     color: var(--ink-muted);
@@ -135,12 +135,13 @@
     background: transparent;
     color: var(--ink);
     font-size: 0.86rem;
-    font-weight: 600;
+    font-weight: var(--font-body-bold-weight);
     text-align: right;
   }
 
   .time-input:focus-visible {
     outline: none;
+    box-shadow: none;
   }
 
   @media (max-width: 520px) {
