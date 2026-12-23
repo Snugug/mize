@@ -6,7 +6,7 @@
     notify,
     removeMeal,
   } from '$lib/state/cookbook.svelte';
-  import { navigate } from '$lib/state/router.svelte';
+  import { href, navigate } from '$lib/state/router.svelte';
   import Icon from '$components/ui/Icon.svelte';
 
   let newName = $state('');
@@ -70,7 +70,7 @@
         <article class={['meal-card', meal.isActive && 'active']}>
           <div class="meal-main">
             <div class="meal-top">
-              <a href={`#/meal/${meal.id}`} class="meal-title">
+              <a href={href(`/meal/${meal.id}`)} class="meal-title">
                 <h2>{meal.name}</h2>
               </a>
               {#if meal.isActive}
@@ -87,11 +87,11 @@
           </div>
 
           <div class="meal-actions">
-            <a href={`#/meal/${meal.id}`} class="btn btn-sm">
+            <a href={href(`/meal/${meal.id}`)} class="btn btn-sm">
               <Icon name="utensils" size={15} />
               <span>Cook</span>
             </a>
-            <a href={`#/meal/${meal.id}?mode=shop`} class="btn btn-sm">
+            <a href={href(`/meal/${meal.id}?mode=shop`)} class="btn btn-sm">
               <Icon name="cart" size={15} />
               <span>Shop</span>
             </a>

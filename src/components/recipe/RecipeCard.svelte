@@ -7,6 +7,7 @@
     toggleRecipeInActiveMeal,
     updateRecipeMeta,
   } from '$lib/state/cookbook.svelte';
+  import { href } from '$lib/state/router.svelte';
   import type { RecipeRecord } from '$lib/types';
   import Icon from '$components/ui/Icon.svelte';
   import StarRating from '$components/ui/StarRating.svelte';
@@ -45,7 +46,7 @@
 </script>
 
 <article class="card">
-  <a href={`#/recipe/${recipe.id}`} class="card-media" tabindex="-1" aria-hidden="true">
+  <a href={href(`/recipe/${recipe.id}`)} class="card-media" tabindex="-1" aria-hidden="true">
     {#if imageUrl}
       <img src={imageUrl} alt="" loading="lazy" decoding="async" />
     {:else}
@@ -58,7 +59,7 @@
   <div class="card-body">
     <div class="card-top">
       <h2 class="card-title">
-        <a href={`#/recipe/${recipe.id}`}>{recipe.name}</a>
+        <a href={href(`/recipe/${recipe.id}`)}>{recipe.name}</a>
       </h2>
 
       <button
@@ -96,7 +97,7 @@
         <span>{inMeal ? 'In Meal' : 'Meal'}</span>
       </button>
 
-      <a href={`#/recipe/${recipe.id}?mode=shop`} class="btn btn-ghost btn-sm" title="Shop View">
+      <a href={href(`/recipe/${recipe.id}?mode=shop`)} class="btn btn-ghost btn-sm" title="Shop View">
         <Icon name="cart" size={15} />
         <span>Shop</span>
       </a>

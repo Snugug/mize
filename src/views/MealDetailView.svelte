@@ -6,7 +6,7 @@
     notify,
     saveMeal,
   } from '$lib/state/cookbook.svelte';
-  import { navigate } from '$lib/state/router.svelte';
+  import { href, navigate } from '$lib/state/router.svelte';
   import type { MealRecord, RecipeRecord } from '$lib/types';
   import Icon from '$components/ui/Icon.svelte';
   import AddRecipesDialog from '$components/meal/AddRecipesDialog.svelte';
@@ -192,7 +192,7 @@
 {:else if cookbook.ready}
   <div class="empty">
     <h1>Meal not found</h1>
-    <a href="#/meals" class="btn btn-primary">Back to Meals</a>
+    <a href={href('/meals')} class="btn btn-primary">Meals</a>
   </div>
 {/if}
 

@@ -1,6 +1,6 @@
 <script lang="ts">
   import { getActiveMeal } from '$lib/state/cookbook.svelte';
-  import { navigate, router } from '$lib/state/router.svelte';
+  import { href, navigate, router } from '$lib/state/router.svelte';
   import Icon from './Icon.svelte';
 
   interface Props {
@@ -41,14 +41,14 @@
 
 <header class="topbar">
   <div class="topbar-inner">
-    <a href="#/" class="brand" aria-label="Mise Recipes">
+    <a href={href('/')} class="brand" aria-label="Mise Recipes">
       <span class="brand-dot" aria-hidden="true"></span>
       <span>Mise</span>
     </a>
 
     <nav class="nav-links" aria-label="Primary">
       <a
-        href="#/"
+        href={href('/')}
         class="nav-item"
         aria-current={isRecipes ? 'page' : undefined}
       >
@@ -70,7 +70,7 @@
       </button>
 
       <a
-        href="#/meals"
+        href={href('/meals')}
         class="nav-item"
         aria-current={isMeals ? 'page' : undefined}
       >

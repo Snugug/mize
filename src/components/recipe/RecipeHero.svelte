@@ -1,6 +1,7 @@
 <script lang="ts">
   import { formatTimeSpan, scaleYield, sumRecipeTimes } from '$lib/nlp';
   import { updateRecipeMeta } from '$lib/state/cookbook.svelte';
+  import { href } from '$lib/state/router.svelte';
   import type { RecipeRecord } from '$lib/types';
   import Icon from '$components/ui/Icon.svelte';
   import StarRating from '$components/ui/StarRating.svelte';
@@ -32,7 +33,7 @@
     <div class="title-row">
       {#if embedded}
         <h2>{recipe.name}</h2>
-        <a href={`#/recipe/${recipe.id}`} class="btn btn-ghost btn-sm">Open</a>
+        <a href={href(`/recipe/${recipe.id}`)} class="btn btn-ghost btn-sm">Open</a>
       {:else}
         <h1>{recipe.name}</h1>
       {/if}

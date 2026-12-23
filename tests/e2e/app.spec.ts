@@ -41,7 +41,9 @@ test.describe('Mise Recipe Web App E2E', () => {
     await page.getByLabel('Equipment').fill('Saucepan, Large skillet, 13x9 dish');
     await page.getByRole('button', { name: 'Save' }).click();
 
-    // 2. Verify grouped Cook View, parsed times, and scaling
+    // 2. Verify clean path URL (Navigation API, no hash), grouped Cook View, parsed times, and scaling
+    expect(new URL(page.url()).pathname).toMatch(/^\/recipe\/.+/);
+    expect(new URL(page.url()).hash).toBe('');
     await expect(
       page.getByRole('heading', {
         name: 'Brown Butter, Sage, and Wild Mushroom Dressing',
@@ -107,10 +109,17 @@ test.describe('Mise Recipe Web App E2E', () => {
     await expect(mealButter).toContainText('Brown Butter');
     await expect(mealButter).toContainText('Lobster Mac');
 
-    // 6. Create a Planned Meal ahead of time on Meals page
+    // 6. Create a Planned Meal ahead of time on Meals page & test native browser Back/Forward
     await page.getByRole('link', { name: 'Meals' }).first().click();
+    expect(new URL(page.url()).pathname).toBe('/meals');
     await page.getByLabel('New meal name').fill('Thanksgiving Prep');
     await page.getByRole('button', { name: 'Create Meal' }).click();
+    await expect(
+      page.getByRole('heading', { name: 'Thanksgiving Prep' }),
+    ).toBeVisible();
+    await page.goBack();
+    expect(new URL(page.url()).pathname).toBe('/meals');
+    await page.goForward();
     await expect(
       page.getByRole('heading', { name: 'Thanksgiving Prep' }),
     ).toBeVisible();

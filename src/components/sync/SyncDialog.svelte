@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onDestroy } from 'svelte';
   import { loadCookbook, notify } from '$lib/state/cookbook.svelte';
+  import { href } from '$lib/state/router.svelte';
   import { formatCode } from '$lib/sync/code';
   import { renderQrSvg } from '$lib/sync/qr';
   import {
@@ -62,7 +63,7 @@
 
   const shareLink = $derived(
     syncState.code && typeof window !== 'undefined'
-      ? `${window.location.origin}${window.location.pathname}#/sync/${syncState.code}`
+      ? `${window.location.origin}${href(`/sync/${syncState.code}`)}`
       : '',
   );
 

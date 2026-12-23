@@ -17,7 +17,7 @@ export function initServiceWorker(): void {
   if (import.meta.env.DEV) return;
 
   navigator.serviceWorker
-    .register('./sw.js', { scope: './' })
+    .register('/sw.js', { scope: '/' })
     .then((reg) => {
       registration = reg;
       if (reg.waiting) {

@@ -41,11 +41,6 @@
 </script>
 
 <div class="top-row">
-  <a href="#/meals" class="btn btn-ghost btn-sm">
-    <Icon name="back" size={16} />
-    <span>Meals</span>
-  </a>
-
   <div class="top-actions">
     {#if !isActive}
       <button type="button" class="btn btn-sm" onclick={onSetActive}>
@@ -116,7 +111,7 @@
   .top-row {
     display: flex;
     align-items: center;
-    justify-content: space-between;
+    justify-content: flex-end;
     gap: 0.5rem;
   }
 

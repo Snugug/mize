@@ -1,72 +1,127 @@
 /**
- * Minimal hash-based router supporting zero-config static hosting and deep-link sync codes.
+ * Reactive router built on the browser Navigation API (`window.navigation`),
+ * with a History API fallback for engines without `window.navigation`.
  */
+import { href, parseLocation, type Route } from './routes';
 
-export type Route =
-  | { name: 'library' }
-  | { name: 'recipe-new' }
-  | { name: 'recipe-detail'; id: string; mode: 'cook' | 'shop' }
-  | { name: 'recipe-edit'; id: string }
-  | { name: 'meals' }
-  | { name: 'meal-detail'; id: string; mode: 'cook' | 'shop'; recipeId?: string }
-  | { name: 'sync'; code: string };
+export { href, parseLocation, type Route };
 
-export function parseHash(hash: string): Route {
-  const cleaned = hash.replace(/^#\/?/, '').trim();
-  const [pathPart, queryPart] = cleaned.split('?');
-  const segments = pathPart.split('/').filter(Boolean);
-  const params = new URLSearchParams(queryPart ?? '');
+interface NavigateEventLike extends Event {
+  readonly canIntercept: boolean;
+  readonly hashChange: boolean;
+  readonly downloadRequest: string | null;
+  readonly formData: FormData | null;
+  readonly destination: { readonly url: string };
+  intercept(options?: { handler?: () => void | Promise<void> }): void;
+}
 
-  if (segments[0] === 'sync' && segments[1]) {
-    return { name: 'sync', code: decodeURIComponent(segments[1]) };
-  }
-  if (segments[0] === 'recipe') {
-    if (segments[1] === 'new') return { name: 'recipe-new' };
-    if (segments[1] && segments[2] === 'edit') {
-      return { name: 'recipe-edit', id: decodeURIComponent(segments[1]) };
-    }
-    if (segments[1]) {
-      const mode = params.get('mode') === 'shop' ? 'shop' : 'cook';
-      return { name: 'recipe-detail', id: decodeURIComponent(segments[1]), mode };
-    }
-  }
-  if (segments[0] === 'meals') {
-    return { name: 'meals' };
-  }
-  if (segments[0] === 'meal' && segments[1]) {
-    const mode = params.get('mode') === 'shop' ? 'shop' : 'cook';
-    const recipeId = params.get('r') ?? undefined;
-    return {
-      name: 'meal-detail',
-      id: decodeURIComponent(segments[1]),
-      mode,
-      recipeId,
-    };
-  }
-  return { name: 'library' };
+interface NavigationLike extends EventTarget {
+  navigate(
+    url: string,
+    options?: { history?: 'auto' | 'push' | 'replace' },
+  ): unknown;
+}
+
+function getNavigation(): NavigationLike | undefined {
+  if (typeof window === 'undefined') return undefined;
+  return (window as Window & { navigation?: NavigationLike }).navigation;
+}
+
+function currentRoute(): Route {
+  if (typeof window === 'undefined') return { name: 'library' };
+  return parseLocation(window.location.pathname, window.location.search);
 }
 
 export const router = $state<{ route: Route }>({
-  route:
-    typeof window !== 'undefined'
-      ? parseHash(window.location.hash)
-      : { name: 'library' },
+  route: currentRoute(),
 });
 
 export function initRouter(): () => void {
-  const onHashChange = (): void => {
-    router.route = parseHash(window.location.hash);
+  router.route = currentRoute();
+  const nav = getNavigation();
+
+  if (nav) {
+    const onNavigate = (rawEvent: Event): void => {
+      const event = rawEvent as NavigateEventLike;
+      if (
+        !event.canIntercept ||
+        event.hashChange ||
+        event.downloadRequest !== null ||
+        event.formData !== null
+      ) {
+        return;
+      }
+      const dest = new URL(event.destination.url);
+      if (dest.origin !== window.location.origin) return;
+
+      event.intercept({
+        handler() {
+          router.route = parseLocation(dest.pathname, dest.search);
+        },
+      });
+    };
+
+    nav.addEventListener('navigate', onNavigate);
+    return () => nav.removeEventListener('navigate', onNavigate);
+  }
+
+  const onPopState = (): void => {
+    router.route = currentRoute();
   };
-  window.addEventListener('hashchange', onHashChange);
-  onHashChange();
-  return () => window.removeEventListener('hashchange', onHashChange);
+
+  const onClick = (event: MouseEvent): void => {
+    if (
+      event.defaultPrevented ||
+      event.button !== 0 ||
+      event.metaKey ||
+      event.ctrlKey ||
+      event.shiftKey ||
+      event.altKey
+    ) {
+      return;
+    }
+    const anchor = (event.target as Element | null)?.closest('a[href]');
+    if (!anchor) return;
+    if (
+      anchor.hasAttribute('download') ||
+      (anchor.getAttribute('target') && anchor.getAttribute('target') !== '_self')
+    ) {
+      return;
+    }
+    const rawHref = anchor.getAttribute('href') ?? '';
+    if (rawHref.startsWith('#')) return;
+    const dest = new URL(rawHref, window.location.href);
+    if (dest.origin !== window.location.origin) return;
+
+    event.preventDefault();
+    history.pushState({}, '', `${dest.pathname}${dest.search}${dest.hash}`);
+    router.route = parseLocation(dest.pathname, dest.search);
+  };
+
+  window.addEventListener('popstate', onPopState);
+  document.addEventListener('click', onClick);
+  return () => {
+    window.removeEventListener('popstate', onPopState);
+    document.removeEventListener('click', onClick);
+  };
 }
 
-export function navigate(path: string): void {
-  const target = path.startsWith('#') ? path : `#${path}`;
-  if (window.location.hash === target) {
-    router.route = parseHash(target);
-  } else {
-    window.location.hash = target;
+export function navigate(
+  path: string,
+  options?: { replace?: boolean },
+): void {
+  const target = href(path);
+  const nav = getNavigation();
+  if (nav) {
+    nav.navigate(target, { history: options?.replace ? 'replace' : 'auto' });
+    return;
   }
+
+  const dest = new URL(target, window.location.origin);
+  if (options?.replace) {
+    history.replaceState({}, '', `${dest.pathname}${dest.search}`);
+  } else {
+    history.pushState({}, '', `${dest.pathname}${dest.search}`);
+  }
+  router.route = parseLocation(dest.pathname, dest.search);
 }

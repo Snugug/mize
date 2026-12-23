@@ -16,7 +16,7 @@ describe('Crockford Base32 room codes and QR SVG', () => {
   });
 
   it('renders a valid inline SVG QR code for deep-link pairing', () => {
-    const svg = renderQrSvg('https://example.com/#/sync/AB10112Z');
+    const svg = renderQrSvg('https://example.com/sync/AB10112Z');
     expect(svg).toContain('<svg');
     expect(svg).toContain('<path');
     expect(svg).toContain('</svg>');

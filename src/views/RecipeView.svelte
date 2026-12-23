@@ -11,7 +11,7 @@
     toggleRecipeInActiveMeal,
     updateRecipeMeta,
   } from '$lib/state/cookbook.svelte';
-  import { navigate } from '$lib/state/router.svelte';
+  import { href, navigate } from '$lib/state/router.svelte';
   import type { CookSessionRecord, RecipeRecord } from '$lib/types';
   import Icon from '$components/ui/Icon.svelte';
   import ScaleBar from '$components/ui/ScaleBar.svelte';
@@ -127,11 +127,6 @@
   <article class="recipe-view">
     {#if !embedded}
       <div class="top-actions">
-        <a href="#/" class="btn btn-ghost btn-sm">
-          <Icon name="back" size={16} />
-          <span>Recipes</span>
-        </a>
-
         <div class="action-group">
           <button
             type="button"
@@ -250,7 +245,7 @@
 {:else if cookbook.ready}
   <div class="missing">
     <h1>Recipe not found</h1>
-    <a href="#/" class="btn btn-primary">Back to Recipes</a>
+    <a href={href('/')} class="btn btn-primary">Recipes</a>
   </div>
 {/if}
 
@@ -263,7 +258,7 @@
   .top-actions {
     display: flex;
     align-items: center;
-    justify-content: space-between;
+    justify-content: flex-end;
     gap: 0.5rem;
   }
 
