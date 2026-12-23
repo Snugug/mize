@@ -80,13 +80,15 @@ test.describe('Mise Recipe Web App E2E', () => {
     await butterRow.locator('input[type="checkbox"]').check();
     await expect(page.getByText('1 / 5 purchased')).toBeVisible();
 
-    // 4. Add Dressing to Current Meal — verify zero layout shift on Meal toggle & sibling buttons
+    // 4. Add Dressing to a meal via Meal popover (create new meal right from recipe) — zero shift on sibling Edit
     const mealBtn = page.getByRole('button', { name: 'Meal', exact: true });
     const editBtn = page.getByRole('button', { name: 'Edit', exact: true });
     const mealBoxBefore = await mealBtn.boundingBox();
     const editBoxBefore = await editBtn.boundingBox();
     await mealBtn.click();
-    await expect(mealBtn).toHaveAttribute('aria-pressed', 'true');
+    await page.locator('.meal-pop:popover-open').getByLabel('New meal name').fill('Dinner');
+    await page.locator('.meal-pop:popover-open').getByRole('button', { name: 'Create meal and add recipe' }).click();
+    await page.keyboard.press('Escape');
     const mealBoxAfter = await mealBtn.boundingBox();
     const editBoxAfter = await editBtn.boundingBox();
     expect(Math.abs(mealBoxBefore!.width - mealBoxAfter!.width)).toBeLessThanOrEqual(0.5);
@@ -99,6 +101,8 @@ test.describe('Mise Recipe Web App E2E', () => {
     await page.getByRole('button', { name: 'Parse into Editor' }).click();
     await page.getByRole('button', { name: 'Save' }).click();
     await page.getByRole('button', { name: 'Meal', exact: true }).click();
+    await page.locator('.meal-pop:popover-open').getByLabel('Dinner').check();
+    await page.keyboard.press('Escape');
 
     // 5. Verify filter bar on Recipes library (segmented radios, equipment popover, zero-shift reset)
     await page.getByRole('link', { name: 'Recipes' }).first().click();
@@ -115,10 +119,21 @@ test.describe('Mise Recipe Web App E2E', () => {
     await filterBar.getByRole('button', { name: 'Reset filters' }).click();
     await expect(filterBar.locator('.count')).toContainText('2 / 2');
 
-    // 6. Open active meal via Meals page — zero "Current Meal" nav button, exact full RecipeView, non-chip dish switcher
+    // 6. Open meal via Meals page — concise count, on/off Active switch, whole-row clickable
     await expect(page.getByRole('button', { name: /Current Meal/i })).toHaveCount(0);
     await page.getByRole('link', { name: 'Meals' }).first().click();
-    await page.locator('.meal-card .meal-title').first().click();
+    const dinnerCard = page.locator('.meal-card', { hasText: 'Dinner' });
+    await expect(dinnerCard).toContainText('2 recipes');
+    await expect(dinnerCard).not.toContainText('Brown Butter');
+    const activeSwitch = dinnerCard.getByRole('switch', { name: 'Set Dinner active' });
+    await expect(activeSwitch).toBeChecked();
+    await activeSwitch.click();
+    await expect(activeSwitch).not.toBeChecked();
+    await activeSwitch.click();
+    await expect(activeSwitch).toBeChecked();
+    // Click on the row's non-title metadata area to verify whole-row stretched link opens the meal
+    const subBox = await dinnerCard.locator('.meal-sub').boundingBox();
+    await page.mouse.click(subBox!.x + subBox!.width / 2, subBox!.y + subBox!.height / 2);
 
     // Exact same RecipeView renders inside Meal (with full h1, StarRating, Edit, Cook/Shop tabs, 2-input ScaleBar)
     await expect(

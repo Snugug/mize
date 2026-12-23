@@ -2,13 +2,11 @@
   import { formatTimeSpan, scaleYield, sumRecipeTimes } from '$lib/nlp';
   import {
     cookbook,
-    isInActiveMeal,
-    notify,
-    toggleRecipeInActiveMeal,
     updateRecipeMeta,
   } from '$lib/state/cookbook.svelte';
   import { href } from '$lib/state/router.svelte';
   import type { RecipeRecord } from '$lib/types';
+  import AddToMealPopover from '$components/recipe/AddToMealPopover.svelte';
   import Icon from '$components/ui/Icon.svelte';
   import StarRating from '$components/ui/StarRating.svelte';
 
@@ -21,7 +19,6 @@
   const imageUrl = $derived(
     recipe.imageHash ? cookbook.imageUrls[recipe.imageHash] : undefined,
   );
-  const inMeal = $derived(isInActiveMeal(recipe.id));
   const totals = $derived(sumRecipeTimes(recipe.groups));
   const totalSummary = $derived.by(() => {
     const parts: string[] = [];
@@ -35,13 +32,6 @@
     e.preventDefault();
     e.stopPropagation();
     await updateRecipeMeta(recipe.id, { favorite: !recipe.favorite });
-  }
-
-  async function handleToggleMeal(e: MouseEvent): Promise<void> {
-    e.preventDefault();
-    e.stopPropagation();
-    const { added, mealName } = await toggleRecipeInActiveMeal(recipe.id, 1);
-    notify(added ? `Added to ${mealName}` : `Removed from ${mealName}`);
   }
 </script>
 
@@ -89,16 +79,7 @@
     {/if}
 
     <div class="card-footer">
-      <button
-        type="button"
-        class={['btn', 'btn-sm', inMeal && 'btn-warm']}
-        aria-pressed={inMeal}
-        title={inMeal ? 'Remove from active meal' : 'Add to active meal'}
-        onclick={handleToggleMeal}
-      >
-        <Icon name={inMeal ? 'check' : 'plus'} size={15} />
-        <span>Meal</span>
-      </button>
+      <AddToMealPopover recipeId={recipe.id} />
 
       <a href={href(`/recipe/${recipe.id}?mode=shop`)} class="btn btn-ghost btn-sm" title="Shop View">
         <Icon name="cart" size={15} />

@@ -86,7 +86,7 @@ export async function putMeal(meal: MealRecord): Promise<void> {
 }
 
 export async function setActiveMeal(
-  id: string,
+  id: string | null,
   now: number = Date.now(),
 ): Promise<void> {
   const db = await connection();
@@ -95,7 +95,7 @@ export async function setActiveMeal(
   const existing = await result<MealRecord[]>(store.getAll());
   for (const row of existing) {
     if (row.deletedAt) continue;
-    const shouldBeActive = row.id === id;
+    const shouldBeActive = id !== null && row.id === id;
     if (row.isActive !== shouldBeActive) {
       store.put({
         ...row,

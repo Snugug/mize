@@ -4,13 +4,11 @@
   import {
     cookbook,
     hasDraft,
-    isInActiveMeal,
-    notify,
-    toggleRecipeInActiveMeal,
     updateRecipeMeta,
   } from '$lib/state/cookbook.svelte';
   import { href, navigate } from '$lib/state/router.svelte';
   import type { CookSessionRecord, RecipeRecord } from '$lib/types';
+  import AddToMealPopover from '$components/recipe/AddToMealPopover.svelte';
   import Icon from '$components/ui/Icon.svelte';
   import ScaleBar from '$components/ui/ScaleBar.svelte';
   import CookTable from '$components/recipe/CookTable.svelte';
@@ -41,7 +39,6 @@
   const imageUrl = $derived(
     recipe?.imageHash ? cookbook.imageUrls[recipe.imageHash] : undefined,
   );
-  const inMeal = $derived(isInActiveMeal(recipeId));
 
   let mode = $state<'cook' | 'shop'>('cook');
   $effect(() => {
@@ -125,22 +122,7 @@
   <article class="recipe-view">
     <RecipeHero {recipe} {imageUrl} scale={activeScale}>
       {#snippet actions()}
-        <button
-          type="button"
-          class={['btn', 'btn-sm', inMeal && 'btn-warm']}
-          aria-pressed={inMeal}
-          title={inMeal ? 'Remove from active meal' : 'Add to active meal'}
-          onclick={async () => {
-            const { added, mealName } = await toggleRecipeInActiveMeal(
-              recipe.id,
-              activeScale,
-            );
-            notify(added ? `Added to ${mealName}` : `Removed from ${mealName}`);
-          }}
-        >
-          <Icon name={inMeal ? 'check' : 'plus'} size={15} />
-          <span>Meal</span>
-        </button>
+        <AddToMealPopover recipeId={recipe.id} scale={activeScale} />
 
         <button
           type="button"

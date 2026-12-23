@@ -110,9 +110,9 @@
       recipeCount={resolvedItems.length}
       shopCount={combinedShopItems.length}
       onRename={(next) => mutateMeal((c) => (c.name = next))}
-      onSetActive={async () => {
-        await activateMeal(meal.id);
-        notify(`${meal.name} set active`);
+      onToggleActive={async () => {
+        await activateMeal(meal.isActive ? null : meal.id);
+        notify(meal.isActive ? `${meal.name} inactive` : `${meal.name} active`);
       }}
       onOpenPicker={() => (pickerOpen = true)}
       onSwitchMode={switchMode}

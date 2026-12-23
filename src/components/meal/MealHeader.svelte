@@ -8,7 +8,7 @@
     recipeCount: number;
     shopCount: number;
     onRename: (next: string) => void;
-    onSetActive: () => void;
+    onToggleActive: () => void;
     onOpenPicker: () => void;
     onSwitchMode: (next: 'cook' | 'shop') => void;
   }
@@ -20,7 +20,7 @@
     recipeCount,
     shopCount,
     onRename,
-    onSetActive,
+    onToggleActive,
     onOpenPicker,
     onSwitchMode,
   }: Props = $props();
@@ -66,16 +66,17 @@
     {/if}
 
     <div class="head-actions">
-      <button
-        type="button"
-        class={['btn', 'btn-sm', isActive ? 'btn-warm' : 'btn-ghost']}
-        aria-pressed={isActive}
-        disabled={isActive}
-        title="Quick-add recipes to this meal"
-        onclick={onSetActive}
-      >
-        Active
-      </button>
+      <label class="switch-control" title="Active meal">
+        <input
+          type="checkbox"
+          role="switch"
+          class="switch-input"
+          aria-label={`Set ${name} active`}
+          checked={isActive}
+          onchange={onToggleActive}
+        />
+        <span class="switch-track" aria-hidden="true"></span>
+      </label>
 
       <button type="button" class="btn btn-primary btn-sm" onclick={onOpenPicker}>
         <Icon name="plus" size={15} />
@@ -128,7 +129,65 @@
   .head-actions {
     display: flex;
     align-items: center;
-    gap: 0.4rem;
+    gap: 0.45rem;
+  }
+
+  .switch-control {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-inline-size: 2.75rem;
+    min-block-size: 2.5rem;
+    cursor: pointer;
+  }
+
+  .switch-input {
+    position: absolute;
+    opacity: 0;
+    inline-size: 100%;
+    block-size: 100%;
+    margin: 0;
+    cursor: pointer;
+  }
+
+  .switch-track {
+    position: relative;
+    pointer-events: none;
+    inline-size: 2.45rem;
+    block-size: 1.35rem;
+    border-radius: var(--radius-pill);
+    border: 1px solid var(--border-strong);
+    background: var(--surface-subtle);
+    transition: background-color 140ms ease, border-color 140ms ease;
+  }
+
+  .switch-track::after {
+    content: '';
+    position: absolute;
+    inset-block-start: 50%;
+    inset-inline-start: 0.15rem;
+    inline-size: 0.95rem;
+    block-size: 0.95rem;
+    border-radius: 50%;
+    background: var(--ink-muted);
+    transform: translateY(-50%);
+    transition: transform 140ms ease, background-color 140ms ease;
+  }
+
+  .switch-input:checked + .switch-track {
+    background: var(--warm-soft);
+    border-color: var(--warm);
+  }
+
+  .switch-input:checked + .switch-track::after {
+    background: var(--warm);
+    transform: translate(1.08rem, -50%);
+  }
+
+  .switch-input:focus-visible + .switch-track {
+    outline: var(--focus-ring);
+    outline-offset: 2px;
   }
 
   .title-btn {

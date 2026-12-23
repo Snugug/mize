@@ -12,16 +12,12 @@
   let newName = $state('');
   let creating = $state(false);
 
-  const recipeNames = $derived(
-    new Map(cookbook.recipes.map((r) => [r.id, r.name])),
-  );
+  const recipeIds = $derived(new Set(cookbook.recipes.map((r) => r.id)));
 
   const mealRows = $derived(
     cookbook.meals.map((meal) => ({
       meal,
-      names: meal.items
-        .map((i) => recipeNames.get(i.recipeId))
-        .filter((n): n is string => Boolean(n)),
+      count: meal.items.filter((i) => recipeIds.has(i.recipeId)).length,
     })),
   );
 
@@ -66,48 +62,43 @@
     </div>
   {:else}
     <div class="meal-list">
-      {#each mealRows as { meal, names } (meal.id)}
+      {#each mealRows as { meal, count } (meal.id)}
         <article class={['meal-card', meal.isActive && 'active']}>
           <div class="meal-main">
-            <div class="meal-top">
-              <a href={href(`/meal/${meal.id}`)} class="meal-title">
-                <h2>{meal.name}</h2>
-              </a>
+            <h2 class="meal-heading">
               {#if meal.isActive}
-                <span class="active-tag">Active</span>
+                <span class="active-mark" aria-hidden="true">
+                  <Icon name="flame" size={17} />
+                </span>
               {/if}
-            </div>
+              <a href={href(`/meal/${meal.id}`)} class="card-link">
+                {meal.name}
+              </a>
+            </h2>
 
             <p class="meal-sub tabular">
-              {names.length} {names.length === 1 ? 'recipe' : 'recipes'}
-              {#if names.length > 0}
-                · {names.join(', ')}
-              {/if}
+              {count === 0 ? 'No recipes' : `${count} ${count === 1 ? 'recipe' : 'recipes'}`}
             </p>
           </div>
 
           <div class="meal-actions">
-            <a href={href(`/meal/${meal.id}`)} class="btn btn-sm">
-              <Icon name="utensils" size={15} />
-              <span>Cook</span>
-            </a>
-            <a href={href(`/meal/${meal.id}?mode=shop`)} class="btn btn-sm">
+            <a href={href(`/meal/${meal.id}?mode=shop`)} class="btn btn-ghost btn-sm">
               <Icon name="cart" size={15} />
               <span>Shop</span>
             </a>
-            <button
-              type="button"
-              class={['btn', 'btn-sm', meal.isActive ? 'btn-warm' : 'btn-ghost']}
-              aria-pressed={meal.isActive}
-              disabled={meal.isActive}
-              title="Quick-add recipes to this meal"
-              onclick={async () => {
-                await activateMeal(meal.id);
-                notify(`${meal.name} set active`);
-              }}
-            >
-              Active
-            </button>
+
+            <label class="switch-control" title="Active meal">
+              <input
+                type="checkbox"
+                role="switch"
+                class="switch-input"
+                aria-label={`Set ${meal.name} active`}
+                checked={meal.isActive}
+                onchange={() => activateMeal(meal.isActive ? null : meal.id)}
+              />
+              <span class="switch-track" aria-hidden="true"></span>
+            </label>
+
             <button
               type="button"
               class="btn btn-ghost btn-icon"
@@ -152,60 +143,146 @@
     border-block-start: 1px solid var(--border);
   }
 
+  /* Stretched-link clickable row per modern-web-guidance: card */
   .meal-card {
+    position: relative;
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
     gap: var(--space-3);
-    padding: var(--space-4) 0;
+    padding: var(--space-3) var(--space-3);
     border-block-end: 1px solid var(--border);
+    transition: background-color 120ms ease;
   }
 
-  .meal-main {
-    display: grid;
-    gap: 0.3rem;
-    min-inline-size: 0;
+  .meal-card.active {
+    background: color-mix(in srgb, var(--warm-soft) 38%, transparent);
   }
 
-  .meal-top {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    gap: 0.6rem;
+  .meal-card:has(a.card-link:hover) {
+    background: var(--surface);
   }
 
-  .meal-title {
+  .meal-card.active:has(a.card-link:hover) {
+    background: color-mix(in srgb, var(--warm-soft) 50%, var(--surface));
+  }
+
+  .meal-card:has(a.card-link:focus-visible) {
+    outline: var(--focus-ring);
+    outline-offset: -2px;
+  }
+
+  .meal-card a.card-link {
     color: var(--ink);
     text-decoration: none;
   }
 
-  .meal-title h2 {
-    font-size: 1.2rem;
+  .meal-card a.card-link:focus-visible {
+    outline: none;
   }
 
-  .meal-title:hover {
-    color: var(--accent);
+  .meal-card a.card-link::after {
+    content: '';
+    position: absolute;
+    inset: 0;
   }
 
-  .active-tag {
-    font-size: 0.74rem;
-    font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: 0.06em;
+  /* Elevate only interactive controls above stretched link (never containers) */
+  .meal-card a:not(.card-link),
+  .meal-card button,
+  .meal-card label.switch-control {
+    position: relative;
+    z-index: 1;
+  }
+
+  .meal-main {
+    display: grid;
+    gap: 0.2rem;
+    min-inline-size: 0;
+  }
+
+  .meal-heading {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    font-size: 1.15rem;
+  }
+
+  .active-mark {
+    display: inline-flex;
     color: var(--warm);
+    flex-shrink: 0;
   }
 
   .meal-sub {
-    font-size: 0.88rem;
+    font-size: 0.85rem;
     color: var(--ink-muted);
   }
 
   .meal-actions {
     display: flex;
-    flex-wrap: wrap;
     align-items: center;
-    gap: 0.4rem;
+    gap: 0.5rem;
+  }
+
+  /* Accessible on/off switch */
+  .switch-control {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-inline-size: 2.75rem;
+    min-block-size: 2.5rem;
+    cursor: pointer;
+  }
+
+  .switch-input {
+    position: absolute;
+    opacity: 0;
+    inline-size: 100%;
+    block-size: 100%;
+    margin: 0;
+    cursor: pointer;
+  }
+
+  .switch-track {
+    position: relative;
+    pointer-events: none;
+    inline-size: 2.45rem;
+    block-size: 1.35rem;
+    border-radius: var(--radius-pill);
+    border: 1px solid var(--border-strong);
+    background: var(--surface-subtle);
+    transition: background-color 140ms ease, border-color 140ms ease;
+  }
+
+  .switch-track::after {
+    content: '';
+    position: absolute;
+    inset-block-start: 50%;
+    inset-inline-start: 0.15rem;
+    inline-size: 0.95rem;
+    block-size: 0.95rem;
+    border-radius: 50%;
+    background: var(--ink-muted);
+    transform: translateY(-50%);
+    transition: transform 140ms ease, background-color 140ms ease;
+  }
+
+  .switch-input:checked + .switch-track {
+    background: var(--warm-soft);
+    border-color: var(--warm);
+  }
+
+  .switch-input:checked + .switch-track::after {
+    background: var(--warm);
+    transform: translate(1.08rem, -50%);
+  }
+
+  .switch-input:focus-visible + .switch-track {
+    outline: var(--focus-ring);
+    outline-offset: 2px;
   }
 
   .empty {

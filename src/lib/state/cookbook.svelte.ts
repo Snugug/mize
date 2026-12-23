@@ -101,6 +101,12 @@ export function getActiveMeal(): MealRecord | undefined {
   return cookbook.meals.find((m) => m.isActive);
 }
 
+export function getMealIdsForRecipe(recipeId: string): string[] {
+  return cookbook.meals
+    .filter((m) => m.items.some((i) => i.recipeId === recipeId))
+    .map((m) => m.id);
+}
+
 export function isInActiveMeal(recipeId: string): boolean {
   const active = getActiveMeal();
   return Boolean(active?.items.some((i) => i.recipeId === recipeId));
@@ -157,7 +163,7 @@ export async function saveMeal(meal: MealRecord): Promise<void> {
   await loadCookbook();
 }
 
-export async function activateMeal(id: string): Promise<void> {
+export async function activateMeal(id: string | null): Promise<void> {
   await database.setActiveMeal(id);
   await loadCookbook();
 }
@@ -165,6 +171,44 @@ export async function activateMeal(id: string): Promise<void> {
 export async function removeMeal(id: string): Promise<void> {
   await database.deleteMeal(id);
   await loadCookbook();
+}
+
+export async function toggleRecipeInMeal(
+  mealId: string,
+  recipeId: string,
+  scale = 1,
+): Promise<{ added: boolean; mealName: string }> {
+  const meal = cookbook.meals.find((m) => m.id === mealId);
+  if (!meal) return { added: false, mealName: '' };
+  const plain: MealRecord = structuredClone($state.snapshot(meal));
+  const exists = plain.items.some((item) => item.recipeId === recipeId);
+  if (exists) {
+    plain.items = plain.items.filter((item) => item.recipeId !== recipeId);
+  } else {
+    plain.items = [...plain.items, { recipeId, scale, addedAt: Date.now() }];
+  }
+  plain.updatedAt = Date.now();
+  await database.putMeal(plain);
+  await loadCookbook();
+  return { added: !exists, mealName: plain.name };
+}
+
+export async function createMealWithRecipe(
+  name: string,
+  recipeId: string,
+  scale = 1,
+): Promise<MealRecord> {
+  const meal: MealRecord = {
+    id: crypto.randomUUID(),
+    updatedAt: Date.now(),
+    name: name.trim() || 'Untitled Meal',
+    isActive: cookbook.meals.length === 0,
+    items: [{ recipeId, scale, addedAt: Date.now() }],
+    checkedShopKeys: [],
+  };
+  await database.putMeal(meal);
+  await loadCookbook();
+  return meal;
 }
 
 /**
