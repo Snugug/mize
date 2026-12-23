@@ -1,7 +1,6 @@
 <script lang="ts">
   import { setWakeLock, wakeLock } from '$lib/pwa/wakelock.svelte';
-  import { getActiveMeal } from '$lib/state/cookbook.svelte';
-  import { href, navigate, router } from '$lib/state/router.svelte';
+  import { href, router } from '$lib/state/router.svelte';
   import Icon from './Icon.svelte';
 
   interface Props {
@@ -10,9 +9,6 @@
 
   const { onOpenSync }: Props = $props();
 
-  const activeMeal = $derived(getActiveMeal());
-  const activeCount = $derived(activeMeal?.items.length ?? 0);
-
   const isRecipes = $derived(
     router.route.name === 'library' ||
       router.route.name === 'recipe-detail' ||
@@ -20,24 +16,9 @@
       router.route.name === 'recipe-new',
   );
 
-  const isCurrentMeal = $derived(
-    router.route.name === 'meal-detail' &&
-      activeMeal !== undefined &&
-      router.route.id === activeMeal.id,
-  );
-
   const isMeals = $derived(
-    router.route.name === 'meals' ||
-      (router.route.name === 'meal-detail' && !isCurrentMeal),
+    router.route.name === 'meals' || router.route.name === 'meal-detail',
   );
-
-  function goCurrentMeal(): void {
-    if (activeMeal) {
-      navigate(`/meal/${activeMeal.id}`);
-    } else {
-      navigate('/meals');
-    }
-  }
 </script>
 
 <header class="topbar">
@@ -62,19 +43,6 @@
         <Icon name="book" size={18} />
         <span>Recipes</span>
       </a>
-
-      <button
-        type="button"
-        class="nav-item"
-        aria-current={isCurrentMeal ? 'page' : undefined}
-        onclick={goCurrentMeal}
-      >
-        <Icon name="flame" size={18} />
-        <span>Current Meal</span>
-        <span class={['badge', 'tabular', activeCount === 0 && 'empty']}>
-          {activeCount}
-        </span>
-      </button>
 
       <a
         href={href('/meals')}
@@ -168,7 +136,7 @@
     justify-content: center;
     gap: 0.45rem;
     min-block-size: 2.75rem;
-    padding: 0.4rem 0.8rem;
+    padding: 0.4rem 0.85rem;
     border: 0;
     border-radius: var(--radius-md);
     background: transparent;
@@ -195,25 +163,6 @@
     inset-inline: 0.6rem;
     inset-block-end: 0;
     border-block-end: 2.5px solid var(--accent);
-  }
-
-  .badge {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    min-inline-size: 1.35rem;
-    block-size: 1.35rem;
-    padding-inline: 0.3rem;
-    border-radius: var(--radius-pill);
-    background: var(--warm);
-    color: var(--warm-ink);
-    font-size: 0.74rem;
-    font-weight: 700;
-  }
-
-  .badge.empty {
-    background: var(--surface-subtle);
-    color: var(--ink-faint);
   }
 
   .actions {
@@ -253,16 +202,7 @@
     .nav-item[aria-current='page']::after {
       inset-block-end: auto;
       inset-block-start: 0;
-      inset-inline: 20%;
-    }
-
-    .badge {
-      position: absolute;
-      inset-block-start: 0.2rem;
-      inset-inline-end: calc(50% - 1.5rem);
-      min-inline-size: 1.15rem;
-      block-size: 1.15rem;
-      font-size: 0.68rem;
+      inset-inline: 25%;
     }
   }
 </style>

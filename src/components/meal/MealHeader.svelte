@@ -40,48 +40,49 @@
   }
 </script>
 
-<div class="top-row">
-  <div class="top-actions">
-    <button
-      type="button"
-      class={['btn', 'btn-sm', isActive && 'btn-warm']}
-      aria-pressed={isActive}
-      disabled={isActive}
-      onclick={onSetActive}
-    >
-      Current Meal
-    </button>
-
-    <button type="button" class="btn btn-primary btn-sm" onclick={onOpenPicker}>
-      <Icon name="plus" size={15} />
-      <span>Recipes</span>
-    </button>
-  </div>
-</div>
-
 <header class="meal-head">
-  {#if editing}
-    <form
-      class="rename-form"
-      onsubmit={(e) => {
-        e.preventDefault();
-        commit();
-      }}
-    >
-      <input
-        type="text"
-        class="field rename-input"
-        aria-label="Meal name"
-        bind:value={draft}
-        onblur={commit}
-      />
-    </form>
-  {:else}
-    <button type="button" class="title-btn" title="Rename meal" onclick={startEdit}>
-      <h1>{name}</h1>
-      <Icon name="edit" size={16} />
-    </button>
-  {/if}
+  <div class="meal-title-row">
+    {#if editing}
+      <form
+        class="rename-form"
+        onsubmit={(e) => {
+          e.preventDefault();
+          commit();
+        }}
+      >
+        <input
+          type="text"
+          class="field rename-input"
+          aria-label="Meal name"
+          bind:value={draft}
+          onblur={commit}
+        />
+      </form>
+    {:else}
+      <button type="button" class="title-btn" title="Rename meal" onclick={startEdit}>
+        <h1>{name}</h1>
+        <Icon name="edit" size={16} />
+      </button>
+    {/if}
+
+    <div class="head-actions">
+      <button
+        type="button"
+        class={['btn', 'btn-sm', isActive ? 'btn-warm' : 'btn-ghost']}
+        aria-pressed={isActive}
+        disabled={isActive}
+        title="Quick-add recipes to this meal"
+        onclick={onSetActive}
+      >
+        Active
+      </button>
+
+      <button type="button" class="btn btn-primary btn-sm" onclick={onOpenPicker}>
+        <Icon name="plus" size={15} />
+        <span>Recipes</span>
+      </button>
+    </div>
+  </div>
 
   <div class="tablist" role="tablist" aria-label="Meal view mode">
     <button
@@ -93,7 +94,7 @@
       onclick={() => onSwitchMode('cook')}
     >
       <Icon name="utensils" size={16} />
-      <span>Cook ({recipeCount})</span>
+      <span>Dishes ({recipeCount})</span>
     </button>
     <button
       type="button"
@@ -110,40 +111,37 @@
 </header>
 
 <style>
-  .top-row {
-    display: flex;
-    align-items: center;
-    justify-content: flex-end;
-    gap: 0.5rem;
-  }
-
-  .top-actions {
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-  }
-
   .meal-head {
+    display: grid;
+    gap: var(--space-2);
+    border-block-end: 1px solid var(--border);
+  }
+
+  .meal-title-row {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
-    gap: var(--space-3);
-    padding-block-end: 0.5rem;
-    border-block-end: 1px solid var(--border);
+    gap: 0.5rem 1rem;
+  }
+
+  .head-actions {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
   }
 
   .title-btn {
     display: inline-flex;
     align-items: center;
     gap: 0.5rem;
-    padding: 0.25rem 0.4rem;
+    padding: 0.2rem 0.4rem;
     margin-inline-start: -0.4rem;
     border: 1px solid transparent;
     border-radius: var(--radius-md);
     background: transparent;
     color: var(--ink);
-    min-block-size: 2.75rem;
+    min-block-size: 2.6rem;
   }
 
   .title-btn:hover {
@@ -151,7 +149,7 @@
   }
 
   .title-btn h1 {
-    font-size: clamp(1.45rem, 3vw, 2rem);
+    font-size: clamp(1.4rem, 3vw, 1.9rem);
     line-height: 1.2;
   }
 
@@ -163,11 +161,11 @@
 
   .rename-input {
     font-family: var(--font-serif);
-    font-size: clamp(1.45rem, 3vw, 2rem);
+    font-size: clamp(1.4rem, 3vw, 1.9rem);
     font-weight: 650;
     line-height: 1.2;
-    padding: 0.25rem 0.4rem;
-    min-block-size: 2.75rem;
+    padding: 0.2rem 0.4rem;
+    min-block-size: 2.6rem;
   }
 
   .tablist {
@@ -180,8 +178,8 @@
     display: inline-flex;
     align-items: center;
     gap: 0.45rem;
-    min-block-size: 2.6rem;
-    padding: 0.4rem 0.85rem;
+    min-block-size: 2.5rem;
+    padding: 0.35rem 0.85rem;
     border: 0;
     background: transparent;
     color: var(--ink-muted);
@@ -196,7 +194,7 @@
     content: '';
     position: absolute;
     inset-inline: 0.3rem;
-    inset-block-end: -0.55rem;
-    border-block-end: 3px solid var(--accent);
+    inset-block-end: 0;
+    border-block-end: 2.5px solid var(--accent);
   }
 </style>

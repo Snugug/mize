@@ -168,15 +168,15 @@ export async function removeMeal(id: string): Promise<void> {
 }
 
 /**
- * Quick-toggle a recipe in the Current Meal (auto-creating a Current Meal if none exists).
+ * Quick-toggle a recipe in the active meal (auto-creating a meal if none exists).
  */
 export async function toggleRecipeInActiveMeal(
   recipeId: string,
   scale = 1,
-): Promise<boolean> {
+): Promise<{ added: boolean; mealName: string }> {
   let active = getActiveMeal();
   if (!active) {
-    active = await createMeal('Current Meal', true);
+    active = await createMeal('Meal', true);
   }
   const plain: MealRecord = structuredClone($state.snapshot(active));
   const exists = plain.items.some((item) => item.recipeId === recipeId);
@@ -191,5 +191,5 @@ export async function toggleRecipeInActiveMeal(
   plain.updatedAt = Date.now();
   await database.putMeal(plain);
   await loadCookbook();
-  return !exists;
+  return { added: !exists, mealName: plain.name };
 }

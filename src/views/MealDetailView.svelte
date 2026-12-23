@@ -10,6 +10,7 @@
   import type { MealRecord, RecipeRecord } from '$lib/types';
   import Icon from '$components/ui/Icon.svelte';
   import AddRecipesDialog from '$components/meal/AddRecipesDialog.svelte';
+  import MealDishSwitcher from '$components/meal/MealDishSwitcher.svelte';
   import MealHeader from '$components/meal/MealHeader.svelte';
   import ShopList from '$components/recipe/ShopList.svelte';
   import RecipeView from '$views/RecipeView.svelte';
@@ -40,6 +41,14 @@
           x !== null,
       );
   });
+
+  const dishOptions = $derived(
+    resolvedItems.map(({ entry, recipe }) => ({
+      recipeId: recipe.id,
+      name: recipe.name,
+      scale: entry.scale,
+    })),
+  );
 
   let mode = $state<'cook' | 'shop'>('cook');
   let selectedRecipeId = $state<string | undefined>(undefined);
@@ -103,7 +112,7 @@
       onRename={(next) => mutateMeal((c) => (c.name = next))}
       onSetActive={async () => {
         await activateMeal(meal.id);
-        notify(`${meal.name} set as Current Meal`);
+        notify(`${meal.name} set active`);
       }}
       onOpenPicker={() => (pickerOpen = true)}
       onSwitchMode={switchMode}
@@ -123,42 +132,31 @@
       </div>
     {:else if mode === 'cook'}
       <div role="tabpanel" aria-labelledby="meal-tab-cook" class="cook-panel">
-        <div class="flipper" role="tablist" aria-label="Meal recipes">
-          {#each resolvedItems as { entry, recipe } (recipe.id)}
-            <button
-              type="button"
-              role="tab"
-              class="flip-pill"
-              aria-selected={selectedRecipeId === recipe.id}
-              onclick={() => (selectedRecipeId = recipe.id)}
-            >
-              <span>{recipe.name}</span>
-              <span
-                class={['pill-scale', 'tabular', Math.abs(entry.scale - 1) <= 0.01 && 'unity']}
-              >
-                {entry.scale}×
-              </span>
-            </button>
-          {/each}
-        </div>
+        <MealDishSwitcher
+          items={dishOptions}
+          {selectedRecipeId}
+          onSelect={(id) => (selectedRecipeId = id)}
+          onRemove={(id) =>
+            mutateMeal((c) => {
+              c.items = c.items.filter((i) => i.recipeId !== id);
+            })}
+        />
 
         {#if activeEntry}
-          <div class="embedded-wrap">
-            <RecipeView
-              recipeId={activeEntry.recipe.id}
-              embedded
-              sessionKeyOverride={`meal:${meal.id}:${activeEntry.recipe.id}`}
-              controlledScale={activeEntry.entry.scale}
-              onControlledScaleChange={(next) =>
-                mutateMeal((c) => {
-                  c.items = c.items.map((i) =>
-                    i.recipeId === activeEntry.recipe.id
-                      ? { ...i, scale: next }
-                      : i,
-                  );
-                })}
-            />
-          </div>
+          <RecipeView
+            recipeId={activeEntry.recipe.id}
+            syncRoute={false}
+            sessionKeyOverride={`meal:${meal.id}:${activeEntry.recipe.id}`}
+            controlledScale={activeEntry.entry.scale}
+            onControlledScaleChange={(next) =>
+              mutateMeal((c) => {
+                c.items = c.items.map((i) =>
+                  i.recipeId === activeEntry.recipe.id
+                    ? { ...i, scale: next }
+                    : i,
+                );
+              })}
+          />
         {/if}
       </div>
     {:else}
@@ -209,58 +207,12 @@
     gap: var(--space-4);
   }
 
-  .flipper {
-    display: flex;
-    gap: 0.45rem;
-    overflow-x: auto;
-    padding-block: 0.15rem;
-    scroll-snap-type: inline proximity;
-  }
-
-  .flip-pill {
-    flex: none;
-    scroll-snap-align: start;
-    display: inline-flex;
-    align-items: center;
-    gap: 0.4rem;
-    min-block-size: 2.5rem;
-    padding: 0.35rem 0.9rem;
-    border: 1px solid var(--border-strong);
-    border-radius: var(--radius-pill);
-    background: var(--surface);
-    color: var(--ink-muted);
-    font-weight: 600;
-    font-size: 0.9rem;
-  }
-
-  .flip-pill[aria-selected='true'] {
-    background: var(--accent);
-    color: var(--accent-ink);
-    border-color: transparent;
-  }
-
-  .pill-scale {
-    min-inline-size: 3ch;
-    text-align: right;
-    font-size: 0.78rem;
-    opacity: 0.92;
-  }
-
-  .pill-scale.unity {
-    opacity: 0.55;
-  }
-
-  .embedded-wrap {
-    padding-block-start: 0.25rem;
-  }
-
   .empty {
     display: grid;
     justify-items: center;
     gap: var(--space-3);
-    padding: 3.5rem var(--space-4);
-    border: 1px dashed var(--border-strong);
-    border-radius: var(--radius-lg);
+    padding: 3.5rem 0;
+    border-block: 1px solid var(--border);
     color: var(--ink-muted);
   }
 </style>

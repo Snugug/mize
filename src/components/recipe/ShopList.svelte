@@ -107,10 +107,13 @@
     list-style: none;
     margin: 0;
     padding: 0;
-    border-block-start: 1px solid var(--border);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    background: var(--surface);
+    overflow: hidden;
   }
 
-  .shop-row {
+  .shop-row:not(:last-child) {
     border-block-end: 1px solid var(--border);
   }
 
@@ -119,13 +122,13 @@
     grid-template-columns: auto minmax(5.5rem, 8.5rem) 1fr;
     align-items: center;
     gap: 0.75rem;
-    min-block-size: 2.9rem;
-    padding: 0.6rem 0.25rem;
+    min-block-size: 3rem;
+    padding: 0.65rem var(--space-4);
     cursor: pointer;
   }
 
   .shop-label:hover {
-    background: var(--surface);
+    background: var(--surface-subtle);
   }
 
   input[type='checkbox'] {

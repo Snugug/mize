@@ -23,7 +23,7 @@
     sessionKeyOverride?: string;
     controlledScale?: number;
     onControlledScaleChange?: (next: number) => void;
-    embedded?: boolean;
+    syncRoute?: boolean;
   }
 
   const {
@@ -32,7 +32,7 @@
     sessionKeyOverride,
     controlledScale,
     onControlledScaleChange,
-    embedded = false,
+    syncRoute = true,
   }: Props = $props();
 
   const recipe = $derived<RecipeRecord | undefined>(
@@ -45,7 +45,7 @@
 
   let mode = $state<'cook' | 'shop'>('cook');
   $effect(() => {
-    mode = embedded ? 'cook' : initialMode;
+    mode = initialMode;
   });
 
   let scale = $state(1);
@@ -115,7 +115,7 @@
 
   function switchMode(next: 'cook' | 'shop'): void {
     mode = next;
-    if (!embedded) {
+    if (syncRoute) {
       navigate(`/recipe/${recipeId}${next === 'shop' ? '?mode=shop' : ''}`);
     }
   }
@@ -123,16 +123,19 @@
 
 {#if recipe}
   <article class="recipe-view">
-    <RecipeHero {recipe} {imageUrl} scale={activeScale} {embedded}>
+    <RecipeHero {recipe} {imageUrl} scale={activeScale}>
       {#snippet actions()}
         <button
           type="button"
           class={['btn', 'btn-sm', inMeal && 'btn-warm']}
           aria-pressed={inMeal}
-          title={inMeal ? 'Remove from Current Meal' : 'Add to Current Meal'}
+          title={inMeal ? 'Remove from active meal' : 'Add to active meal'}
           onclick={async () => {
-            const added = await toggleRecipeInActiveMeal(recipe.id, activeScale);
-            notify(added ? 'Added to Current Meal' : 'Removed from Current Meal');
+            const { added, mealName } = await toggleRecipeInActiveMeal(
+              recipe.id,
+              activeScale,
+            );
+            notify(added ? `Added to ${mealName}` : `Removed from ${mealName}`);
           }}
         >
           <Icon name={inMeal ? 'check' : 'plus'} size={15} />
@@ -162,35 +165,33 @@
     </RecipeHero>
 
     <div class="toolbar">
-      {#if !embedded}
-        <div class="tablist" role="tablist" aria-label="Recipe mode">
-          <button
-            type="button"
-            role="tab"
-            id="tab-cook"
-            class="tab"
-            aria-selected={mode === 'cook'}
-            onclick={() => switchMode('cook')}
-          >
-            <Icon name="utensils" size={16} />
-            <span>Cook</span>
-          </button>
-          <button
-            type="button"
-            role="tab"
-            id="tab-shop"
-            class="tab"
-            aria-selected={mode === 'shop'}
-            onclick={() => switchMode('shop')}
-          >
-            <Icon name="cart" size={16} />
-            <span>Shop</span>
-          </button>
-        </div>
-      {/if}
+      <div class="tablist" role="tablist" aria-label="Recipe mode">
+        <button
+          type="button"
+          role="tab"
+          id="tab-cook"
+          class="tab"
+          aria-selected={mode === 'cook'}
+          onclick={() => switchMode('cook')}
+        >
+          <Icon name="utensils" size={16} />
+          <span>Cook</span>
+        </button>
+        <button
+          type="button"
+          role="tab"
+          id="tab-shop"
+          class="tab"
+          aria-selected={mode === 'shop'}
+          onclick={() => switchMode('shop')}
+        >
+          <Icon name="cart" size={16} />
+          <span>Shop</span>
+        </button>
+      </div>
 
       <div class="toolbar-controls">
-        {#if mode === 'cook' || embedded}
+        {#if mode === 'cook'}
           <button
             type="button"
             class="btn btn-ghost btn-icon reset-btn"
@@ -215,8 +216,8 @@
       </div>
     </div>
 
-    {#if mode === 'cook' || embedded}
-      <div role="tabpanel" aria-labelledby={embedded ? undefined : 'tab-cook'}>
+    {#if mode === 'cook'}
+      <div role="tabpanel" aria-labelledby="tab-cook">
         <CookTable
           recipeName={recipe.name}
           groups={recipe.groups}

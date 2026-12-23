@@ -2,7 +2,6 @@
   import type { Snippet } from 'svelte';
   import { formatTimeSpan, scaleYield, sumRecipeTimes } from '$lib/nlp';
   import { updateRecipeMeta } from '$lib/state/cookbook.svelte';
-  import { href } from '$lib/state/router.svelte';
   import type { RecipeRecord } from '$lib/types';
   import Icon from '$components/ui/Icon.svelte';
   import StarRating from '$components/ui/StarRating.svelte';
@@ -11,7 +10,6 @@
     recipe: RecipeRecord;
     imageUrl?: string;
     scale: number;
-    embedded?: boolean;
     actions?: Snippet;
   }
 
@@ -19,7 +17,6 @@
     recipe,
     imageUrl,
     scale,
-    embedded = false,
     actions,
   }: Props = $props();
 
@@ -33,8 +30,8 @@
   });
 </script>
 
-<header class={['hero', Boolean(imageUrl) && !embedded && 'has-image']}>
-  {#if imageUrl && !embedded}
+<header class={['hero', Boolean(imageUrl) && 'has-image']}>
+  {#if imageUrl}
     <div class="hero-img">
       <img src={imageUrl} alt={recipe.name} />
     </div>
@@ -42,44 +39,35 @@
 
   <div class="hero-info">
     <div class="title-row">
-      {#if embedded}
-        <h2>{recipe.name}</h2>
-        <a href={href(`/recipe/${recipe.id}`)} class="btn btn-ghost btn-sm">Open</a>
-      {:else}
-        <h1>{recipe.name}</h1>
-        {#if actions}
-          <div class="title-actions">
-            {@render actions()}
-          </div>
-        {/if}
+      <h1>{recipe.name}</h1>
+      {#if actions}
+        <div class="title-actions">
+          {@render actions()}
+        </div>
       {/if}
     </div>
 
-    {#if !embedded || recipe.source}
-      <div class="byline-row">
-        {#if !embedded}
-          <StarRating
-            value={recipe.rating}
-            size="sm"
-            label={`Rate ${recipe.name}`}
-            onChange={(next) => updateRecipeMeta(recipe.id, { rating: next })}
-          />
-        {/if}
+    <div class="byline-row">
+      <StarRating
+        value={recipe.rating}
+        size="sm"
+        label={`Rate ${recipe.name}`}
+        onChange={(next) => updateRecipeMeta(recipe.id, { rating: next })}
+      />
 
-        {#if recipe.source}
-          <span class="source">
-            {#if sourceHref}
-              <a href={sourceHref} target="_blank" rel="noopener noreferrer">
-                <Icon name="link" size={14} />
-                <span class="source-text">{recipe.source.replace(/^https?:\/\//i, '')}</span>
-              </a>
-            {:else}
-              <span class="source-text">{recipe.source}</span>
-            {/if}
-          </span>
-        {/if}
-      </div>
-    {/if}
+      {#if recipe.source}
+        <span class="source">
+          {#if sourceHref}
+            <a href={sourceHref} target="_blank" rel="noopener noreferrer">
+              <Icon name="link" size={14} />
+              <span class="source-text">{recipe.source.replace(/^https?:\/\//i, '')}</span>
+            </a>
+          {:else}
+            <span class="source-text">{recipe.source}</span>
+          {/if}
+        </span>
+      {/if}
+    </div>
 
     <div class="spec-block">
       <div class="meta-row">

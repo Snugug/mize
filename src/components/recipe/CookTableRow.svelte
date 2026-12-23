@@ -145,23 +145,24 @@
   }
 
   .step-head-row th {
-    padding: var(--space-4) 0 0.45rem;
+    padding: 0.6rem var(--space-4);
     text-align: left;
+    background: color-mix(in srgb, var(--surface-subtle) 75%, var(--surface));
+    border-block-end: 1px solid var(--border);
     font-weight: 700;
-    border-block-end: 1px solid color-mix(in srgb, var(--border) 60%, transparent);
   }
 
   .step-head-inner {
     display: flex;
     flex-wrap: wrap;
-    align-items: baseline;
+    align-items: center;
     justify-content: space-between;
     gap: 0.5rem 1rem;
   }
 
   .step-label {
     font-family: var(--font-serif);
-    font-size: 1.05rem;
+    font-size: 1rem;
     font-weight: 700;
     color: var(--ink);
   }
@@ -174,16 +175,16 @@
 
   .step-body-row td {
     vertical-align: top;
-    padding: var(--space-3) 0 var(--space-4);
+    padding: var(--space-4);
   }
 
   .cell-ing {
-    padding-inline-end: var(--space-4);
-    border-inline-end: 1px solid color-mix(in srgb, var(--border) 70%, transparent);
+    border-inline-end: 1px solid var(--border);
+    background: color-mix(in srgb, var(--surface-subtle) 35%, var(--surface));
   }
 
   .cell-proc {
-    padding-inline-start: var(--space-4);
+    background: var(--surface);
   }
 
   .check-list {
@@ -266,17 +267,12 @@
     }
 
     .step-body-row td {
-      padding: var(--space-3) 0;
+      padding: var(--space-3) var(--space-4);
     }
 
     .cell-ing {
-      padding-inline-end: 0;
       border-inline-end: 0;
       border-block-end: 1px dashed var(--border);
-    }
-
-    .cell-proc {
-      padding-inline-start: 0;
     }
 
     .check-row {

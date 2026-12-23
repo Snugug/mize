@@ -21,6 +21,8 @@
   import restartAltSvg from '@material-symbols/svg-400/rounded/restart_alt.svg?raw';
   import arrowUpSvg from '@material-symbols/svg-400/rounded/keyboard_arrow_up.svg?raw';
   import arrowDownSvg from '@material-symbols/svg-400/rounded/keyboard_arrow_down.svg?raw';
+  import chevronLeftSvg from '@material-symbols/svg-400/rounded/chevron_left.svg?raw';
+  import chevronRightSvg from '@material-symbols/svg-400/rounded/chevron_right.svg?raw';
   import contentPasteSvg from '@material-symbols/svg-400/rounded/content_paste.svg?raw';
   import uploadSvg from '@material-symbols/svg-400/rounded/upload.svg?raw';
   import downloadSvg from '@material-symbols/svg-400/rounded/download.svg?raw';
@@ -46,6 +48,8 @@ import starFillSvg from '@material-symbols/svg-400/rounded/star-fill.svg?raw';
     | 'reset'
     | 'up'
     | 'down'
+    | 'left'
+    | 'right'
     | 'paste'
     | 'upload'
     | 'download'
@@ -82,6 +86,8 @@ import starFillSvg from '@material-symbols/svg-400/rounded/star-fill.svg?raw';
     reset: restartAltSvg,
     up: arrowUpSvg,
     down: arrowDownSvg,
+    left: chevronLeftSvg,
+    right: chevronRightSvg,
     paste: contentPasteSvg,
     upload: uploadSvg,
     download: downloadSvg,

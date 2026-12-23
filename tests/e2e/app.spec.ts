@@ -115,17 +115,23 @@ test.describe('Mise Recipe Web App E2E', () => {
     await filterBar.getByRole('button', { name: 'Reset filters' }).click();
     await expect(filterBar.locator('.count')).toContainText('2 / 2');
 
-    // 6. Open Current Meal — flip between recipes & check combined shopping list
-    await page.getByRole('button', { name: /Current Meal/i }).click();
-    await expect(
-      page.getByRole('tab', { name: /Brown Butter/i }),
-    ).toBeVisible();
-    await expect(
-      page.getByRole('tab', { name: /Lobster Mac/i }),
-    ).toBeVisible();
+    // 6. Open active meal via Meals page — zero "Current Meal" nav button, exact full RecipeView, non-chip dish switcher
+    await expect(page.getByRole('button', { name: /Current Meal/i })).toHaveCount(0);
+    await page.getByRole('link', { name: 'Meals' }).first().click();
+    await page.locator('.meal-card .meal-title').first().click();
 
-    // Flip to Lobster Mac & Cheese inside Current Meal
-    await page.getByRole('tab', { name: /Lobster Mac/i }).click();
+    // Exact same RecipeView renders inside Meal (with full h1, StarRating, Edit, Cook/Shop tabs, 2-input ScaleBar)
+    await expect(
+      page.locator('.recipe-view h1', { hasText: 'Brown Butter' }),
+    ).toBeVisible();
+    await expect(page.locator('.recipe-view').getByRole('button', { name: 'Edit' })).toBeVisible();
+    await expect(page.locator('.flip-pill')).toHaveCount(0);
+
+    // Flip to Lobster Mac & Cheese using the non-chip Dish Switcher next button
+    await page.getByRole('button', { name: 'Next recipe' }).click();
+    await expect(
+      page.locator('.recipe-view h1', { hasText: 'Lobster Mac & Cheese' }),
+    ).toBeVisible();
     await expect(page.getByText('Boil lobsters for 8 minutes.')).toBeVisible();
 
     // Switch to Meal Shop View — butter combines Dressing (2x = 12 tbsp) + Mac (1x = 2 tbsp) = 14 tbsp = ⅞ cup

@@ -40,8 +40,8 @@
   async function handleToggleMeal(e: MouseEvent): Promise<void> {
     e.preventDefault();
     e.stopPropagation();
-    const added = await toggleRecipeInActiveMeal(recipe.id, 1);
-    notify(added ? `Added to Current Meal` : `Removed from Current Meal`);
+    const { added, mealName } = await toggleRecipeInActiveMeal(recipe.id, 1);
+    notify(added ? `Added to ${mealName}` : `Removed from ${mealName}`);
   }
 </script>
 
@@ -93,7 +93,7 @@
         type="button"
         class={['btn', 'btn-sm', inMeal && 'btn-warm']}
         aria-pressed={inMeal}
-        title={inMeal ? 'Remove from Current Meal' : 'Add to Current Meal'}
+        title={inMeal ? 'Remove from active meal' : 'Add to active meal'}
         onclick={handleToggleMeal}
       >
         <Icon name={inMeal ? 'check' : 'plus'} size={15} />

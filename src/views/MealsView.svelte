@@ -30,7 +30,7 @@
     if (creating) return;
     creating = true;
     try {
-      const meal = await createMeal(newName || 'Planned Meal', cookbook.meals.length === 0);
+      const meal = await createMeal(newName || 'Meal', cookbook.meals.length === 0);
       newName = '';
       notify('Meal created');
       navigate(`/meal/${meal.id}`);
@@ -73,6 +73,9 @@
               <a href={href(`/meal/${meal.id}`)} class="meal-title">
                 <h2>{meal.name}</h2>
               </a>
+              {#if meal.isActive}
+                <span class="active-tag">Active</span>
+              {/if}
             </div>
 
             <p class="meal-sub tabular">
@@ -97,12 +100,13 @@
               class={['btn', 'btn-sm', meal.isActive ? 'btn-warm' : 'btn-ghost']}
               aria-pressed={meal.isActive}
               disabled={meal.isActive}
+              title="Quick-add recipes to this meal"
               onclick={async () => {
                 await activateMeal(meal.id);
-                notify(`${meal.name} set as Current Meal`);
+                notify(`${meal.name} set active`);
               }}
             >
-              Current
+              Active
             </button>
             <button
               type="button"
@@ -158,10 +162,6 @@
     border-block-end: 1px solid var(--border);
   }
 
-  .meal-card.active .meal-title {
-    color: var(--warm);
-  }
-
   .meal-main {
     display: grid;
     gap: 0.3rem;
@@ -171,8 +171,8 @@
   .meal-top {
     display: flex;
     flex-wrap: wrap;
-    align-items: center;
-    gap: 0.5rem;
+    align-items: baseline;
+    gap: 0.6rem;
   }
 
   .meal-title {
@@ -186,6 +186,14 @@
 
   .meal-title:hover {
     color: var(--accent);
+  }
+
+  .active-tag {
+    font-size: 0.74rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--warm);
   }
 
   .meal-sub {
