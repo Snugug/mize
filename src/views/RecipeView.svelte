@@ -1,8 +1,6 @@
 <script lang="ts">
-  import { onDestroy } from 'svelte';
   import { database } from '$lib/db/client';
   import { aggregateIngredients } from '$lib/nlp';
-  import { attachWakeLockVisibility } from '$lib/pwa/wakelock.svelte';
   import {
     cookbook,
     hasDraft,
@@ -57,9 +55,9 @@
 
   const activeScale = $derived(controlledScale ?? scale);
   const sessionKey = $derived(sessionKeyOverride ?? `recipe:${recipeId}`);
-
-  const stopWakeLock = attachWakeLockVisibility();
-  onDestroy(stopWakeLock);
+  const hasCookProgress = $derived(
+    checkedIngredientIds.length > 0 || checkedGroupIds.length > 0,
+  );
 
   $effect(() => {
     const key = sessionKey;
@@ -125,47 +123,43 @@
 
 {#if recipe}
   <article class="recipe-view">
-    {#if !embedded}
-      <div class="top-actions">
-        <div class="action-group">
-          <button
-            type="button"
-            class={['btn', 'btn-sm', inMeal && 'btn-warm']}
-            aria-pressed={inMeal}
-            title={inMeal ? 'Remove from Current Meal' : 'Add to Current Meal'}
-            onclick={async () => {
-              const added = await toggleRecipeInActiveMeal(recipe.id, activeScale);
-              notify(added ? 'Added to Current Meal' : 'Removed from Current Meal');
-            }}
-          >
-            <Icon name={inMeal ? 'check' : 'plus'} size={15} />
-            <span>Meal</span>
-          </button>
+    <RecipeHero {recipe} {imageUrl} scale={activeScale} {embedded}>
+      {#snippet actions()}
+        <button
+          type="button"
+          class={['btn', 'btn-sm', inMeal && 'btn-warm']}
+          aria-pressed={inMeal}
+          title={inMeal ? 'Remove from Current Meal' : 'Add to Current Meal'}
+          onclick={async () => {
+            const added = await toggleRecipeInActiveMeal(recipe.id, activeScale);
+            notify(added ? 'Added to Current Meal' : 'Removed from Current Meal');
+          }}
+        >
+          <Icon name={inMeal ? 'check' : 'plus'} size={15} />
+          <span>Meal</span>
+        </button>
 
-          <button
-            type="button"
-            class={['btn', 'btn-ghost', 'btn-icon', recipe.favorite && 'fav-active']}
-            aria-pressed={recipe.favorite}
-            aria-label={recipe.favorite ? 'Remove favorite' : 'Favorite'}
-            title={recipe.favorite ? 'Remove favorite' : 'Favorite'}
-            onclick={() => updateRecipeMeta(recipe.id, { favorite: !recipe.favorite })}
-          >
-            <Icon name={recipe.favorite ? 'heart-filled' : 'heart'} size={18} />
-          </button>
+        <button
+          type="button"
+          class={['btn', 'btn-ghost', 'btn-icon', recipe.favorite && 'fav-active']}
+          aria-pressed={recipe.favorite}
+          aria-label="Favorite"
+          title="Favorite"
+          onclick={() => updateRecipeMeta(recipe.id, { favorite: !recipe.favorite })}
+        >
+          <Icon name={recipe.favorite ? 'heart-filled' : 'heart'} size={18} />
+        </button>
 
-          <button
-            type="button"
-            class={['btn', 'btn-sm', hasDraft(`recipe:${recipe.id}`) && 'btn-warm']}
-            onclick={() => navigate(`/recipe/${recipe.id}/edit`)}
-          >
-            <Icon name="edit" size={15} />
-            <span>{hasDraft(`recipe:${recipe.id}`) ? 'Edit Draft' : 'Edit'}</span>
-          </button>
-        </div>
-      </div>
-    {/if}
-
-    <RecipeHero {recipe} {imageUrl} scale={activeScale} {embedded} />
+        <button
+          type="button"
+          class={['btn', 'btn-sm', hasDraft(`recipe:${recipe.id}`) && 'btn-warm']}
+          onclick={() => navigate(`/recipe/${recipe.id}/edit`)}
+        >
+          <Icon name="edit" size={15} />
+          <span>{hasDraft(`recipe:${recipe.id}`) ? 'Edit Draft' : 'Edit'}</span>
+        </button>
+      {/snippet}
+    </RecipeHero>
 
     <div class="toolbar">
       {#if !embedded}
@@ -195,12 +189,30 @@
         </div>
       {/if}
 
-      <ScaleBar
-        scale={activeScale}
-        yieldSpec={recipe.yield}
-        onChange={handleScaleChange}
-        compact={embedded}
-      />
+      <div class="toolbar-controls">
+        {#if mode === 'cook' || embedded}
+          <button
+            type="button"
+            class="btn btn-ghost btn-icon reset-btn"
+            aria-label="Reset checked steps"
+            title="Reset checked steps"
+            disabled={!hasCookProgress}
+            onclick={() => {
+              checkedIngredientIds = [];
+              checkedGroupIds = [];
+              persistSession();
+            }}
+          >
+            <Icon name="reset" size={17} />
+          </button>
+        {/if}
+
+        <ScaleBar
+          scale={activeScale}
+          yieldSpec={recipe.yield}
+          onChange={handleScaleChange}
+        />
+      </div>
     </div>
 
     {#if mode === 'cook' || embedded}
@@ -217,11 +229,6 @@
           }}
           onToggleGroup={(id) => {
             checkedGroupIds = toggleItem(checkedGroupIds, id);
-            persistSession();
-          }}
-          onReset={() => {
-            checkedIngredientIds = [];
-            checkedGroupIds = [];
             persistSession();
           }}
         />
@@ -253,20 +260,7 @@
 <style>
   .recipe-view {
     display: grid;
-    gap: var(--space-4);
-  }
-
-  .top-actions {
-    display: flex;
-    align-items: center;
-    justify-content: flex-end;
-    gap: 0.5rem;
-  }
-
-  .action-group {
-    display: flex;
-    align-items: center;
-    gap: 0.35rem;
+    gap: var(--space-3);
   }
 
   .fav-active {
@@ -278,9 +272,20 @@
     flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
-    gap: 0.75rem;
-    padding-block-end: 0.4rem;
+    gap: 0.6rem;
+    padding-block-end: 0.35rem;
     border-block-end: 1px solid var(--border);
+  }
+
+  .toolbar-controls {
+    display: flex;
+    align-items: center;
+    gap: 0.35rem;
+    margin-inline-start: auto;
+  }
+
+  .reset-btn:disabled {
+    visibility: hidden;
   }
 
   .tablist {
@@ -293,13 +298,13 @@
     display: inline-flex;
     align-items: center;
     gap: 0.45rem;
-    min-block-size: 2.6rem;
-    padding: 0.4rem 0.9rem;
+    min-block-size: 2.5rem;
+    padding: 0.35rem 0.85rem;
     border: 0;
     background: transparent;
     color: var(--ink-muted);
     font-weight: 600;
-    font-size: 0.95rem;
+    font-size: 0.94rem;
   }
 
   .tab[aria-selected='true'] {
@@ -310,7 +315,7 @@
     content: '';
     position: absolute;
     inset-inline: 0.3rem;
-    inset-block-end: -0.45rem;
+    inset-block-end: -0.4rem;
     border-block-end: 3px solid var(--accent);
   }
 

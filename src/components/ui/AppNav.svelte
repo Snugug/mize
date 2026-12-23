@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { setWakeLock, wakeLock } from '$lib/pwa/wakelock.svelte';
   import { getActiveMeal } from '$lib/state/cookbook.svelte';
   import { href, navigate, router } from '$lib/state/router.svelte';
   import Icon from './Icon.svelte';
@@ -86,6 +87,19 @@
     </nav>
 
     <div class="actions">
+      {#if wakeLock.supported}
+        <button
+          type="button"
+          class="btn btn-ghost btn-icon wake-btn"
+          aria-pressed={wakeLock.desired}
+          aria-label="Keep screen awake"
+          title="Keep screen awake"
+          onclick={() => setWakeLock(!wakeLock.desired)}
+        >
+          <Icon name={wakeLock.desired ? 'sun-filled' : 'sun'} size={19} />
+        </button>
+      {/if}
+
       <button
         type="button"
         class="btn btn-ghost btn-icon"
@@ -205,6 +219,13 @@
   .actions {
     display: flex;
     align-items: center;
+    gap: 0.2rem;
+  }
+
+  .wake-btn[aria-pressed='true'] {
+    background: var(--caution-soft);
+    color: var(--caution);
+    border-color: var(--caution-border);
   }
 
   @media (max-width: 719px) {

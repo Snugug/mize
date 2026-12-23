@@ -5,14 +5,11 @@
     scale: number;
     yieldSpec?: YieldSpec;
     onChange: (next: number) => void;
-    compact?: boolean;
   }
 
-  const { scale, yieldSpec, onChange, compact = false }: Props = $props();
+  const { scale, yieldSpec, onChange }: Props = $props();
 
-  const PRESETS = [0.5, 1, 1.5, 2, 3];
-
-  function handleCustom(e: Event): void {
+  function handleMultiplier(e: Event): void {
     const val = Number((e.currentTarget as HTMLInputElement).value);
     if (Number.isFinite(val) && val > 0 && val <= 20) {
       onChange(Math.round(val * 100) / 100);
@@ -33,117 +30,75 @@
   );
 </script>
 
-<div class={['scale-bar', compact && 'compact']} role="group" aria-label="Recipe scale">
-  <div class="presets">
-    {#each PRESETS as p}
-      <button
-        type="button"
-        class="scale-btn tabular"
-        aria-pressed={Math.abs(scale - p) < 0.01}
-        onclick={() => onChange(p)}
-      >
-        {p}×
-      </button>
-    {/each}
-  </div>
+<div class="scale-bar" role="group" aria-label="Recipe scale">
+  <label class="scale-field">
+    <span class="sr-only">Scale multiplier</span>
+    <input
+      type="number"
+      class="scale-input tabular"
+      min="0.25"
+      max="20"
+      step="0.25"
+      value={scale}
+      oninput={handleMultiplier}
+      onchange={handleMultiplier}
+      aria-label="Scale multiplier"
+    />
+    <span class="suffix" aria-hidden="true">×</span>
+  </label>
 
-  {#if !compact}
-    <label class="custom-wrap">
-      <span class="sr-only">Custom multiplier</span>
+  {#if yieldSpec && currentTargetYield !== undefined}
+    <span class="divider" role="separator" aria-orientation="vertical"></span>
+    <label class="scale-field">
+      <span class="sr-only">Target {yieldSpec.unit}</span>
       <input
         type="number"
-        class="custom-input tabular"
-        min="0.25"
-        max="20"
-        step="0.25"
-        value={scale}
-        onchange={handleCustom}
-        aria-label="Scale multiplier"
+        class="scale-input tabular"
+        min="1"
+        max="200"
+        step="1"
+        value={currentTargetYield}
+        oninput={handleTargetYield}
+        onchange={handleTargetYield}
+        aria-label={`Target ${yieldSpec.unit}`}
       />
-      <span class="suffix" aria-hidden="true">×</span>
+      <span class="suffix">{yieldSpec.unit}</span>
     </label>
-
-    {#if yieldSpec && currentTargetYield !== undefined}
-      <label class="custom-wrap">
-        <span class="sr-only">Target {yieldSpec.unit}</span>
-        <input
-          type="number"
-          class="custom-input tabular"
-          min="1"
-          max="200"
-          step="1"
-          value={currentTargetYield}
-          onchange={handleTargetYield}
-          aria-label={`Target ${yieldSpec.unit}`}
-        />
-        <span class="suffix">{yieldSpec.unit}</span>
-      </label>
-    {/if}
   {/if}
 </div>
 
 <style>
   .scale-bar {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.45rem;
+    display: inline-flex;
+    align-items: stretch;
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius-md);
+    background: var(--surface);
+    overflow: hidden;
   }
 
-  .presets {
+  .scale-field {
     display: inline-flex;
     align-items: center;
-    padding: 2px;
-    border: 1px solid var(--border);
-    border-radius: var(--radius-md);
+    gap: 0.25rem;
+    padding: 0 0.55rem;
+    min-block-size: 2.25rem;
+    font-size: 0.85rem;
+    color: var(--ink-muted);
+  }
+
+  .scale-field:focus-within {
     background: var(--surface-subtle);
   }
 
-  .scale-btn {
-    min-inline-size: 2.75rem;
-    min-block-size: 2.4rem;
-    padding: 0.25rem 0.5rem;
-    border: 1px solid transparent;
-    border-radius: calc(var(--radius-md) - 2px);
-    background: transparent;
-    color: var(--ink-muted);
-    font-size: 0.85rem;
-    font-weight: 600;
-    transition: background-color 120ms ease, color 120ms ease;
-  }
-
   @media (max-width: 719px), (pointer: coarse) {
-    .scale-btn {
+    .scale-field {
       min-block-size: 2.75rem;
     }
   }
 
-  .scale-btn:hover {
-    color: var(--ink);
-  }
-
-  .scale-btn[aria-pressed='true'] {
-    background: var(--surface);
-    color: var(--accent);
-    border-color: var(--border);
-    box-shadow: var(--shadow-sm);
-  }
-
-  .custom-wrap {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.3rem;
-    padding: 0 0.55rem;
-    min-block-size: 2.35rem;
-    border: 1px solid var(--border);
-    border-radius: var(--radius-md);
-    background: var(--surface);
-    font-size: 0.85rem;
-    color: var(--ink-muted);
-  }
-
-  .custom-input {
-    inline-size: 3.4rem;
+  .scale-input {
+    inline-size: 3.1rem;
     border: 0;
     background: transparent;
     color: var(--ink);
@@ -151,13 +106,19 @@
     text-align: right;
   }
 
-  .custom-input:focus-visible {
+  .scale-input:focus-visible {
     outline: none;
   }
 
-  .custom-wrap:focus-within {
+  .scale-bar:focus-within {
     outline: var(--focus-ring);
     outline-offset: 1px;
+  }
+
+  .divider {
+    inline-size: 1px;
+    border-inline-start: 1px solid var(--border);
+    margin-block: 0.35rem;
   }
 
   .suffix {

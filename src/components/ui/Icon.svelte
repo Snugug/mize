@@ -17,6 +17,7 @@
   import closeSvg from '@material-symbols/svg-400/rounded/close.svg?raw';
   import checkSvg from '@material-symbols/svg-400/rounded/check.svg?raw';
   import lightModeSvg from '@material-symbols/svg-400/rounded/light_mode.svg?raw';
+  import lightModeFillSvg from '@material-symbols/svg-400/rounded/light_mode-fill.svg?raw';
   import restartAltSvg from '@material-symbols/svg-400/rounded/restart_alt.svg?raw';
   import arrowUpSvg from '@material-symbols/svg-400/rounded/keyboard_arrow_up.svg?raw';
   import arrowDownSvg from '@material-symbols/svg-400/rounded/keyboard_arrow_down.svg?raw';
@@ -41,6 +42,7 @@ import starFillSvg from '@material-symbols/svg-400/rounded/star-fill.svg?raw';
     | 'close'
     | 'check'
     | 'sun'
+    | 'sun-filled'
     | 'reset'
     | 'up'
     | 'down'
@@ -76,6 +78,7 @@ import starFillSvg from '@material-symbols/svg-400/rounded/star-fill.svg?raw';
     close: closeSvg,
     check: checkSvg,
     sun: lightModeSvg,
+    'sun-filled': lightModeFillSvg,
     reset: restartAltSvg,
     up: arrowUpSvg,
     down: arrowDownSvg,

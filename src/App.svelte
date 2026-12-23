@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onDestroy, onMount } from 'svelte';
   import { initServiceWorker } from '$lib/pwa/sw.svelte';
+  import { attachWakeLockVisibility } from '$lib/pwa/wakelock.svelte';
   import { loadCookbook } from '$lib/state/cookbook.svelte';
   import { initRouter, navigate, router } from '$lib/state/router.svelte';
   import AppNav from '$components/ui/AppNav.svelte';
@@ -15,15 +16,18 @@
   let syncOpen = $state(false);
   let deepLinkCode = $state<string | undefined>(undefined);
   let cleanupRouter: (() => void) | undefined;
+  let cleanupWakeLock: (() => void) | undefined;
 
   onMount(() => {
     cleanupRouter = initRouter();
+    cleanupWakeLock = attachWakeLockVisibility();
     initServiceWorker();
     void loadCookbook();
   });
 
   onDestroy(() => {
     cleanupRouter?.();
+    cleanupWakeLock?.();
   });
 
   $effect(() => {

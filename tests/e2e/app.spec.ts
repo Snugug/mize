@@ -56,8 +56,11 @@ test.describe('Mise Recipe Web App E2E', () => {
     ).toBeVisible();
     await expect(page.locator('.hero').getByText('Rest 10 min')).toBeVisible();
 
-    // Scale to 2x and verify yield & ingredients update
-    await page.getByRole('button', { name: '2×' }).click();
+    // Scale to 2x via multiplier input and verify yield, target yield input & ingredients update
+    const scaleInput = page.getByLabel('Scale multiplier');
+    const targetInput = page.getByLabel('Target portions');
+    await scaleInput.fill('2');
+    await expect(targetInput).toHaveValue('12');
     await expect(page.getByText('12–16 portions')).toBeVisible();
     await expect(page.getByText('8 cups')).toBeVisible();
     await expect(page.getByText('1.4 kg')).toBeVisible();
@@ -210,16 +213,18 @@ test.describe('Mise Recipe Web App E2E', () => {
     await expect(procCheckboxes.first()).toBeChecked();
     await expect(procCheckboxes.nth(1)).not.toBeChecked();
 
-    // Layout stability check: Keep Awake toggle, scaling, and Cook/Shop tabs cause 0px shift
-    const awakeBtn = page.getByRole('button', { name: 'Keep Awake' });
+    // Global Keep Awake icon toggle in header: zero shift & stays pressed across navigation
+    const awakeBtn = page.getByRole('button', { name: 'Keep screen awake' });
     const awakeBefore = await awakeBtn.boundingBox();
     await awakeBtn.click();
+    await expect(awakeBtn).toHaveAttribute('aria-pressed', 'true');
     const awakeAfter = await awakeBtn.boundingBox();
     expect(Math.abs(awakeBefore!.width - awakeAfter!.width)).toBeLessThanOrEqual(0.5);
     expect(Math.abs(awakeBefore!.height - awakeAfter!.height)).toBeLessThanOrEqual(0.5);
 
     const toolbarBefore = await page.locator('.toolbar').boundingBox();
-    await page.getByRole('button', { name: '2×' }).click();
+    await page.getByLabel('Target sandwiches').fill('8');
+    await expect(page.getByLabel('Scale multiplier')).toHaveValue('2');
     const toolbarAfterScale = await page.locator('.toolbar').boundingBox();
     expect(toolbarBefore).not.toBeNull();
     expect(toolbarAfterScale).not.toBeNull();

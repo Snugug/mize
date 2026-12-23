@@ -3,9 +3,7 @@
    * Grouped side-by-side recipe table following modern-web-guidance: responsive-table.
    * Each step renders as its own semantic <tbody> with a full-width step header row.
    */
-  import { setWakeLock, wakeLock } from '$lib/pwa/wakelock.svelte';
   import type { RecipeGroup } from '$lib/types';
-  import Icon from '$components/ui/Icon.svelte';
   import CookTableRow from './CookTableRow.svelte';
 
   interface Props {
@@ -16,7 +14,6 @@
     checkedGroupIds: string[];
     onToggleIngredient: (id: string) => void;
     onToggleGroup: (id: string) => void;
-    onReset: () => void;
   }
 
   const {
@@ -27,40 +24,11 @@
     checkedGroupIds,
     onToggleIngredient,
     onToggleGroup,
-    onReset,
   }: Props = $props();
 
   const checkedIngSet = $derived(new Set(checkedIngredientIds));
   const checkedGrpSet = $derived(new Set(checkedGroupIds));
-  const hasProgress = $derived(
-    checkedIngredientIds.length > 0 || checkedGroupIds.length > 0,
-  );
 </script>
-
-<div class="cook-bar">
-  {#if wakeLock.supported}
-    <button
-      type="button"
-      class={['btn', 'btn-sm', wakeLock.desired && 'btn-warm']}
-      aria-pressed={wakeLock.desired}
-      title={wakeLock.desired ? 'Allow screen sleep' : 'Keep screen awake while cooking'}
-      onclick={() => setWakeLock(!wakeLock.desired)}
-    >
-      <Icon name="sun" size={15} />
-      <span>Keep Awake</span>
-    </button>
-  {/if}
-
-  <button
-    type="button"
-    class="btn btn-ghost btn-sm reset-btn"
-    disabled={!hasProgress}
-    onclick={onReset}
-  >
-    <Icon name="reset" size={15} />
-    <span>Reset</span>
-  </button>
-</div>
 
 <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 <div
@@ -92,19 +60,6 @@
 </div>
 
 <style>
-  .cook-bar {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 0.5rem;
-    min-block-size: 2.4rem;
-    margin-block-end: var(--space-3);
-  }
-
-  .reset-btn:disabled {
-    visibility: hidden;
-  }
-
   .table-wrapper {
     container-type: inline-size;
     border: 1px solid var(--border);
