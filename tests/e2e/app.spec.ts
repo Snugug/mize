@@ -180,4 +180,47 @@ test.describe('Mise Recipe Web App E2E', () => {
     const download = await downloadPromise;
     expect(download.suggestedFilename()).toMatch(/\.recipebook$/);
   });
+
+  test('auto-saves in-progress recipe drafts without committing until Save, and supports Discard', async ({
+    page,
+  }) => {
+    await page.goto('/');
+
+    // Start a new recipe, type in-progress work, wait for debounced draft save, then reload
+    await page.getByRole('button', { name: 'New Recipe' }).first().click();
+    await page.getByLabel('Recipe Name').fill('Unfinished Brioche');
+    await page.locator('textarea[id^="ing-"]').fill('500g bread flour');
+    await page.locator('textarea[id^="proc-"]').fill('Knead dough for 10 minutes.');
+    await expect(page.locator('.title-slot').getByText('Draft')).toBeVisible();
+    await page.waitForTimeout(450);
+
+    // Reloading editor restores the draft automatically
+    await page.reload();
+    await expect(page.getByLabel('Recipe Name')).toHaveValue('Unfinished Brioche');
+    await expect(page.locator('textarea[id^="ing-"]')).toHaveValue('500g bread flour');
+
+    // Navigating back to Library shows NO saved recipe yet, and offers Continue Draft
+    await page.getByRole('button', { name: 'Cancel' }).click();
+    await expect(page.getByText('No recipes yet')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Continue Draft' })).toBeVisible();
+
+    // Resume draft and save it -> becomes a real recipe and clears draft
+    await page.getByRole('button', { name: 'Continue Draft' }).click();
+    await page.getByRole('button', { name: 'Save' }).click();
+    await expect(page.getByRole('heading', { name: 'Unfinished Brioche' })).toBeVisible();
+
+    // Edit existing recipe without saving -> original stays intact on Cook View, draft restores on Edit, Discard reverts
+    await page.getByRole('button', { name: 'Edit' }).click();
+    await page.getByLabel('Recipe Name').fill('Renamed Draft Only');
+    await page.waitForTimeout(450);
+    await page.getByRole('button', { name: 'Cancel' }).click();
+
+    await expect(page.getByRole('heading', { name: 'Unfinished Brioche' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Edit Draft' })).toBeVisible();
+
+    await page.getByRole('button', { name: 'Edit Draft' }).click();
+    await expect(page.getByLabel('Recipe Name')).toHaveValue('Renamed Draft Only');
+    await page.getByRole('button', { name: 'Discard' }).click();
+    await expect(page.getByLabel('Recipe Name')).toHaveValue('Unfinished Brioche');
+  });
 });

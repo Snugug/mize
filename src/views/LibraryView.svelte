@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { cookbook } from '$lib/state/cookbook.svelte';
+  import { cookbook, hasDraft } from '$lib/state/cookbook.svelte';
   import { navigate } from '$lib/state/router.svelte';
   import type { Difficulty } from '$lib/types';
   import Icon from '$components/ui/Icon.svelte';
@@ -47,11 +47,11 @@
     <h1>Recipes</h1>
     <button
       type="button"
-      class="btn btn-primary"
+      class={['btn', hasDraft('recipe:new') ? 'btn-warm' : 'btn-primary']}
       onclick={() => navigate('/recipe/new')}
     >
-      <Icon name="plus" size={17} />
-      <span>New Recipe</span>
+      <Icon name={hasDraft('recipe:new') ? 'edit' : 'plus'} size={17} />
+      <span>{hasDraft('recipe:new') ? 'Continue Draft' : 'New Recipe'}</span>
     </button>
   </header>
 

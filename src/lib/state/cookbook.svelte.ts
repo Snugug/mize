@@ -16,12 +16,14 @@ export const cookbook = $state<{
   ready: boolean;
   recipes: RecipeRecord[];
   meals: MealRecord[];
+  draftKeys: string[];
   toasts: ToastItem[];
   imageUrls: Record<string, string>;
 }>({
   ready: false,
   recipes: [],
   meals: [],
+  draftKeys: [],
   toasts: [],
   imageUrls: {},
 });
@@ -42,15 +44,17 @@ export function dismissToast(id: number): void {
 
 export async function loadCookbook(): Promise<void> {
   try {
-    const [recipes, meals] = await Promise.all([
+    const [recipes, meals, draftKeys] = await Promise.all([
       database.allRecipes(),
       database.allMeals(),
+      database.allDraftKeys(),
     ]);
     cookbook.recipes = recipes.sort((a, b) => b.updatedAt - a.updatedAt);
     cookbook.meals = meals.sort((a, b) => {
       if (a.isActive !== b.isActive) return a.isActive ? -1 : 1;
       return b.updatedAt - a.updatedAt;
     });
+    cookbook.draftKeys = draftKeys;
     cookbook.ready = true;
 
     for (const r of recipes) {
@@ -83,6 +87,14 @@ export async function saveImage(image: ImageRecord): Promise<void> {
     const url = URL.createObjectURL(image.blob);
     cookbook.imageUrls = { ...cookbook.imageUrls, [image.hash]: url };
   }
+}
+
+export function hasDraft(key: string): boolean {
+  return cookbook.draftKeys.includes(key);
+}
+
+export async function refreshDraftKeys(): Promise<void> {
+  cookbook.draftKeys = await database.allDraftKeys();
 }
 
 export function getActiveMeal(): MealRecord | undefined {

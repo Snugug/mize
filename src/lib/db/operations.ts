@@ -6,6 +6,7 @@ import type {
   ImageRecord,
   MealRecord,
   MergeSummary,
+  RecipeDraftRecord,
   RecipeRecord,
 } from '$lib/types';
 import { committed, connection, result } from './idb';
@@ -147,6 +148,39 @@ export async function deleteSession(key: string): Promise<void> {
   const tx = db.transaction(STORES.sessions, 'readwrite');
   tx.objectStore(STORES.sessions).delete(key);
   await committed(tx);
+}
+
+export async function getDraft(
+  key: string,
+): Promise<RecipeDraftRecord | undefined> {
+  const db = await connection();
+  const tx = db.transaction(STORES.drafts, 'readonly');
+  return result<RecipeDraftRecord | undefined>(
+    tx.objectStore(STORES.drafts).get(key),
+  );
+}
+
+export async function putDraft(draft: RecipeDraftRecord): Promise<void> {
+  const db = await connection();
+  const tx = db.transaction(STORES.drafts, 'readwrite');
+  tx.objectStore(STORES.drafts).put(draft);
+  await committed(tx);
+}
+
+export async function deleteDraft(key: string): Promise<void> {
+  const db = await connection();
+  const tx = db.transaction(STORES.drafts, 'readwrite');
+  tx.objectStore(STORES.drafts).delete(key);
+  await committed(tx);
+}
+
+export async function allDraftKeys(): Promise<string[]> {
+  const db = await connection();
+  const tx = db.transaction(STORES.drafts, 'readonly');
+  const keys = await result<IDBValidKey[]>(
+    tx.objectStore(STORES.drafts).getAllKeys(),
+  );
+  return keys.map(String);
 }
 
 export async function getImage(hash: string): Promise<ImageRecord | undefined> {

@@ -92,6 +92,21 @@ export interface CookSessionRecord {
   updatedAt: number;
 }
 
+export interface RecipeDraftRecord {
+  key: string;
+  recipeId?: string;
+  updatedAt: number;
+  name: string;
+  source: string;
+  yieldInput: string;
+  difficulty: Difficulty;
+  equipmentInput: string;
+  imageHash?: string;
+  rating: number;
+  favorite: boolean;
+  groups: RecipeGroup[];
+}
+
 export interface ImageRecord {
   hash: string;
   blob: Blob;

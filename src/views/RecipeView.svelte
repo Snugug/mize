@@ -5,6 +5,7 @@
   import { attachWakeLockVisibility } from '$lib/pwa/wakelock.svelte';
   import {
     cookbook,
+    hasDraft,
     isInActiveMeal,
     notify,
     toggleRecipeInActiveMeal,
@@ -158,11 +159,11 @@
 
           <button
             type="button"
-            class="btn btn-sm"
+            class={['btn', 'btn-sm', hasDraft(`recipe:${recipe.id}`) && 'btn-warm']}
             onclick={() => navigate(`/recipe/${recipe.id}/edit`)}
           >
             <Icon name="edit" size={15} />
-            <span>Edit</span>
+            <span>{hasDraft(`recipe:${recipe.id}`) ? 'Edit Draft' : 'Edit'}</span>
           </button>
         </div>
       </div>

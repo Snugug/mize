@@ -2,16 +2,20 @@ import 'fake-indexeddb/auto';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { resetDatabase } from '$lib/db/idb';
 import {
+  allDraftKeys,
   allImageHashes,
   allMeals,
   allRecipes,
+  deleteDraft,
   deleteMeal,
   deleteRecipe,
+  getDraft,
   getImage,
   getMeal,
   getRecipe,
   getSession,
   mergeArchive,
+  putDraft,
   putImage,
   putMeal,
   putRecipe,
@@ -154,5 +158,31 @@ describe('native IndexedDB storage operations', () => {
     expect(sess?.checkedIngredientIds).toEqual(['i1']);
 
     await deleteMeal('nonexistent', 1000);
+  });
+
+  it('stores, reads, lists, and deletes local recipe drafts without touching recipes store', async () => {
+    await putDraft({
+      key: 'recipe:new',
+      updatedAt: 5000,
+      name: 'In-Progress Sourdough',
+      source: '',
+      yieldInput: '2 loaves',
+      difficulty: 'hard',
+      equipmentInput: 'Dutch oven',
+      rating: 0,
+      favorite: false,
+      groups: [],
+    });
+
+    expect(await allRecipes(true)).toHaveLength(0);
+    expect(await allDraftKeys()).toEqual(['recipe:new']);
+
+    const loaded = await getDraft('recipe:new');
+    expect(loaded?.name).toBe('In-Progress Sourdough');
+    expect(loaded?.yieldInput).toBe('2 loaves');
+
+    await deleteDraft('recipe:new');
+    expect(await getDraft('recipe:new')).toBeUndefined();
+    expect(await allDraftKeys()).toEqual([]);
   });
 });

@@ -13,13 +13,14 @@ export interface StoreSpec {
 }
 
 export const DB_NAME = 'mise-recipes';
-export const DB_VERSION = 1;
+export const DB_VERSION = 2;
 
 export const STORES = {
   recipes: 'recipes',
   meals: 'meals',
   sessions: 'sessions',
   images: 'images',
+  drafts: 'drafts',
 } as const;
 
 export const SCHEMA: Record<string, StoreSpec> = {
@@ -48,5 +49,11 @@ export const SCHEMA: Record<string, StoreSpec> = {
   [STORES.images]: {
     keyPath: 'hash',
     indexes: {},
+  },
+  [STORES.drafts]: {
+    keyPath: 'key',
+    indexes: {
+      updatedAt: { keyPath: 'updatedAt' },
+    },
   },
 };
