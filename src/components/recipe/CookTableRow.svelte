@@ -44,13 +44,7 @@
                 onchange={() => onToggleIngredient(row.id)}
               />
               <span class="ing-text">
-                {#if row.scaled.quantityText}
-                  <strong class="qty tabular">{row.scaled.quantityText}</strong>
-                {/if}
-                <span>{row.scaled.nameText}</span>
-                {#if row.scaled.prepText}
-                  <span class="prep">, {row.scaled.prepText}</span>
-                {/if}
+                {#if row.scaled.quantityText}<strong class="qty tabular">{row.scaled.quantityText}</strong>{' '}{/if}<span>{row.scaled.nameText}</span>{#if row.scaled.prepText}<span class="prep">, {row.scaled.prepText}</span>{/if}
               </span>
             </label>
           </li>

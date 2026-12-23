@@ -47,10 +47,12 @@ test.describe('Mise Recipe Web App E2E', () => {
         name: 'Brown Butter, Sage, and Wild Mushroom Dressing',
       }),
     ).toBeVisible();
-    await expect(page.getByText('6–8 portions')).toBeVisible();
-    await expect(page.getByText('Active 9 min')).toBeVisible();
-    await expect(page.getByText('Inactive 1 hr 5 min–1 hr 15 min')).toBeVisible();
-    await expect(page.getByText('Rest 10 min')).toBeVisible();
+    await expect(page.locator('.hero').getByText('6–8 portions')).toBeVisible();
+    await expect(page.locator('.hero').getByText('Active 9 min')).toBeVisible();
+    await expect(
+      page.locator('.hero').getByText('Inactive 1 hr 5 min–1 hr 15 min'),
+    ).toBeVisible();
+    await expect(page.locator('.hero').getByText('Rest 10 min')).toBeVisible();
 
     // Scale to 2x and verify yield & ingredients update
     await page.getByRole('button', { name: '2×' }).click();
@@ -113,11 +115,18 @@ test.describe('Mise Recipe Web App E2E', () => {
       page.getByRole('heading', { name: 'Thanksgiving Prep' }),
     ).toBeVisible();
 
-    // 7. Verify data persists across reload and works offline
+    // 7. Verify data persists across reload and works offline via Service Worker
+    await page.waitForFunction(() => navigator.serviceWorker.ready.then(() => true));
     await page.reload();
     await expect(
       page.getByRole('heading', { name: 'Thanksgiving Prep' }),
     ).toBeVisible();
+    await page.context().setOffline(true);
+    await page.reload();
+    await expect(
+      page.getByRole('heading', { name: 'Thanksgiving Prep' }),
+    ).toBeVisible();
+    await page.context().setOffline(false);
   });
 
   test('exports and re-imports .recipebook archive and passes zero layout shift check on hover/tabs', async ({

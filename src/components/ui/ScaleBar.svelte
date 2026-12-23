@@ -100,8 +100,8 @@
   }
 
   .scale-btn {
-    min-inline-size: 2.6rem;
-    min-block-size: 2.15rem;
+    min-inline-size: 2.75rem;
+    min-block-size: 2.4rem;
     padding: 0.25rem 0.5rem;
     border: 1px solid transparent;
     border-radius: calc(var(--radius-md) - 2px);
@@ -110,6 +110,12 @@
     font-size: 0.85rem;
     font-weight: 600;
     transition: background-color 120ms ease, color 120ms ease;
+  }
+
+  @media (max-width: 719px), (pointer: coarse) {
+    .scale-btn {
+      min-block-size: 2.75rem;
+    }
   }
 
   .scale-btn:hover {
