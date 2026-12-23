@@ -1,0 +1,57 @@
+import path from 'node:path';
+import { defineConfig } from 'vite';
+import { svelte } from '@sveltejs/vite-plugin-svelte';
+import { VitePWA } from 'vite-plugin-pwa';
+
+export default defineConfig({
+  resolve: {
+    alias: {
+      $lib: path.resolve('src/lib'),
+      $components: path.resolve('src/components'),
+      $views: path.resolve('src/views'),
+      $styles: path.resolve('src/styles'),
+    },
+  },
+  worker: {
+    format: 'es',
+  },
+  plugins: [
+    svelte(),
+    VitePWA({
+      registerType: 'prompt',
+      includeAssets: [
+        'icons/icon.svg',
+        'icons/icon-192.png',
+        'icons/icon-512.png',
+        'icons/apple-touch-icon.png',
+      ],
+      manifest: {
+        name: 'Mise — Offline Cookbook',
+        short_name: 'Mise',
+        description: 'Offline-first grouped recipe book, meal switcher, and grocery planner.',
+        theme_color: '#2c3d2f',
+        background_color: '#faf7f2',
+        display: 'standalone',
+        start_url: './',
+        scope: './',
+        icons: [
+          {
+            src: 'icons/icon-192.png',
+            sizes: '192x192',
+            type: 'image/png',
+          },
+          {
+            src: 'icons/icon-512.png',
+            sizes: '512x512',
+            type: 'image/png',
+            purpose: 'any maskable',
+          },
+        ],
+      },
+      workbox: {
+        globPatterns: ['**/*.{js,css,html,svg,png,ico,webmanifest,woff2}'],
+        cleanupOutdatedCaches: true,
+      },
+    }),
+  ],
+});
