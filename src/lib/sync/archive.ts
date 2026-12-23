@@ -154,7 +154,7 @@ export function readArchive(text: string): {
 } {
   const parsed: unknown = JSON.parse(text);
   if (!isRecord(parsed) || parsed.version !== VERSION) {
-    throw new TypeError('Not a valid Mise recipebook archive');
+    throw new TypeError('Not a valid Mize recipebook archive');
   }
 
   const rawRecipes = Array.isArray(parsed.recipes) ? parsed.recipes : [];

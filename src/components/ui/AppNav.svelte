@@ -23,8 +23,8 @@
 
 <header class="spine-rail on-dark">
   <div class="spine-core">
-    <a href={href('/')} class="brand" aria-label="Mise Recipes">
-      <span class="brand-word">Mise</span>
+    <a href={href('/')} class="brand" aria-label="Mize Recipes">
+      <span class="brand-word">Mize</span>
     </a>
 
     <nav class="nav-links" aria-label="Primary">

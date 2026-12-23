@@ -228,7 +228,7 @@ export async function exportRecipeBook(): Promise<void> {
   const images = await database.getImagesByHashes(imageHashes);
   const text = await packArchive({ recipes, meals, images });
   const date = new Date().toISOString().slice(0, 10);
-  const filename = `mise-cookbook-${date}.recipebook`;
+  const filename = `mize-cookbook-${date}.recipebook`;
   const file = new File([text], filename, { type: 'application/json' });
 
   if (
@@ -237,7 +237,7 @@ export async function exportRecipeBook(): Promise<void> {
     navigator.canShare({ files: [file] })
   ) {
     try {
-      await navigator.share({ files: [file], title: 'Mise Cookbook' });
+      await navigator.share({ files: [file], title: 'Mize Cookbook' });
       return;
     } catch (err) {
       if (err instanceof DOMException && err.name === 'AbortError') return;

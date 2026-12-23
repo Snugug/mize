@@ -27,8 +27,8 @@ export default defineConfig({
         'icons/apple-touch-icon.png',
       ],
       manifest: {
-        name: 'Mise — Offline Cookbook',
-        short_name: 'Mise',
+        name: 'Mize — Offline Cookbook',
+        short_name: 'Mize',
         description: 'Offline-first grouped recipe book, meal switcher, and grocery planner.',
         theme_color: '#24150b',
         background_color: '#efe0c6',

@@ -7,7 +7,7 @@ test('PWA boots, mounts Worker IndexedDB, navigates cleanly, and serves offline'
   page.on('pageerror', (err) => errors.push(err.message));
 
   await page.goto('/');
-  await expect(page.getByRole('link', { name: 'Mise Recipes' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Mize Recipes' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'New Recipe' }).first()).toBeVisible();
 
   await page.getByRole('link', { name: 'Meals' }).click();

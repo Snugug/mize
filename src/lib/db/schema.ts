@@ -1,5 +1,5 @@
 /**
- * Declarative IndexedDB store and index schema for the Mise cookbook database.
+ * Declarative IndexedDB store and index schema for the Mize cookbook database.
  */
 
 export interface IndexSpec {
@@ -12,7 +12,7 @@ export interface StoreSpec {
   indexes: Record<string, IndexSpec>;
 }
 
-export const DB_NAME = 'mise-recipes';
+export const DB_NAME = 'mize-recipes';
 export const DB_VERSION = 2;
 
 export const STORES = {
