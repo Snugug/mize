@@ -145,8 +145,11 @@
   }
 
   .rail-name-input {
-    inline-size: 100%;
-    min-inline-size: 0;
+    field-sizing: content;
+    inline-size: auto;
+    min-inline-size: 4ch;
+    max-inline-size: 100%;
+    justify-self: start;
     min-block-size: 3rem;
     padding: 0.4rem 0.6rem;
     border: 1px solid var(--border);
@@ -246,8 +249,10 @@
     .rail-name-input {
       grid-area: 1 / 1;
       align-self: start;
+      justify-self: start;
       z-index: 1;
-      inline-size: calc(100% - 3rem);
+      inline-size: auto;
+      max-inline-size: calc(100% - 3rem);
       border-color: transparent;
       background: transparent;
       padding-inline: 0.75rem 0.4rem;
