@@ -60,43 +60,26 @@
     {valuetext}
   </meter>
 {:else}
-  <div class="rating-wrap">
-    <input
-      bind:this={inputEl}
-      type="range"
-      class={['rating', size === 'sm' && 'sm']}
-      min="0"
-      max="5"
-      step="0.5"
-      {value}
-      aria-label={label}
-      aria-valuetext={valuetext}
-      style={`--min: 0; --max: 5; --step: 0.5; --control-value: ${value};`}
-      oninput={handleInput}
-      onpointermove={handlePointerMove}
-      onpointerleave={clearPreview}
-      onpointercancel={clearPreview}
-      onblur={clearPreview}
-    />
-    <output class="rating-num tabular" aria-hidden="true">
-      {value > 0 ? value.toFixed(1).replace(/\.0$/, '') : '—'}
-    </output>
-  </div>
+  <input
+    bind:this={inputEl}
+    type="range"
+    class={['rating', size === 'sm' && 'sm']}
+    min="0"
+    max="5"
+    step="0.5"
+    {value}
+    aria-label={label}
+    aria-valuetext={valuetext}
+    style={`--min: 0; --max: 5; --step: 0.5; --control-value: ${value};`}
+    oninput={handleInput}
+    onpointermove={handlePointerMove}
+    onpointerleave={clearPreview}
+    onpointercancel={clearPreview}
+    onblur={clearPreview}
+  />
 {/if}
 
 <style>
-  .rating-wrap {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.45rem;
-  }
-
-  .rating-num {
-    min-inline-size: 1.8rem;
-    font-size: 0.85rem;
-    color: var(--ink-muted);
-  }
-
   .rating {
     --star-size: 1.55rem;
     --icon-star: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 2.5l2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.3 6.1 20.5l1.2-6.5L2.5 9.4l6.6-.9L12 2.5z'/%3E%3C/svg%3E");
