@@ -100,12 +100,13 @@
     max-inline-size: 74rem;
     margin-inline: auto;
     padding: var(--space-5) var(--space-4)
-      calc(var(--nav-height) + env(safe-area-inset-bottom) + var(--space-6));
+      calc(env(safe-area-inset-bottom) + var(--space-6));
   }
 
-  @media (min-width: 720px) {
+  @media (max-width: 600px) {
     .main-shell {
-      padding-block-end: var(--space-6);
+      padding: var(--space-4) var(--space-3)
+        calc(env(safe-area-inset-bottom) + var(--space-5));
     }
   }
 </style>

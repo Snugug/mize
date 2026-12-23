@@ -31,7 +31,7 @@
         height="28"
         class="brand-logo"
       />
-      <span>Mise</span>
+      <span class="brand-word">Mise</span>
     </a>
 
     <nav class="nav-links" aria-label="Primary">
@@ -177,32 +177,25 @@
     border-color: var(--caution-border);
   }
 
-  @media (max-width: 719px) {
-    .nav-links {
-      position: fixed;
-      inset-inline: 0;
-      inset-block-end: 0;
-      z-index: 30;
-      background: var(--surface);
-      border-block-start: 1px solid var(--border);
-      padding: 0.25rem 0.5rem calc(0.25rem + env(safe-area-inset-bottom));
-      justify-content: space-around;
-      gap: 0;
+  @media (max-width: 520px) {
+    .topbar-inner {
+      padding-inline: var(--space-3);
+      gap: var(--space-2);
     }
 
     .nav-item {
-      flex: 1;
-      flex-direction: column;
-      gap: 0.15rem;
-      min-block-size: 3.1rem;
-      padding: 0.3rem 0.25rem;
-      font-size: 0.75rem;
+      padding: 0.35rem 0.55rem;
+      font-size: 0.88rem;
     }
 
-    .nav-item[aria-current='page']::after {
-      inset-block-end: auto;
-      inset-block-start: 0;
-      inset-inline: 25%;
+    .nav-item :global(.icon) {
+      display: none;
+    }
+  }
+
+  @media (max-width: 440px) {
+    .brand-word {
+      display: none;
     }
   }
 </style>
