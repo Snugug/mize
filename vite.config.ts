@@ -19,6 +19,7 @@ export default defineConfig({
     svelte(),
     VitePWA({
       registerType: 'prompt',
+      injectRegister: null,
       includeAssets: [
         'icons/icon.svg',
         'icons/icon-192.png',

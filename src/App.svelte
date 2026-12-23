@@ -1,0 +1,107 @@
+<script lang="ts">
+  import { onDestroy, onMount } from 'svelte';
+  import { initServiceWorker } from '$lib/pwa/sw.svelte';
+  import { loadCookbook } from '$lib/state/cookbook.svelte';
+  import { initRouter, navigate, router } from '$lib/state/router.svelte';
+  import AppNav from '$components/ui/AppNav.svelte';
+  import Toast from '$components/ui/Toast.svelte';
+  import SyncDialog from '$components/sync/SyncDialog.svelte';
+  import LibraryView from '$views/LibraryView.svelte';
+  import RecipeView from '$views/RecipeView.svelte';
+  import RecipeEditorView from '$views/RecipeEditorView.svelte';
+  import MealsView from '$views/MealsView.svelte';
+  import MealDetailView from '$views/MealDetailView.svelte';
+
+  let syncOpen = $state(false);
+  let deepLinkCode = $state<string | undefined>(undefined);
+  let cleanupRouter: (() => void) | undefined;
+
+  onMount(() => {
+    cleanupRouter = initRouter();
+    initServiceWorker();
+    void loadCookbook();
+  });
+
+  onDestroy(() => {
+    cleanupRouter?.();
+  });
+
+  $effect(() => {
+    if (router.route.name === 'sync') {
+      deepLinkCode = router.route.code;
+      syncOpen = true;
+    }
+  });
+
+  function openSync(): void {
+    deepLinkCode = undefined;
+    syncOpen = true;
+  }
+
+  function closeSync(): void {
+    syncOpen = false;
+    deepLinkCode = undefined;
+    if (router.route.name === 'sync') {
+      navigate('/');
+    }
+  }
+</script>
+
+<a href="#main-content" class="skip-link">Skip to content</a>
+
+<AppNav onOpenSync={openSync} />
+
+<main id="main-content" class="main-shell">
+  {#if router.route.name === 'library' || router.route.name === 'sync'}
+    <LibraryView onOpenSync={openSync} />
+  {:else if router.route.name === 'recipe-new'}
+    <RecipeEditorView />
+  {:else if router.route.name === 'recipe-edit'}
+    <RecipeEditorView recipeId={router.route.id} />
+  {:else if router.route.name === 'recipe-detail'}
+    <RecipeView recipeId={router.route.id} initialMode={router.route.mode} />
+  {:else if router.route.name === 'meals'}
+    <MealsView />
+  {:else if router.route.name === 'meal-detail'}
+    <MealDetailView
+      mealId={router.route.id}
+      initialMode={router.route.mode}
+      initialRecipeId={router.route.recipeId}
+    />
+  {/if}
+</main>
+
+<SyncDialog open={syncOpen} initialCode={deepLinkCode} onClose={closeSync} />
+<Toast />
+
+<style>
+  .skip-link {
+    position: absolute;
+    inset-block-start: -4rem;
+    inset-inline-start: 1rem;
+    z-index: 50;
+    padding: 0.5rem 0.9rem;
+    border-radius: var(--radius-md);
+    background: var(--accent);
+    color: var(--accent-ink);
+    text-decoration: none;
+    font-weight: 600;
+  }
+
+  .skip-link:focus {
+    inset-block-start: 0.75rem;
+  }
+
+  .main-shell {
+    max-inline-size: 74rem;
+    margin-inline: auto;
+    padding: var(--space-5) var(--space-4)
+      calc(var(--nav-height) + env(safe-area-inset-bottom) + var(--space-6));
+  }
+
+  @media (min-width: 720px) {
+    .main-shell {
+      padding-block-end: var(--space-6);
+    }
+  }
+</style>

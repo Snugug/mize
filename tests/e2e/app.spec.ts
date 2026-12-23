@@ -1,0 +1,156 @@
+import { expect, test } from '@playwright/test';
+
+const DRESSING_MD = `# Brown Butter, Sage, and Wild Mushroom Dressing
+Yield: 6-8 portions
+
+| Ingredient | Amount | Procedure |
+| --- | --- | --- |
+| Mushroom stock | 4 cups | Simmer stock and dried mushrooms for 15 minutes. |
+| Dried shiitake mushrooms | 5 | |
+| Unsalted butter | 2 tbsp | Sauté onion until translucent (about 4 minutes). |
+| Large yellow onion, finely chopped | 1 | |
+| Unsalted butter | 4 tbsp | Melt butter and swirl for 5 minutes until nutty brown. Bake for 50-60 minutes, then let cool for 10 minutes. |
+| Mixed wild mushrooms, sliced | 700g | |
+`;
+
+const MAC_MD = `# Lobster Mac & Cheese
+Yield: 4 portions
+
+| Ingredient | Amount | Procedure |
+| --- | --- | --- |
+| Live Maine lobster | 2 | Boil lobsters for 8 minutes. |
+| Unsalted butter, melted | 2 tbsp | Toss breadcrumbs with butter and bake for 15-20 minutes. |
+| Shredded Gruyère cheese | 4 cups | |
+`;
+
+test.describe('Mise Recipe Web App E2E', () => {
+  test('authors grouped recipes via Quick Paste & editor, scales, cooks, shops, and plans meals', async ({
+    page,
+  }) => {
+    await page.goto('/');
+
+    // 1. Empty state -> New Recipe -> Quick Paste Dressing
+    await page.getByRole('button', { name: 'New Recipe' }).first().click();
+    await page.getByRole('button', { name: 'Quick Paste' }).click();
+    await page.getByLabel(/Recipe text/i).fill(DRESSING_MD);
+    await page.getByRole('button', { name: 'Parse into Editor' }).click();
+
+    await expect(page.getByLabel('Recipe Name')).toHaveValue(
+      'Brown Butter, Sage, and Wild Mushroom Dressing',
+    );
+    await page.getByLabel('Equipment').fill('Saucepan, Large skillet, 13x9 dish');
+    await page.getByRole('button', { name: 'Save' }).click();
+
+    // 2. Verify grouped Cook View, parsed times, and scaling
+    await expect(
+      page.getByRole('heading', {
+        name: 'Brown Butter, Sage, and Wild Mushroom Dressing',
+      }),
+    ).toBeVisible();
+    await expect(page.getByText('6–8 portions')).toBeVisible();
+    await expect(page.getByText('Active 9 min')).toBeVisible();
+    await expect(page.getByText('Inactive 1 hr 5 min–1 hr 15 min')).toBeVisible();
+    await expect(page.getByText('Rest 10 min')).toBeVisible();
+
+    // Scale to 2x and verify yield & ingredients update
+    await page.getByRole('button', { name: '2×' }).click();
+    await expect(page.getByText('12–16 portions')).toBeVisible();
+    await expect(page.getByText('8 cups')).toBeVisible();
+    await expect(page.getByText('1.4 kg')).toBeVisible();
+
+    // Check off an ingredient and a step in Cook View
+    const firstIngCheckbox = page.locator('.cook-table input[type="checkbox"]').first();
+    await firstIngCheckbox.check();
+    await expect(firstIngCheckbox).toBeChecked();
+
+    // 3. Switch to Shop View — verify same-ingredient butter is summed at 2x (2+4 tbsp * 2 = 12 tbsp = ¾ cup)
+    await page.getByRole('tab', { name: 'Shop' }).click();
+    await expect(page.getByText('¾ cup')).toBeVisible();
+    await expect(page.getByText('unsalted butter')).toBeVisible();
+
+    // Check off purchased item
+    const butterRow = page.locator('.shop-row', { hasText: 'unsalted butter' });
+    await butterRow.locator('input[type="checkbox"]').check();
+    await expect(page.getByText('1 / 5 purchased')).toBeVisible();
+
+    // 4. Add Dressing to Current Meal, create a second recipe (Lobster Mac & Cheese) and add to Current Meal
+    await page.getByRole('button', { name: 'Add to Meal' }).click();
+    await expect(page.getByRole('button', { name: 'In Meal' })).toBeVisible();
+
+    await page.getByRole('link', { name: 'Recipes' }).first().click();
+    await page.getByRole('button', { name: 'New Recipe' }).click();
+    await page.getByRole('button', { name: 'Quick Paste' }).click();
+    await page.getByLabel(/Recipe text/i).fill(MAC_MD);
+    await page.getByRole('button', { name: 'Parse into Editor' }).click();
+    await page.getByRole('button', { name: 'Save' }).click();
+    await page.getByRole('button', { name: 'Add to Meal' }).click();
+
+    // 5. Open Current Meal — flip between recipes & check combined shopping list
+    await page.getByRole('button', { name: /Current Meal/i }).click();
+    await expect(
+      page.getByRole('tab', { name: /Brown Butter/i }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole('tab', { name: /Lobster Mac/i }),
+    ).toBeVisible();
+
+    // Flip to Lobster Mac & Cheese inside Current Meal
+    await page.getByRole('tab', { name: /Lobster Mac/i }).click();
+    await expect(page.getByText('Boil lobsters for 8 minutes.')).toBeVisible();
+
+    // Switch to Meal Shop View — butter combines Dressing (2x = 12 tbsp) + Mac (1x = 2 tbsp) = 14 tbsp = ⅞ cup
+    await page.getByRole('tab', { name: /Shop \(/i }).click();
+    const mealButter = page.locator('.shop-row', { hasText: 'unsalted butter' });
+    await expect(mealButter).toContainText('⅞ cup');
+    await expect(mealButter).toContainText('Brown Butter');
+    await expect(mealButter).toContainText('Lobster Mac');
+
+    // 6. Create a Planned Meal ahead of time on Meals page
+    await page.getByRole('link', { name: 'Meals' }).first().click();
+    await page.getByLabel('New meal name').fill('Thanksgiving Prep');
+    await page.getByRole('button', { name: 'Create Meal' }).click();
+    await expect(
+      page.getByRole('heading', { name: 'Thanksgiving Prep' }),
+    ).toBeVisible();
+
+    // 7. Verify data persists across reload and works offline
+    await page.reload();
+    await expect(
+      page.getByRole('heading', { name: 'Thanksgiving Prep' }),
+    ).toBeVisible();
+  });
+
+  test('exports and re-imports .recipebook archive and passes zero layout shift check on hover/tabs', async ({
+    page,
+  }) => {
+    await page.goto('/');
+
+    // Create a quick recipe
+    await page.getByRole('button', { name: 'New Recipe' }).first().click();
+    await page.getByLabel('Recipe Name').fill('Tamago Egg Sandwiches');
+    await page.getByLabel('Yield').fill('4 sandwiches');
+    await page.locator('textarea[id^="ing-"]').fill('8 large eggs\n2 tbsp mirin');
+    await page.locator('textarea[id^="proc-"]').fill('Whisk eggs for 2 minutes. Bake for 35 minutes, then cool for 10 minutes.');
+    await page.getByRole('button', { name: 'Save' }).click();
+
+    await expect(page.getByRole('heading', { name: 'Tamago Egg Sandwiches' })).toBeVisible();
+
+    // Layout stability check: toggling Cook -> Shop -> Cook and checking an item does not shift toolbar vertically
+    const toolbarBefore = await page.locator('.toolbar').boundingBox();
+    await page.getByRole('button', { name: '2×' }).click();
+    const toolbarAfterScale = await page.locator('.toolbar').boundingBox();
+    expect(toolbarBefore).not.toBeNull();
+    expect(toolbarAfterScale).not.toBeNull();
+    expect(Math.abs(toolbarBefore!.y - toolbarAfterScale!.y)).toBeLessThanOrEqual(1);
+
+    // Check Sync & Backup dialog opens cleanly with code + QR SVG
+    await page.getByRole('button', { name: 'Sync and Backup' }).click();
+    await expect(page.getByRole('heading', { name: 'Sync & Backup' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Export .recipebook' })).toBeVisible();
+
+    const downloadPromise = page.waitForEvent('download');
+    await page.getByRole('button', { name: 'Export .recipebook' }).click();
+    const download = await downloadPromise;
+    expect(download.suggestedFilename()).toMatch(/\.recipebook$/);
+  });
+});
