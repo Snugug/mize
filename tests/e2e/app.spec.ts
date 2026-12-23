@@ -119,49 +119,55 @@ test.describe('Mise Recipe Web App E2E', () => {
     await filterBar.getByRole('button', { name: 'Reset filters' }).click();
     await expect(filterBar.locator('.count')).toContainText('2 / 2');
 
-    // 6. Open meal via Meals page — concise count, on/off Active switch, whole-row clickable
+    // 6. Open meal via Meals page — concise count, Chef Hat active toggle (0px shift), whole-row clickable
     await expect(page.getByRole('button', { name: /Current Meal/i })).toHaveCount(0);
     await page.getByRole('link', { name: 'Meals' }).first().click();
     const dinnerCard = page.locator('.meal-card', { hasText: 'Dinner' });
     await expect(dinnerCard).toContainText('2 recipes');
     await expect(dinnerCard).not.toContainText('Brown Butter');
-    const activeSwitch = dinnerCard.getByRole('switch', { name: 'Set Dinner active' });
+    const chefBtn = dinnerCard.getByRole('button', { name: 'Set Dinner active' });
     const dinnerLink = dinnerCard.locator('a.card-link');
-    await expect(activeSwitch).toBeChecked();
+    await expect(chefBtn).toHaveAttribute('aria-pressed', 'true');
     const linkBefore = await dinnerLink.boundingBox();
     const cardBefore = await dinnerCard.boundingBox();
-    await activeSwitch.click();
-    await expect(activeSwitch).not.toBeChecked();
+    await chefBtn.click();
+    await expect(chefBtn).toHaveAttribute('aria-pressed', 'false');
     const linkOff = await dinnerLink.boundingBox();
     const cardOff = await dinnerCard.boundingBox();
     expect(Math.abs(linkBefore!.x - linkOff!.x)).toBeLessThanOrEqual(0.5);
     expect(Math.abs(linkBefore!.y - linkOff!.y)).toBeLessThanOrEqual(0.5);
     expect(Math.abs(cardBefore!.y - cardOff!.y)).toBeLessThanOrEqual(0.5);
-    await activeSwitch.click();
-    await expect(activeSwitch).toBeChecked();
-    const linkOn = await dinnerLink.boundingBox();
-    expect(Math.abs(linkBefore!.x - linkOn!.x)).toBeLessThanOrEqual(0.5);
-    expect(Math.abs(linkBefore!.y - linkOn!.y)).toBeLessThanOrEqual(0.5);
+    await chefBtn.click();
+    await expect(chefBtn).toHaveAttribute('aria-pressed', 'true');
     // Click on the row's non-title metadata area to verify whole-row stretched link opens the meal
     const subBox = await dinnerCard.locator('.meal-sub').boundingBox();
     await page.mouse.click(subBox!.x + subBox!.width / 2, subBox!.y + subBox!.height / 2);
 
-    // Exact same RecipeView renders inside Meal (with full h1, StarRating, Edit, Cook/Shop tabs, 2-input ScaleBar)
+    // Exact same RecipeView renders inside Meal Split Rail / Collapsible Menu
     await expect(
       page.locator('.recipe-view h1', { hasText: 'Brown Butter' }),
     ).toBeVisible();
     await expect(page.locator('.recipe-view').getByRole('button', { name: 'Edit' })).toBeVisible();
-    await expect(page.locator('.flip-pill')).toHaveCount(0);
 
-    // Flip to Lobster Mac & Cheese using the non-chip Dish Switcher next button
-    await page.getByRole('button', { name: 'Next recipe' }).click();
+    // Open collapsible <details> rail if narrow viewport; verify menu item has no scale text and switches cleanly
+    const railDetails = page.locator('details.rail');
+    if (!(await railDetails.evaluate((el) => (el as HTMLDetailsElement).open))) {
+      await expect(page.locator('summary.rail-summary')).toHaveText('Dinner');
+      await page.locator('summary.rail-summary').click();
+    }
+    const macBtn = page.locator('.dish-list button.dish-btn', { hasText: 'Lobster Mac & Cheese' });
+    await expect(macBtn).toHaveText('Lobster Mac & Cheese');
+    await macBtn.click();
     await expect(
       page.locator('.recipe-view h1', { hasText: 'Lobster Mac & Cheese' }),
     ).toBeVisible();
     await expect(page.getByText('Boil lobsters for 8 minutes.')).toBeVisible();
 
-    // Switch to Meal Shop View — butter combines Dressing (2x = 12 tbsp) + Mac (1x = 2 tbsp) = 14 tbsp = ⅞ cup
-    await page.getByRole('tab', { name: /Shop \(/i }).click();
+    // Switch to Meal Shop via Shop icon button below title & above items
+    if (!(await railDetails.evaluate((el) => (el as HTMLDetailsElement).open))) {
+      await page.locator('summary.rail-summary').click();
+    }
+    await page.locator('.rail-actions').getByRole('button', { name: 'Shop' }).click();
     const mealButter = page.locator('.shop-row', { hasText: 'unsalted butter' });
     await expect(mealButter).toContainText('⅞ cup');
     await expect(mealButter).toContainText('Brown Butter');

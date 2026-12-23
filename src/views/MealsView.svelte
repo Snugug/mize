@@ -77,25 +77,25 @@
           </div>
 
           <div class="meal-actions">
-            <a href={href(`/meal/${meal.id}?mode=shop`)} class="btn btn-ghost btn-sm">
-              <Icon name="cart" size={15} />
-              <span>Shop</span>
-            </a>
+            <button
+              type="button"
+              class="btn btn-ghost btn-icon chef-btn"
+              aria-pressed={meal.isActive}
+              aria-label={`Set ${meal.name} active`}
+              title="Active meal"
+              onclick={() => activateMeal(meal.isActive ? null : meal.id)}
+            >
+              <Icon name={meal.isActive ? 'chef-hat-filled' : 'chef-hat'} size={19} />
+            </button>
 
-            <label class={['switch-control', meal.isActive && 'on']} title="Active meal">
-              <span class="switch-icon" aria-hidden="true">
-                <Icon name="flame" size={16} />
-              </span>
-              <input
-                type="checkbox"
-                role="switch"
-                class="switch-input"
-                aria-label={`Set ${meal.name} active`}
-                checked={meal.isActive}
-                onchange={() => activateMeal(meal.isActive ? null : meal.id)}
-              />
-              <span class="switch-track" aria-hidden="true"></span>
-            </label>
+            <a
+              href={href(`/meal/${meal.id}?mode=shop`)}
+              class="btn btn-ghost btn-icon"
+              aria-label={`Shop ${meal.name}`}
+              title="Shop"
+            >
+              <Icon name="cart" size={18} />
+            </a>
 
             <button
               type="button"
@@ -107,7 +107,7 @@
                 notify('Meal deleted');
               }}
             >
-              <Icon name="trash" size={16} />
+              <Icon name="trash" size={17} />
             </button>
           </div>
         </article>
@@ -155,7 +155,7 @@
   }
 
   .meal-card.active {
-    background: color-mix(in srgb, var(--warm-soft) 38%, transparent);
+    background: color-mix(in srgb, var(--warm-soft) 35%, transparent);
   }
 
   .meal-card:has(a.card-link:hover) {
@@ -188,8 +188,7 @@
 
   /* Elevate only interactive controls above stretched link (never containers) */
   .meal-card a:not(.card-link),
-  .meal-card button,
-  .meal-card label.switch-control {
+  .meal-card button {
     position: relative;
     z-index: 1;
   }
@@ -212,77 +211,13 @@
   .meal-actions {
     display: flex;
     align-items: center;
-    gap: 0.5rem;
+    gap: 0.25rem;
   }
 
-  /* Accessible on/off switch paired with cooking icon */
-  .switch-control {
-    position: relative;
-    display: inline-flex;
-    align-items: center;
-    gap: 0.35rem;
-    min-block-size: 2.5rem;
-    padding-inline: 0.25rem;
-    color: var(--ink-faint);
-    cursor: pointer;
-    transition: color 140ms ease;
-  }
-
-  .switch-control.on {
-    color: var(--warm);
-  }
-
-  .switch-icon {
-    display: inline-flex;
-    pointer-events: none;
-  }
-
-  .switch-input {
-    position: absolute;
-    opacity: 0;
-    inline-size: 100%;
-    block-size: 100%;
-    margin: 0;
-    cursor: pointer;
-  }
-
-  .switch-track {
-    position: relative;
-    pointer-events: none;
-    inline-size: 2.45rem;
-    block-size: 1.35rem;
-    border-radius: var(--radius-pill);
-    border: 1px solid var(--border-strong);
-    background: var(--surface-subtle);
-    transition: background-color 140ms ease, border-color 140ms ease;
-  }
-
-  .switch-track::after {
-    content: '';
-    position: absolute;
-    inset-block-start: 50%;
-    inset-inline-start: 0.15rem;
-    inline-size: 0.95rem;
-    block-size: 0.95rem;
-    border-radius: 50%;
-    background: var(--ink-muted);
-    transform: translateY(-50%);
-    transition: transform 140ms ease, background-color 140ms ease;
-  }
-
-  .switch-input:checked + .switch-track {
+  .chef-btn[aria-pressed='true'] {
     background: var(--warm-soft);
+    color: var(--warm);
     border-color: var(--warm);
-  }
-
-  .switch-input:checked + .switch-track::after {
-    background: var(--warm);
-    transform: translate(1.08rem, -50%);
-  }
-
-  .switch-input:focus-visible + .switch-track {
-    outline: var(--focus-ring);
-    outline-offset: 2px;
   }
 
   .empty {

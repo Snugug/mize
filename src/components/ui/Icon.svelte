@@ -5,6 +5,8 @@
   import menuBookSvg from '@material-symbols/svg-400/rounded/menu_book.svg?raw';
   import skilletSvg from '@material-symbols/svg-400/rounded/skillet.svg?raw';
   import cookingSvg from '@material-symbols/svg-400/rounded/cooking.svg?raw';
+  import chefHatSvg from '@material-symbols/svg-400/rounded/chef_hat.svg?raw';
+  import chefHatFillSvg from '@material-symbols/svg-400/rounded/chef_hat-fill.svg?raw';
   import dinnerDiningSvg from '@material-symbols/svg-400/rounded/dinner_dining.svg?raw';
   import shoppingCartSvg from '@material-symbols/svg-400/rounded/shopping_cart.svg?raw';
   import syncSvg from '@material-symbols/svg-400/rounded/sync.svg?raw';
@@ -55,6 +57,8 @@ import starFillSvg from '@material-symbols/svg-400/rounded/star-fill.svg?raw';
     | 'download'
     | 'link'
     | 'flame'
+    | 'chef-hat'
+    | 'chef-hat-filled'
     | 'camera'
     | 'list'
     | 'star';
@@ -70,6 +74,8 @@ import starFillSvg from '@material-symbols/svg-400/rounded/star-fill.svg?raw';
     book: menuBookSvg,
     utensils: skilletSvg,
     flame: cookingSvg,
+    'chef-hat': chefHatSvg,
+    'chef-hat-filled': chefHatFillSvg,
     list: dinnerDiningSvg,
     cart: shoppingCartSvg,
     sync: syncSvg,

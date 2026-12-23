@@ -10,8 +10,7 @@
   import type { MealRecord, RecipeRecord } from '$lib/types';
   import Icon from '$components/ui/Icon.svelte';
   import AddRecipesDialog from '$components/meal/AddRecipesDialog.svelte';
-  import MealDishSwitcher from '$components/meal/MealDishSwitcher.svelte';
-  import MealHeader from '$components/meal/MealHeader.svelte';
+  import MealRail from '$components/meal/MealRail.svelte';
   import ShopList from '$components/recipe/ShopList.svelte';
   import RecipeView from '$views/RecipeView.svelte';
 
@@ -42,11 +41,10 @@
       );
   });
 
-  const dishOptions = $derived(
-    resolvedItems.map(({ entry, recipe }) => ({
+  const dishItems = $derived(
+    resolvedItems.map(({ recipe }) => ({
       recipeId: recipe.id,
       name: recipe.name,
-      scale: entry.scale,
     })),
   );
 
@@ -95,86 +93,88 @@
     await saveMeal(copy);
   }
 
-  function switchMode(next: 'cook' | 'shop'): void {
-    mode = next;
-    navigate(`/meal/${mealId}${next === 'shop' ? '?mode=shop' : ''}`);
+  function selectRecipe(id: string): void {
+    selectedRecipeId = id;
+    if (mode !== 'cook') {
+      mode = 'cook';
+      navigate(`/meal/${mealId}`);
+    }
+  }
+
+  function selectShop(): void {
+    mode = 'shop';
+    navigate(`/meal/${mealId}?mode=shop`);
   }
 </script>
 
 {#if meal}
-  <section class="meal-view">
-    <MealHeader
+  <section class="meal-shell">
+    <MealRail
       name={meal.name}
       isActive={meal.isActive}
       {mode}
-      recipeCount={resolvedItems.length}
-      shopCount={combinedShopItems.length}
+      items={dishItems}
+      {selectedRecipeId}
       onRename={(next) => mutateMeal((c) => (c.name = next))}
       onToggleActive={async () => {
-        await activateMeal(meal.isActive ? null : meal.id);
-        notify(meal.isActive ? `${meal.name} inactive` : `${meal.name} active`);
+        const next = !meal.isActive;
+        await activateMeal(next ? meal.id : null);
+        notify(next ? `${meal.name} active` : `${meal.name} inactive`);
       }}
+      onSelectRecipe={selectRecipe}
+      onSelectShop={selectShop}
       onOpenPicker={() => (pickerOpen = true)}
-      onSwitchMode={switchMode}
+      onRemoveRecipe={(id) =>
+        mutateMeal((c) => {
+          c.items = c.items.filter((i) => i.recipeId !== id);
+        })}
     />
 
-    {#if resolvedItems.length === 0}
-      <div class="empty">
-        <p>No recipes in this meal.</p>
-        <button
-          type="button"
-          class="btn btn-primary"
-          onclick={() => (pickerOpen = true)}
-        >
-          <Icon name="plus" size={16} />
-          <span>Add Recipes</span>
-        </button>
-      </div>
-    {:else if mode === 'cook'}
-      <div role="tabpanel" aria-labelledby="meal-tab-cook" class="cook-panel">
-        <MealDishSwitcher
-          items={dishOptions}
-          {selectedRecipeId}
-          onSelect={(id) => (selectedRecipeId = id)}
-          onRemove={(id) =>
+    <div class="meal-stage">
+      {#if resolvedItems.length === 0}
+        <div class="empty">
+          <p>No recipes in this meal.</p>
+          <button
+            type="button"
+            class="btn btn-primary"
+            onclick={() => (pickerOpen = true)}
+          >
+            <Icon name="plus" size={16} />
+            <span>Add Recipes</span>
+          </button>
+        </div>
+      {:else if mode === 'cook' && activeEntry}
+        <RecipeView
+          recipeId={activeEntry.recipe.id}
+          syncRoute={false}
+          sessionKeyOverride={`meal:${meal.id}:${activeEntry.recipe.id}`}
+          controlledScale={activeEntry.entry.scale}
+          onControlledScaleChange={(next) =>
             mutateMeal((c) => {
-              c.items = c.items.filter((i) => i.recipeId !== id);
+              c.items = c.items.map((i) =>
+                i.recipeId === activeEntry.recipe.id
+                  ? { ...i, scale: next }
+                  : i,
+              );
             })}
         />
-
-        {#if activeEntry}
-          <RecipeView
-            recipeId={activeEntry.recipe.id}
-            syncRoute={false}
-            sessionKeyOverride={`meal:${meal.id}:${activeEntry.recipe.id}`}
-            controlledScale={activeEntry.entry.scale}
-            onControlledScaleChange={(next) =>
+      {:else}
+        <div class="shop-stage">
+          <ShopList
+            items={combinedShopItems}
+            checkedKeys={meal.checkedShopKeys}
+            showSources
+            onToggle={(key) =>
               mutateMeal((c) => {
-                c.items = c.items.map((i) =>
-                  i.recipeId === activeEntry.recipe.id
-                    ? { ...i, scale: next }
-                    : i,
-                );
+                c.checkedShopKeys = c.checkedShopKeys.includes(key)
+                  ? c.checkedShopKeys.filter((k) => k !== key)
+                  : [...c.checkedShopKeys, key];
               })}
+            onReset={() => mutateMeal((c) => (c.checkedShopKeys = []))}
           />
-        {/if}
-      </div>
-    {:else}
-      <div role="tabpanel" aria-labelledby="meal-tab-shop">
-        <ShopList
-          items={combinedShopItems}
-          checkedKeys={meal.checkedShopKeys}
-          showSources
-          onToggle={(key) =>
-            mutateMeal((c) => {
-              c.checkedShopKeys = c.checkedShopKeys.includes(key)
-                ? c.checkedShopKeys.filter((k) => k !== key)
-                : [...c.checkedShopKeys, key];
-            })}
-          onReset={() => mutateMeal((c) => (c.checkedShopKeys = []))}
-        />
-      </div>
-    {/if}
+        </div>
+      {/if}
+    </div>
   </section>
 
   <AddRecipesDialog
@@ -197,14 +197,29 @@
 {/if}
 
 <style>
-  .meal-view {
+  .meal-shell {
+    --collapsed: 0;
     display: grid;
-    gap: var(--space-4);
+    grid-template-columns: 16.5rem minmax(0, 1fr);
+    gap: var(--space-6);
+    align-items: start;
   }
 
-  .cook-panel {
+  @media (max-width: 899px) {
+    .meal-shell {
+      --collapsed: 1;
+      grid-template-columns: minmax(0, 1fr);
+      gap: var(--space-4);
+    }
+  }
+
+  .meal-stage {
+    min-inline-size: 0;
+  }
+
+  .shop-stage {
     display: grid;
-    gap: var(--space-4);
+    gap: var(--space-3);
   }
 
   .empty {

@@ -76,7 +76,7 @@
             <span class="pop-name">{meal.name}</span>
             {#if meal.isActive}
               <span class="active-icon" title="Active meal" aria-label="Active meal">
-                <Icon name="flame" size={14} />
+                <Icon name="chef-hat-filled" size={14} />
               </span>
             {/if}
           </label>
