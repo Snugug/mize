@@ -1,6 +1,5 @@
 <script lang="ts">
   import {
-    activateMeal,
     cookbook,
     createMeal,
     removeMeal,
@@ -25,7 +24,7 @@
     if (creating) return;
     creating = true;
     try {
-      const meal = await createMeal(newName || 'Meal', cookbook.meals.length === 0);
+      const meal = await createMeal(newName || 'Meal');
       newName = '';
       navigate(`/meal/${meal.id}`);
     } finally {
@@ -61,7 +60,7 @@
   {:else}
     <div class="meal-list">
       {#each mealRows as { meal, count } (meal.id)}
-        <article class={['meal-card', meal.isActive && 'active']}>
+        <article class="meal-card">
           <div class="meal-main">
             <h2 class="meal-heading">
               <a href={href(`/meal/${meal.id}`)} class="card-link">
@@ -75,20 +74,6 @@
           </div>
 
           <div class="meal-actions">
-            <button
-              type="button"
-              class="btn btn-ghost btn-icon active-meal-btn"
-              aria-pressed={meal.isActive}
-              aria-label={`Set ${meal.name} active`}
-              title="Active meal"
-              onclick={() => activateMeal(meal.isActive ? null : meal.id)}
-            >
-              <Icon
-                name={meal.isActive ? 'award-meal-filled' : 'award-meal'}
-                size={19}
-              />
-            </button>
-
             <a
               href={href(`/meal/${meal.id}?mode=shop`)}
               class="btn btn-ghost btn-icon"
@@ -152,16 +137,8 @@
     transition: background-color 120ms ease;
   }
 
-  .meal-card.active {
-    background: color-mix(in srgb, var(--caution-soft) 45%, transparent);
-  }
-
   .meal-card:has(a.card-link:hover) {
     background: var(--surface);
-  }
-
-  .meal-card.active:has(a.card-link:hover) {
-    background: color-mix(in srgb, var(--caution-soft) 65%, var(--surface));
   }
 
   .meal-card:has(a.card-link:focus-visible) {
@@ -210,12 +187,6 @@
     display: flex;
     align-items: center;
     gap: 0.25rem;
-  }
-
-  .active-meal-btn[aria-pressed='true'] {
-    background: var(--caution-soft);
-    color: var(--caution);
-    border-color: var(--caution-border);
   }
 
   .empty {

@@ -24,7 +24,6 @@
   let creating = $state(false);
 
   const memberIds = $derived(new Set(getMealIdsForRecipe(recipeId)));
-  const inAnyMeal = $derived(memberIds.size > 0);
 
   async function handleToggle(mealId: string): Promise<void> {
     await toggleRecipeInMeal(mealId, recipeId, scale);
@@ -46,7 +45,7 @@
 
 <button
   type="button"
-  class={['btn', 'btn-ghost', 'btn-icon', inAnyMeal && 'in-meal']}
+  class="btn btn-ghost btn-icon"
   popovertarget={popoverId}
   aria-label="Meal"
   title="Meal"
@@ -69,11 +68,6 @@
               onchange={() => handleToggle(meal.id)}
             />
             <span class="pop-name">{meal.name}</span>
-            {#if meal.isActive}
-              <span class="active-icon" title="Active meal" aria-label="Active meal">
-                <Icon name="award-meal-filled" size={14} />
-              </span>
-            {/if}
           </label>
         </li>
       {/each}
@@ -102,10 +96,6 @@
 </div>
 
 <style>
-  .in-meal {
-    color: var(--warm);
-  }
-
   .meal-pop {
     padding: 0;
     border: 1px solid var(--border-strong);
@@ -172,12 +162,6 @@
     white-space: nowrap;
     font-size: 0.9rem;
     font-weight: 550;
-  }
-
-  .active-icon {
-    display: inline-flex;
-    color: var(--caution);
-    flex-shrink: 0;
   }
 
   .pop-empty {

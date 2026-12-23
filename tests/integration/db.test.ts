@@ -11,7 +11,6 @@ import {
   deleteRecipe,
   getDraft,
   getImage,
-  getMeal,
   getRecipe,
   getSession,
   mergeArchive,
@@ -20,7 +19,6 @@ import {
   putMeal,
   putRecipe,
   putSession,
-  setActiveMeal,
 } from '$lib/db/operations';
 import type { ImageRecord, MealRecord, RecipeRecord } from '$lib/types';
 
@@ -45,7 +43,6 @@ function makeMeal(overrides: Partial<MealRecord> = {}): MealRecord {
     id: crypto.randomUUID(),
     updatedAt: 1000,
     name: 'Weeknight Dinner',
-    isActive: false,
     items: [],
     checkedShopKeys: [],
     ...overrides,
@@ -74,21 +71,7 @@ describe('native IndexedDB storage operations', () => {
     expect(withDeleted[0].updatedAt).toBe(2000);
   });
 
-  it('enforces single active meal invariant via setActiveMeal', async () => {
-    const m1 = makeMeal({ name: 'Dinner A', isActive: true, updatedAt: 1000 });
-    const m2 = makeMeal({ name: 'Dinner B', isActive: false, updatedAt: 1100 });
-    await putMeal(m1);
-    await putMeal(m2);
-
-    await setActiveMeal(m2.id, 2000);
-
-    const after1 = await getMeal(m1.id);
-    const after2 = await getMeal(m2.id);
-    expect(after1?.isActive).toBe(false);
-    expect(after2?.isActive).toBe(true);
-  });
-
-  it('merges archive records with LWW timestamps, tombstones, and single active meal invariant', async () => {
+  it('merges archive records with LWW timestamps and tombstones', async () => {
     const r1 = makeRecipe({ id: '00000000-0000-4000-8000-000000000001', name: 'Old', updatedAt: 1000 });
     const r2 = makeRecipe({ id: '00000000-0000-4000-8000-000000000002', name: 'NewerLocal', updatedAt: 3000 });
     await putRecipe(r1);
@@ -96,8 +79,7 @@ describe('native IndexedDB storage operations', () => {
 
     const mLocal = makeMeal({
       id: '00000000-0000-4000-8000-000000000010',
-      name: 'Local Active',
-      isActive: true,
+      name: 'Local Meal',
       updatedAt: 1500,
     });
     await putMeal(mLocal);
@@ -110,8 +92,7 @@ describe('native IndexedDB storage operations', () => {
       meals: [
         makeMeal({
           id: '00000000-0000-4000-8000-000000000011',
-          name: 'Remote Newer Active',
-          isActive: true,
+          name: 'Remote Meal',
           updatedAt: 4000,
         }),
       ],
@@ -122,11 +103,10 @@ describe('native IndexedDB storage operations', () => {
     expect(summary.mealsMerged).toBe(1);
     expect((await getRecipe(r1.id))?.name).toBe('UpdatedRemote');
     expect((await getRecipe(r2.id))?.name).toBe('NewerLocal');
-
-    const meals = await allMeals();
-    const actives = meals.filter((m) => m.isActive);
-    expect(actives).toHaveLength(1);
-    expect(actives[0].name).toBe('Remote Newer Active');
+    expect((await allMeals()).map((m) => m.name).sort()).toEqual([
+      'Local Meal',
+      'Remote Meal',
+    ]);
   });
 
   it('deduplicates images by SHA-256 hash and persists cook sessions', async () => {

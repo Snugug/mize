@@ -5,8 +5,6 @@
   import menuBookSvg from '@material-symbols/svg-400/rounded/menu_book.svg?raw';
   import skilletSvg from '@material-symbols/svg-400/rounded/skillet.svg?raw';
   import cookingSvg from '@material-symbols/svg-400/rounded/cooking.svg?raw';
-  import awardMealSvg from '@material-symbols/svg-400/rounded/award_meal.svg?raw';
-  import awardMealFillSvg from '@material-symbols/svg-400/rounded/award_meal-fill.svg?raw';
   import restaurantSvg from '@material-symbols/svg-400/rounded/restaurant.svg?raw';
   import shoppingCartSvg from '@material-symbols/svg-400/rounded/shopping_cart.svg?raw';
   import syncSvg from '@material-symbols/svg-400/rounded/sync.svg?raw';
@@ -58,8 +56,6 @@ import starFillSvg from '@material-symbols/svg-400/rounded/star-fill.svg?raw';
     | 'download'
     | 'link'
     | 'flame'
-    | 'award-meal'
-    | 'award-meal-filled'
     | 'camera'
     | 'star';
 
@@ -75,8 +71,6 @@ import starFillSvg from '@material-symbols/svg-400/rounded/star-fill.svg?raw';
     restaurant: restaurantSvg,
     utensils: skilletSvg,
     flame: cookingSvg,
-    'award-meal': awardMealSvg,
-    'award-meal-filled': awardMealFillSvg,
     cart: shoppingCartSvg,
     sync: syncSvg,
     plus: addSvg,

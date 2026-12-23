@@ -1,7 +1,7 @@
 <script lang="ts">
   import { database } from '$lib/db/client';
   import { aggregateIngredients, splitProcedureLines } from '$lib/nlp';
-  import { activateMeal, cookbook, saveMeal } from '$lib/state/cookbook.svelte';
+  import { cookbook, saveMeal } from '$lib/state/cookbook.svelte';
   import { href, navigate } from '$lib/state/router.svelte';
   import type { MealRecord, RecipeRecord } from '$lib/types';
   import Icon from '$components/ui/Icon.svelte';
@@ -143,11 +143,10 @@
   <section class="meal-shell">
     <MealRail
       name={meal.name}
-      isActive={meal.isActive}
       {mode}
       items={dishItems}
       {selectedRecipeId}
-      onToggleActive={() => activateMeal(meal.isActive ? null : meal.id)}
+      onRename={(next) => mutateMeal((c) => (c.name = next))}
       onSelectRecipe={selectRecipe}
       onSelectShop={toggleShop}
       onOpenPicker={() => (pickerOpen = true)}

@@ -42,7 +42,6 @@ export const database: WorkerAPI = {
   allMeals: bind('allMeals'),
   getMeal: bind('getMeal'),
   putMeal: bind('putMeal', true),
-  setActiveMeal: bind('setActiveMeal', true),
   deleteMeal: bind('deleteMeal', true),
   getSession: bind('getSession'),
   putSession: bind('putSession', true),

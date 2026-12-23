@@ -84,7 +84,6 @@ export interface MealRecord {
   updatedAt: number;
   deletedAt?: number;
   name: string;
-  isActive: boolean;
   items: MealRecipeEntry[];
   checkedShopKeys: string[];
 }

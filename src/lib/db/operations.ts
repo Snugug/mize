@@ -72,38 +72,7 @@ export async function getMeal(id: string): Promise<MealRecord | undefined> {
 export async function putMeal(meal: MealRecord): Promise<void> {
   const db = await connection();
   const tx = db.transaction(STORES.meals, 'readwrite');
-  const store = tx.objectStore(STORES.meals);
-  if (meal.isActive && !meal.deletedAt) {
-    const existing = await result<MealRecord[]>(store.getAll());
-    for (const row of existing) {
-      if (row.id !== meal.id && row.isActive && !row.deletedAt) {
-        store.put({ ...row, isActive: false, updatedAt: meal.updatedAt });
-      }
-    }
-  }
-  store.put(meal);
-  await committed(tx);
-}
-
-export async function setActiveMeal(
-  id: string | null,
-  now: number = Date.now(),
-): Promise<void> {
-  const db = await connection();
-  const tx = db.transaction(STORES.meals, 'readwrite');
-  const store = tx.objectStore(STORES.meals);
-  const existing = await result<MealRecord[]>(store.getAll());
-  for (const row of existing) {
-    if (row.deletedAt) continue;
-    const shouldBeActive = id !== null && row.id === id;
-    if (row.isActive !== shouldBeActive) {
-      store.put({
-        ...row,
-        isActive: shouldBeActive,
-        updatedAt: Math.max(now, row.updatedAt + 1),
-      });
-    }
-  }
+  tx.objectStore(STORES.meals).put(meal);
   await committed(tx);
 }
 
@@ -118,7 +87,6 @@ export async function deleteMeal(
   if (existing) {
     store.put({
       ...existing,
-      isActive: false,
       deletedAt: now,
       updatedAt: Math.max(now, existing.updatedAt + 1),
     });
@@ -217,8 +185,7 @@ export async function getImagesByHashes(hashes: string[]): Promise<ImageRecord[]
 }
 
 /**
- * Non-destructively merge incoming recipes, meals, and images using LWW timestamps
- * while preserving the single-active-meal invariant.
+ * Non-destructively merge incoming recipes, meals, and images using LWW timestamps.
  */
 export async function mergeArchive(input: MergeInput): Promise<MergeSummary> {
   const db = await connection();
@@ -251,17 +218,6 @@ export async function mergeArchive(input: MergeInput): Promise<MergeSummary> {
     if (!existing || incoming.updatedAt > existing.updatedAt) {
       mealStore.put(incoming);
       mealsMerged += 1;
-    }
-  }
-
-  // Enforce single active meal invariant (newest updatedAt active meal wins)
-  const allMealRows = await result<MealRecord[]>(mealStore.getAll());
-  const activeMeals = allMealRows
-    .filter((m) => m.isActive && !m.deletedAt)
-    .sort((a, b) => b.updatedAt - a.updatedAt);
-  if (activeMeals.length > 1) {
-    for (const stale of activeMeals.slice(1)) {
-      mealStore.put({ ...stale, isActive: false });
     }
   }
 

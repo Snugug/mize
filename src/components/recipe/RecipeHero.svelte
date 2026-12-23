@@ -1,15 +1,10 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
-  import {
-    formatTimeSpan,
-    formatTotalTime,
-    scaleYield,
-    sumRecipeTimes,
-  } from '$lib/nlp';
   import { updateRecipeMeta } from '$lib/state/cookbook.svelte';
   import type { RecipeRecord } from '$lib/types';
   import Icon from '$components/ui/Icon.svelte';
   import StarRating from '$components/ui/StarRating.svelte';
+  import RecipeMetadata from '$components/recipe/RecipeMetadata.svelte';
 
   interface Props {
     recipe: RecipeRecord;
@@ -18,18 +13,8 @@
     actions?: Snippet;
   }
 
-  const {
-    recipe,
-    imageUrl,
-    scale,
-    actions,
-  }: Props = $props();
+  const { recipe, imageUrl, scale, actions }: Props = $props();
 
-  const totals = $derived(sumRecipeTimes(recipe.groups));
-  const totalTime = $derived(formatTotalTime(recipe.groups));
-  const hasTimes = $derived(
-    Boolean(totals.active || totals.inactive || totals.rest),
-  );
   const sourceHref = $derived.by(() => {
     const s = recipe.source.trim();
     return /^https?:\/\//i.test(s) ? s : undefined;
@@ -75,43 +60,8 @@
       {/if}
     </div>
 
-    <div class="spec-block">
-      <div class="meta-row">
-        <span class="diff">{recipe.difficulty}</span>
-        <span class="dot" aria-hidden="true">·</span>
-        <span class="yield tabular">{scaleYield(recipe.yield, scale)}</span>
-        {#if totalTime}
-          <span class="dot" aria-hidden="true">·</span>
-          <span class="total-time tabular">{totalTime}</span>
-        {/if}
-      </div>
-
-      {#if hasTimes}
-        <div class="times-row">
-          {#if totals.active}
-            <span class="time-item time-active tabular">
-              Active {formatTimeSpan(totals.active)}
-            </span>
-          {/if}
-          {#if totals.inactive}
-            <span class="time-item time-inactive tabular">
-              Inactive {formatTimeSpan(totals.inactive)}
-            </span>
-          {/if}
-          {#if totals.rest}
-            <span class="time-item time-rest tabular">
-              Rest {formatTimeSpan(totals.rest)}
-            </span>
-          {/if}
-        </div>
-      {/if}
-
-      {#if recipe.equipment.length > 0}
-        <p class="equip-line">
-          <span class="equip-label">Equipment</span>
-          <span class="equip-items">{recipe.equipment.join(', ')}</span>
-        </p>
-      {/if}
+    <div class="hero-meta">
+      <RecipeMetadata {recipe} {scale} showEquipment />
     </div>
   </div>
 </header>
@@ -146,6 +96,7 @@
 
   .hero-info {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: 0.45rem;
     align-content: start;
     min-inline-size: 0;
@@ -183,10 +134,6 @@
     gap: 0.35rem 0.9rem;
   }
 
-  .dot {
-    color: var(--ink-faint);
-  }
-
   .source {
     min-inline-size: 0;
     max-inline-size: 100%;
@@ -208,54 +155,9 @@
     white-space: nowrap;
   }
 
-  .spec-block {
-    display: grid;
-    gap: 0.3rem;
+  .hero-meta {
     padding-block-start: 0.55rem;
     margin-block-start: 0.15rem;
     border-block-start: 1px solid var(--border);
-  }
-
-  .meta-row {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    gap: 0.45rem;
-    font-size: 0.92rem;
-    color: var(--ink);
-  }
-
-  .diff {
-    text-transform: capitalize;
-    font-weight: 600;
-  }
-
-  .yield,
-  .total-time {
-    color: var(--ink-muted);
-  }
-
-  .times-row {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.4rem;
-  }
-
-  .equip-line {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    gap: 0.45rem;
-    font-size: 0.85rem;
-    color: var(--ink-muted);
-    line-height: 1.45;
-  }
-
-  .equip-label {
-    font-size: 0.74rem;
-    font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: 0.06em;
-    color: var(--ink-faint);
   }
 </style>

@@ -73,19 +73,10 @@ export async function refreshDraftKeys(): Promise<void> {
   cookbook.draftKeys = await database.allDraftKeys();
 }
 
-export function getActiveMeal(): MealRecord | undefined {
-  return cookbook.meals.find((m) => m.isActive);
-}
-
 export function getMealIdsForRecipe(recipeId: string): string[] {
   return cookbook.meals
     .filter((m) => m.items.some((i) => i.recipeId === recipeId))
     .map((m) => m.id);
-}
-
-export function isInActiveMeal(recipeId: string): boolean {
-  const active = getActiveMeal();
-  return Boolean(active?.items.some((i) => i.recipeId === recipeId));
 }
 
 export async function saveRecipe(recipe: RecipeRecord): Promise<void> {
@@ -115,15 +106,11 @@ export async function updateRecipeMeta(
   cookbook.recipes = cookbook.recipes.map((r) => (r.id === id ? updated : r));
 }
 
-export async function createMeal(
-  name: string,
-  makeActive = false,
-): Promise<MealRecord> {
+export async function createMeal(name: string): Promise<MealRecord> {
   const meal: MealRecord = {
     id: crypto.randomUUID(),
     updatedAt: Date.now(),
     name: name.trim() || 'Untitled Meal',
-    isActive: makeActive || cookbook.meals.length === 0,
     items: [],
     checkedShopKeys: [],
   };
@@ -136,11 +123,6 @@ export async function saveMeal(meal: MealRecord): Promise<void> {
   const plain: MealRecord = structuredClone($state.snapshot(meal));
   plain.updatedAt = Date.now();
   await database.putMeal(plain);
-  await loadCookbook();
-}
-
-export async function activateMeal(id: string | null): Promise<void> {
-  await database.setActiveMeal(id);
   await loadCookbook();
 }
 
@@ -178,38 +160,10 @@ export async function createMealWithRecipe(
     id: crypto.randomUUID(),
     updatedAt: Date.now(),
     name: name.trim() || 'Untitled Meal',
-    isActive: cookbook.meals.length === 0,
     items: [{ recipeId, scale, addedAt: Date.now() }],
     checkedShopKeys: [],
   };
   await database.putMeal(meal);
   await loadCookbook();
   return meal;
-}
-
-/**
- * Quick-toggle a recipe in the active meal (auto-creating a meal if none exists).
- */
-export async function toggleRecipeInActiveMeal(
-  recipeId: string,
-  scale = 1,
-): Promise<{ added: boolean; mealName: string }> {
-  let active = getActiveMeal();
-  if (!active) {
-    active = await createMeal('Meal', true);
-  }
-  const plain: MealRecord = structuredClone($state.snapshot(active));
-  const exists = plain.items.some((item) => item.recipeId === recipeId);
-  if (exists) {
-    plain.items = plain.items.filter((item) => item.recipeId !== recipeId);
-  } else {
-    plain.items = [
-      ...plain.items,
-      { recipeId, scale, addedAt: Date.now() },
-    ];
-  }
-  plain.updatedAt = Date.now();
-  await database.putMeal(plain);
-  await loadCookbook();
-  return { added: !exists, mealName: plain.name };
 }

@@ -1,8 +1,9 @@
 <script lang="ts">
   /**
    * Split Rail (wide) / Collapsible <details> Menu (narrow) adapted from monsters-and-magic.
-   * Uses --collapsed style queries so the meal name is never duplicated between
-   * the collapsible <summary> (narrow) and plain heading (wide).
+   * Uses --collapsed style queries with a direct inline editable meal name input placed
+   * as a sibling of <details> (never nested inside <summary>) so the meal name is never
+   * duplicated and can be edited directly at every viewport width with zero layout shift.
    */
   import { collapse } from '$lib/ui/collapse';
   import Icon from '$components/ui/Icon.svelte';
@@ -10,11 +11,10 @@
 
   interface Props {
     name: string;
-    isActive: boolean;
     mode: 'cook' | 'shop';
     items: MealDishItem[];
     selectedRecipeId?: string;
-    onToggleActive: () => void;
+    onRename: (next: string) => void;
     onSelectRecipe: (recipeId: string) => void;
     onSelectShop: () => void;
     onOpenPicker: () => void;
@@ -22,17 +22,43 @@
 
   const {
     name,
-    isActive,
     mode,
     items,
     selectedRecipeId,
-    onToggleActive,
+    onRename,
     onSelectRecipe,
     onSelectShop,
     onOpenPicker,
   }: Props = $props();
 
   let detailsEl = $state<HTMLDetailsElement>();
+  let draftName = $state('');
+
+  $effect(() => {
+    draftName = name;
+  });
+
+  function commitRename(): void {
+    const trimmed = draftName.trim();
+    if (!trimmed) {
+      draftName = name;
+      return;
+    }
+    if (trimmed !== name) {
+      onRename(trimmed);
+    }
+  }
+
+  function handleNameKeydown(e: KeyboardEvent): void {
+    if (e.isComposing) return;
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      (e.currentTarget as HTMLInputElement).blur();
+    } else if (e.key === 'Escape') {
+      draftName = name;
+      (e.currentTarget as HTMLInputElement).blur();
+    }
+  }
 
   function collapseIfNarrow(): void {
     if (!detailsEl) return;
@@ -53,61 +79,59 @@
 </script>
 
 <nav class="rail-nav" aria-label={name}>
-  <details bind:this={detailsEl} class="rail" {@attach collapse}>
-    <summary class="rail-summary">
-      <h1 class="rail-title-text">{name}</h1>
-      <span class="chev" aria-hidden="true">
-        <Icon name="right" size={19} />
-      </span>
-    </summary>
+  <div class="rail-frame">
+    <input
+      id="meal-name-input"
+      name="mealName"
+      type="text"
+      class="rail-name-input"
+      aria-label="Meal name"
+      enterkeyhint="done"
+      bind:value={draftName}
+      onblur={commitRename}
+      onkeydown={handleNameKeydown}
+    />
 
-    <div class="rail-heading">
-      <h1 class="rail-title-text">{name}</h1>
-    </div>
+    <details bind:this={detailsEl} class="rail" {@attach collapse}>
+      <summary class="rail-summary" aria-label={`Toggle ${name} menu`}>
+        <span class="chev" aria-hidden="true">
+          <Icon name="right" size={19} />
+        </span>
+      </summary>
 
-    <div class="rail-body">
-      <div class="rail-actions" role="toolbar" aria-label="Meal actions">
-        <button
-          type="button"
-          class="btn btn-ghost btn-icon active-meal-btn"
-          aria-pressed={isActive}
-          aria-label="Active meal"
-          title="Active meal"
-          onclick={onToggleActive}
-        >
-          <Icon name={isActive ? 'award-meal-filled' : 'award-meal'} size={19} />
-        </button>
+      <div class="rail-body">
+        <div class="rail-actions" role="toolbar" aria-label="Meal actions">
+          <button
+            type="button"
+            class="btn btn-ghost btn-icon shop-btn"
+            aria-pressed={mode === 'shop'}
+            aria-label="Shop"
+            title="Shop"
+            onclick={handleSelectShop}
+          >
+            <Icon name="cart" size={19} />
+          </button>
 
-        <button
-          type="button"
-          class="btn btn-ghost btn-icon shop-btn"
-          aria-pressed={mode === 'shop'}
-          aria-label="Shop"
-          title="Shop"
-          onclick={handleSelectShop}
-        >
-          <Icon name="cart" size={19} />
-        </button>
+          <button
+            type="button"
+            class="btn btn-ghost btn-icon"
+            aria-label="Add recipes"
+            title="Add recipes"
+            onclick={onOpenPicker}
+          >
+            <Icon name="plus" size={19} />
+          </button>
+        </div>
 
-        <button
-          type="button"
-          class="btn btn-ghost btn-icon"
-          aria-label="Add recipes"
-          title="Add recipes"
-          onclick={onOpenPicker}
-        >
-          <Icon name="plus" size={19} />
-        </button>
+        <MealRailDishes
+          {items}
+          {selectedRecipeId}
+          highlightSelection={mode === 'cook'}
+          onSelect={handleSelectRecipe}
+        />
       </div>
-
-      <MealRailDishes
-        {items}
-        {selectedRecipeId}
-        highlightSelection={mode === 'cook'}
-        onSelect={handleSelectRecipe}
-      />
-    </div>
-  </details>
+    </details>
+  </div>
 </nav>
 
 <style>
@@ -115,14 +139,47 @@
     min-inline-size: 0;
   }
 
+  .rail-frame {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .rail-name-input {
+    inline-size: 100%;
+    min-inline-size: 0;
+    min-block-size: 3rem;
+    padding: 0.4rem 0.6rem;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    background: var(--surface);
+    font-family: var(--font-serif);
+    font-size: max(1rem, 1.25rem);
+    font-weight: 700;
+    line-height: 1.25;
+    color: var(--ink);
+    transition: border-color 120ms ease, background-color 120ms ease;
+  }
+
+  .rail-name-input:hover {
+    border-color: var(--border-strong);
+  }
+
+  .rail-name-input:focus-visible {
+    border-color: var(--focus);
+    outline: var(--focus-ring);
+    outline-offset: -1px;
+  }
+
   .rail {
     display: block;
+    min-inline-size: 0;
   }
 
   .rail-summary {
     list-style: none;
     cursor: pointer;
-    padding: 0.6rem 0.75rem;
+    min-block-size: 3rem;
+    padding: 0.4rem 0.65rem;
     border: 1px solid var(--border);
     border-radius: var(--radius-md);
     background: var(--surface);
@@ -140,6 +197,8 @@
   .chev {
     display: inline-grid;
     place-items: center;
+    inline-size: 2.25rem;
+    block-size: 2.25rem;
     color: var(--ink-muted);
     transition: rotate 150ms ease;
   }
@@ -148,34 +207,12 @@
     rotate: 90deg;
   }
 
-  .rail-title-text {
-    font-family: var(--font-serif);
-    font-size: 1.2rem;
-    font-weight: 700;
-    line-height: 1.25;
-    color: var(--ink);
-  }
-
-  .rail-heading {
-    margin-block-end: var(--space-2);
-  }
-
-  .rail-heading h1 {
-    font-size: 1.3rem;
-  }
-
   .rail-actions {
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 0.75rem;
-    padding-block: 0.25rem 0.65rem;
-  }
-
-  .active-meal-btn[aria-pressed='true'] {
-    background: var(--caution-soft);
-    color: var(--caution);
-    border-color: var(--caution-border);
+    padding-block: 0.35rem 0.65rem;
   }
 
   .shop-btn[aria-pressed='true'] {
@@ -184,7 +221,7 @@
     border-color: var(--accent);
   }
 
-  /* Wide (side-by-side Split Rail): hide <summary>, show plain heading */
+  /* Wide (side-by-side Split Rail): hide <summary>, show editable name input above menu */
   @container style(--collapsed: 0) {
     .rail-nav {
       position: sticky;
@@ -193,12 +230,12 @@
       border-inline-end: 1px solid var(--border);
     }
 
-    .rail-summary {
-      display: none;
+    .rail-frame {
+      gap: var(--space-1);
     }
 
-    .rail-heading {
-      display: block;
+    .rail-summary {
+      display: none;
     }
 
     .rail::details-content {
@@ -206,17 +243,30 @@
     }
   }
 
-  /* Narrow (collapsible <details>): show <summary>, hide duplicate plain heading */
+  /* Narrow (collapsible <details>): editable name sits cleanly beside the <summary> chevron */
   @container style(--collapsed: 1) {
-    .rail-summary {
-      display: grid;
-      grid-template-columns: minmax(0, 1fr) auto;
-      align-items: center;
-      gap: 0.5rem;
+    .rail-name-input {
+      grid-area: 1 / 1;
+      align-self: start;
+      z-index: 1;
+      inline-size: calc(100% - 3rem);
+      border-color: transparent;
+      background: transparent;
+      padding-inline: 0.75rem 0.4rem;
     }
 
-    .rail-heading {
-      display: none;
+    .rail-name-input:hover {
+      border-color: transparent;
+    }
+
+    .rail {
+      grid-area: 1 / 1;
+    }
+
+    .rail-summary {
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
     }
 
     .rail-body {
@@ -226,10 +276,6 @@
       border-end-start-radius: var(--radius-md);
       border-end-end-radius: var(--radius-md);
       background: var(--surface);
-    }
-
-    .rail-actions {
-      max-inline-size: 13.5rem;
     }
   }
 </style>

@@ -25,7 +25,6 @@ const mealA: MealRecord = {
   id: '00000000-0000-4000-8000-000000000010',
   updatedAt: 3000,
   name: 'Friday Feast',
-  isActive: true,
   items: [{ recipeId: recipeA.id, scale: 1, addedAt: 2500 }],
   checkedShopKeys: ['unsalted butter'],
 };

@@ -1,12 +1,9 @@
 <script lang="ts">
-  import { formatTimeSpan, scaleYield, sumRecipeTimes } from '$lib/nlp';
-  import {
-    cookbook,
-    updateRecipeMeta,
-  } from '$lib/state/cookbook.svelte';
+  import { cookbook, updateRecipeMeta } from '$lib/state/cookbook.svelte';
   import { href } from '$lib/state/router.svelte';
   import type { RecipeRecord } from '$lib/types';
   import AddToMealPopover from '$components/recipe/AddToMealPopover.svelte';
+  import RecipeMetadata from '$components/recipe/RecipeMetadata.svelte';
   import Icon from '$components/ui/Icon.svelte';
   import StarRating from '$components/ui/StarRating.svelte';
 
@@ -19,14 +16,6 @@
   const imageUrl = $derived(
     recipe.imageHash ? cookbook.imageUrls[recipe.imageHash] : undefined,
   );
-  const totals = $derived(sumRecipeTimes(recipe.groups));
-  const totalSummary = $derived.by(() => {
-    const parts: string[] = [];
-    if (totals.active) parts.push(`Active ${formatTimeSpan(totals.active)}`);
-    if (totals.inactive) parts.push(`Inactive ${formatTimeSpan(totals.inactive)}`);
-    if (totals.rest) parts.push(`Rest ${formatTimeSpan(totals.rest)}`);
-    return parts.join(' · ');
-  });
 
   async function handleFav(e: MouseEvent): Promise<void> {
     e.preventDefault();
@@ -36,7 +25,12 @@
 </script>
 
 <article class="card">
-  <a href={href(`/recipe/${recipe.id}`)} class="card-media" tabindex="-1" aria-hidden="true">
+  <a
+    href={href(`/recipe/${recipe.id}`)}
+    class="card-media"
+    tabindex="-1"
+    aria-hidden="true"
+  >
     {#if imageUrl}
       <img src={imageUrl} alt="" loading="lazy" decoding="async" />
     {:else}
@@ -64,26 +58,29 @@
       </button>
     </div>
 
-    <div class="card-meta">
-      <span class="diff">{recipe.difficulty}</span>
-      <span class="dot" aria-hidden="true">·</span>
-      <span class="tabular">{scaleYield(recipe.yield, 1)}</span>
-      {#if recipe.rating > 0}
-        <span class="dot" aria-hidden="true">·</span>
-        <StarRating value={recipe.rating} readonly size="sm" label={`${recipe.name} rating`} />
-      {/if}
-    </div>
-
-    {#if totalSummary}
-      <p class="card-times tabular">{totalSummary}</p>
+    {#if recipe.rating > 0}
+      <div class="card-rating">
+        <StarRating
+          value={recipe.rating}
+          readonly
+          size="sm"
+          label={`${recipe.name} rating`}
+        />
+      </div>
     {/if}
+
+    <RecipeMetadata {recipe} scale={1} />
 
     <div class="card-footer">
       <AddToMealPopover recipeId={recipe.id} />
 
-      <a href={href(`/recipe/${recipe.id}?mode=shop`)} class="btn btn-ghost btn-sm" title="Shop View">
-        <Icon name="cart" size={15} />
-        <span>Shop</span>
+      <a
+        href={href(`/recipe/${recipe.id}?mode=shop`)}
+        class="btn btn-ghost btn-icon"
+        aria-label="Shop"
+        title="Shop"
+      >
+        <Icon name="cart" size={18} />
       </a>
     </div>
   </div>
@@ -130,7 +127,7 @@
     flex: 1;
     display: flex;
     flex-direction: column;
-    gap: 0.35rem;
+    gap: 0.45rem;
   }
 
   .card-top {
@@ -163,33 +160,14 @@
     color: var(--warm);
   }
 
-  .card-meta {
+  .card-rating {
     display: flex;
-    flex-wrap: wrap;
     align-items: center;
-    gap: 0.35rem;
-    font-size: 0.85rem;
-    color: var(--ink-muted);
-  }
-
-  .diff {
-    text-transform: capitalize;
-    color: var(--ink);
-    font-weight: 550;
-  }
-
-  .dot {
-    color: var(--ink-faint);
-  }
-
-  .card-times {
-    font-size: 0.8rem;
-    color: var(--ink-faint);
   }
 
   .card-footer {
     margin-block-start: auto;
-    padding-block-start: 0.45rem;
+    padding-block-start: 0.35rem;
     display: flex;
     align-items: center;
     justify-content: space-between;

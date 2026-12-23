@@ -42,7 +42,6 @@ function isValidMeal(value: unknown): value is MealRecord {
     typeof value.updatedAt === 'number' &&
     Number.isFinite(value.updatedAt) &&
     typeof value.name === 'string' &&
-    typeof value.isActive === 'boolean' &&
     Array.isArray(value.items) &&
     Array.isArray(value.checkedShopKeys)
   );

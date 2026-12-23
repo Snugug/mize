@@ -37,7 +37,6 @@ export const SCHEMA: Record<string, StoreSpec> = {
     keyPath: 'id',
     indexes: {
       updatedAt: { keyPath: 'updatedAt' },
-      isActive: { keyPath: 'isActive' },
     },
   },
   [STORES.sessions]: {

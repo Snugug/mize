@@ -15,17 +15,16 @@ import {
   sumRecipeTimes,
 } from '$lib/nlp';
 import {
-  activateMeal,
   cookbook,
   createMeal,
   createMealWithRecipe,
-  getActiveMeal,
   getMealIdsForRecipe,
   hasDraft,
   loadCookbook,
   refreshDraftKeys,
   removeMeal,
   removeRecipe,
+  saveMeal,
   saveRecipe,
   toggleRecipeInMeal,
   updateRecipeMeta,
@@ -111,7 +110,7 @@ describe('cookbook CRUD and meal workflows (fake-indexeddb)', () => {
     expect(cookbook.recipes).toHaveLength(0);
   });
 
-  it('manages meals, toggles active on/off without reordering, and combines meal groceries', async () => {
+  it('manages meals, renames inline via saveMeal, and combines meal groceries', async () => {
     const dressing = toRecord(DRESSING_MD);
     const mac = toRecord(MAC_MD);
     await saveRecipe(dressing);
@@ -120,16 +119,10 @@ describe('cookbook CRUD and meal workflows (fake-indexeddb)', () => {
     const dinner = await createMealWithRecipe('Dinner', dressing.id, 2);
     const brunch = await createMeal('Brunch');
     expect(cookbook.meals.map((m) => m.name)).toEqual(['Brunch', 'Dinner']);
-    expect(getActiveMeal()?.id).toBe(dinner.id);
 
-    // Toggle active OFF and ON — order remains stable alphabetical
-    await activateMeal(null);
-    expect(getActiveMeal()).toBeUndefined();
-    expect(cookbook.meals.map((m) => m.name)).toEqual(['Brunch', 'Dinner']);
-
-    await activateMeal(brunch.id);
-    expect(getActiveMeal()?.id).toBe(brunch.id);
-    expect(cookbook.meals.map((m) => m.name)).toEqual(['Brunch', 'Dinner']);
+    // Rename a meal directly and verify persistence
+    await saveMeal({ ...brunch, name: 'Sunday Brunch' });
+    expect(cookbook.meals.map((m) => m.name)).toEqual(['Dinner', 'Sunday Brunch']);
 
     // Add second recipe to Dinner and verify combined shopping list
     const added = await toggleRecipeInMeal(dinner.id, mac.id, 1);
