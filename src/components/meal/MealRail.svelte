@@ -151,10 +151,10 @@
     max-inline-size: 100%;
     justify-self: start;
     min-block-size: 3rem;
-    padding: 0.4rem 0.6rem;
-    border: 1px solid var(--border);
+    padding: 0.4rem 0.5rem;
+    border: 1px solid transparent;
     border-radius: var(--radius-md);
-    background: var(--surface);
+    background: transparent;
     font-family: var(--font-serif);
     font-size: max(1rem, 1.25rem);
     font-weight: 700;
@@ -163,7 +163,8 @@
     transition: border-color 120ms ease, background-color 120ms ease;
   }
 
-  .rail-name-input:hover {
+  .rail-name-input:focus {
+    background: var(--surface);
     border-color: var(--border-strong);
   }
 
@@ -235,6 +236,11 @@
       gap: var(--space-1);
     }
 
+    .rail-name-input {
+      margin-inline-start: -0.5rem;
+      max-inline-size: calc(100% + 0.5rem);
+    }
+
     .rail-summary {
       display: none;
     }
@@ -253,13 +259,7 @@
       z-index: 1;
       inline-size: auto;
       max-inline-size: calc(100% - 3rem);
-      border-color: transparent;
-      background: transparent;
-      padding-inline: 0.75rem 0.4rem;
-    }
-
-    .rail-name-input:hover {
-      border-color: transparent;
+      padding-inline: 0.75rem 0.5rem;
     }
 
     .rail {
