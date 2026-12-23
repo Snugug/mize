@@ -49,7 +49,7 @@
         class="nav-item"
         aria-current={isMeals ? 'page' : undefined}
       >
-        <Icon name="list" size={18} />
+        <Icon name="restaurant" size={18} />
         <span>Meals</span>
       </a>
     </nav>

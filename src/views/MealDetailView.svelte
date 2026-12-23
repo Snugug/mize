@@ -128,7 +128,12 @@
     }
   }
 
-  function selectShop(): void {
+  function toggleShop(): void {
+    if (mode === 'shop') {
+      mode = 'cook';
+      navigate(`/meal/${mealId}`);
+      return;
+    }
     mode = 'shop';
     navigate(`/meal/${mealId}?mode=shop`);
   }
@@ -144,7 +149,7 @@
       {selectedRecipeId}
       onToggleActive={() => activateMeal(meal.isActive ? null : meal.id)}
       onSelectRecipe={selectRecipe}
-      onSelectShop={selectShop}
+      onSelectShop={toggleShop}
       onOpenPicker={() => (pickerOpen = true)}
     />
 

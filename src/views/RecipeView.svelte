@@ -140,11 +140,17 @@
 
         <button
           type="button"
-          class={['btn', 'btn-sm', hasDraft(`recipe:${recipe.id}`) && 'btn-warm']}
+          class={[
+            'btn',
+            'btn-ghost',
+            'btn-icon',
+            hasDraft(`recipe:${recipe.id}`) && 'draft-active',
+          ]}
+          aria-label={hasDraft(`recipe:${recipe.id}`) ? 'Edit Draft' : 'Edit'}
+          title={hasDraft(`recipe:${recipe.id}`) ? 'Edit Draft' : 'Edit'}
           onclick={() => navigate(`/recipe/${recipe.id}/edit`)}
         >
-          <Icon name="edit" size={15} />
-          <span>{hasDraft(`recipe:${recipe.id}`) ? 'Edit Draft' : 'Edit'}</span>
+          <Icon name="edit" size={18} />
         </button>
       {/snippet}
     </RecipeHero>
@@ -250,7 +256,8 @@
     gap: var(--space-3);
   }
 
-  .fav-active {
+  .fav-active,
+  .draft-active {
     color: var(--warm);
   }
 

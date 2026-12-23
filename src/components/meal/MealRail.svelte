@@ -69,13 +69,13 @@
       <div class="rail-actions" role="toolbar" aria-label="Meal actions">
         <button
           type="button"
-          class="btn btn-ghost btn-icon chef-btn"
+          class="btn btn-ghost btn-icon active-meal-btn"
           aria-pressed={isActive}
           aria-label="Active meal"
           title="Active meal"
           onclick={onToggleActive}
         >
-          <Icon name={isActive ? 'chef-hat-filled' : 'chef-hat'} size={19} />
+          <Icon name={isActive ? 'award-meal-filled' : 'award-meal'} size={19} />
         </button>
 
         <button
@@ -167,14 +167,15 @@
   .rail-actions {
     display: flex;
     align-items: center;
-    gap: 0.25rem;
-    padding-block: 0.25rem 0.55rem;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding-block: 0.25rem 0.65rem;
   }
 
-  .chef-btn[aria-pressed='true'] {
-    background: var(--warm-soft);
-    color: var(--warm);
-    border-color: var(--warm);
+  .active-meal-btn[aria-pressed='true'] {
+    background: var(--caution-soft);
+    color: var(--caution);
+    border-color: var(--caution-border);
   }
 
   .shop-btn[aria-pressed='true'] {
@@ -225,6 +226,10 @@
       border-end-start-radius: var(--radius-md);
       border-end-end-radius: var(--radius-md);
       background: var(--surface);
+    }
+
+    .rail-actions {
+      max-inline-size: 13.5rem;
     }
   }
 </style>

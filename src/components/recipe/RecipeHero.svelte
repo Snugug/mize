@@ -1,6 +1,11 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
-  import { formatTimeSpan, scaleYield, sumRecipeTimes } from '$lib/nlp';
+  import {
+    formatTimeSpan,
+    formatTotalTime,
+    scaleYield,
+    sumRecipeTimes,
+  } from '$lib/nlp';
   import { updateRecipeMeta } from '$lib/state/cookbook.svelte';
   import type { RecipeRecord } from '$lib/types';
   import Icon from '$components/ui/Icon.svelte';
@@ -21,6 +26,7 @@
   }: Props = $props();
 
   const totals = $derived(sumRecipeTimes(recipe.groups));
+  const totalTime = $derived(formatTotalTime(recipe.groups));
   const hasTimes = $derived(
     Boolean(totals.active || totals.inactive || totals.rest),
   );
@@ -74,6 +80,10 @@
         <span class="diff">{recipe.difficulty}</span>
         <span class="dot" aria-hidden="true">·</span>
         <span class="yield tabular">{scaleYield(recipe.yield, scale)}</span>
+        {#if totalTime}
+          <span class="dot" aria-hidden="true">·</span>
+          <span class="total-time tabular">{totalTime}</span>
+        {/if}
       </div>
 
       {#if hasTimes}
@@ -220,7 +230,8 @@
     font-weight: 600;
   }
 
-  .yield {
+  .yield,
+  .total-time {
     color: var(--ink-muted);
   }
 

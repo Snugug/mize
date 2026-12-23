@@ -8,6 +8,7 @@ import {
   splitProcedureLines,
   sumRecipeTimes,
 } from '$lib/nlp/times';
+import { formatTotalTime } from '$lib/nlp/total-time';
 import type { RecipeGroup } from '$lib/types';
 
 describe('parseProcedureTimes', () => {
@@ -169,5 +170,80 @@ describe('parseProcedureTimes', () => {
     expect(merged.inactive).toEqual({ minMinutes: 20 });
     expect(merged.rest).toEqual({ minMinutes: 5 });
     expect(merged.manualFields).toEqual({ active: true });
+  });
+
+  it('formats smart total time for same-day and multi-day recipes', () => {
+    const empty: RecipeGroup[] = [
+      { id: 'e', ingredients: [], procedure: '', times: {} },
+    ];
+    expect(formatTotalTime(empty)).toBeUndefined();
+
+    const sameDay: RecipeGroup[] = [
+      {
+        id: 'g1',
+        ingredients: [],
+        procedure: '',
+        times: { active: { minMinutes: 14 }, inactive: { minMinutes: 15 } },
+      },
+      {
+        id: 'g2',
+        ingredients: [],
+        procedure: '',
+        times: {
+          inactive: { minMinutes: 50, maxMinutes: 60 },
+          rest: { minMinutes: 10 },
+        },
+      },
+    ];
+    expect(formatTotalTime(sameDay)).toBe('1 hr 29 min–1 hr 39 min');
+
+    const overnight: RecipeGroup[] = [
+      {
+        id: 'g1',
+        ingredients: [],
+        procedure: '',
+        times: { active: { minMinutes: 30 }, inactive: { minMinutes: 1440 } },
+      },
+      {
+        id: 'g2',
+        ingredients: [],
+        procedure: '',
+        times: { inactive: { minMinutes: 90 } },
+      },
+    ];
+    expect(formatTotalTime(overnight)).toBe('2 hr over 2 days');
+
+    const multiDayRange: RecipeGroup[] = [
+      {
+        id: 'g1',
+        ingredients: [],
+        procedure: '',
+        times: {
+          active: { minMinutes: 20 },
+          inactive: { minMinutes: 1440, maxMinutes: 5760 },
+        },
+      },
+      {
+        id: 'g2',
+        ingredients: [],
+        procedure: '',
+        times: {
+          active: { minMinutes: 10 },
+          inactive: { minMinutes: 90 },
+          rest: { minMinutes: 30 },
+        },
+      },
+    ];
+    expect(formatTotalTime(multiDayRange)).toBe('2 hr 30 min over 2–4 days');
+
+    const cureOnly: RecipeGroup[] = [
+      {
+        id: 'g1',
+        ingredients: [],
+        procedure: '',
+        times: { inactive: { minMinutes: 2880, maxMinutes: 5760 } },
+      },
+    ];
+    expect(formatTotalTime(cureOnly)).toBe('2 days–4 days');
   });
 });

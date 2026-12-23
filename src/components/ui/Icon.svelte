@@ -5,9 +5,9 @@
   import menuBookSvg from '@material-symbols/svg-400/rounded/menu_book.svg?raw';
   import skilletSvg from '@material-symbols/svg-400/rounded/skillet.svg?raw';
   import cookingSvg from '@material-symbols/svg-400/rounded/cooking.svg?raw';
-  import chefHatSvg from '@material-symbols/svg-400/rounded/chef_hat.svg?raw';
-  import chefHatFillSvg from '@material-symbols/svg-400/rounded/chef_hat-fill.svg?raw';
-  import dinnerDiningSvg from '@material-symbols/svg-400/rounded/dinner_dining.svg?raw';
+  import awardMealSvg from '@material-symbols/svg-400/rounded/award_meal.svg?raw';
+  import awardMealFillSvg from '@material-symbols/svg-400/rounded/award_meal-fill.svg?raw';
+  import restaurantSvg from '@material-symbols/svg-400/rounded/restaurant.svg?raw';
   import shoppingCartSvg from '@material-symbols/svg-400/rounded/shopping_cart.svg?raw';
   import syncSvg from '@material-symbols/svg-400/rounded/sync.svg?raw';
   import addSvg from '@material-symbols/svg-400/rounded/add.svg?raw';
@@ -34,6 +34,7 @@ import starFillSvg from '@material-symbols/svg-400/rounded/star-fill.svg?raw';
 
   export type IconName =
     | 'book'
+    | 'restaurant'
     | 'utensils'
     | 'cart'
     | 'sync'
@@ -57,10 +58,9 @@ import starFillSvg from '@material-symbols/svg-400/rounded/star-fill.svg?raw';
     | 'download'
     | 'link'
     | 'flame'
-    | 'chef-hat'
-    | 'chef-hat-filled'
+    | 'award-meal'
+    | 'award-meal-filled'
     | 'camera'
-    | 'list'
     | 'star';
 
   interface Props {
@@ -72,11 +72,11 @@ import starFillSvg from '@material-symbols/svg-400/rounded/star-fill.svg?raw';
 
   const SVGS: Record<IconName, string> = {
     book: menuBookSvg,
+    restaurant: restaurantSvg,
     utensils: skilletSvg,
     flame: cookingSvg,
-    'chef-hat': chefHatSvg,
-    'chef-hat-filled': chefHatFillSvg,
-    list: dinnerDiningSvg,
+    'award-meal': awardMealSvg,
+    'award-meal-filled': awardMealFillSvg,
     cart: shoppingCartSvg,
     sync: syncSvg,
     plus: addSvg,

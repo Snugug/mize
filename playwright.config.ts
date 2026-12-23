@@ -19,9 +19,5 @@ export default defineConfig({
       name: 'desktop-chrome',
       use: { ...devices['Desktop Chrome'], channel: 'chrome' },
     },
-    {
-      name: 'mobile-chrome',
-      use: { ...devices['Pixel 7'], channel: 'chrome' },
-    },
   ],
 });

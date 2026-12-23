@@ -46,13 +46,13 @@
 
 <button
   type="button"
-  class={['btn', 'btn-sm', inAnyMeal && 'btn-warm']}
+  class={['btn', 'btn-ghost', 'btn-icon', inAnyMeal && 'in-meal']}
   popovertarget={popoverId}
-  title="Add to meal"
+  aria-label="Meal"
+  title="Meal"
   onclick={(e) => e.stopPropagation()}
 >
-  <Icon name={inAnyMeal ? 'check' : 'plus'} size={15} />
-  <span>Meal</span>
+  <Icon name="restaurant" size={19} />
 </button>
 
 <div id={popoverId} popover="auto" class="meal-pop">
@@ -71,7 +71,7 @@
             <span class="pop-name">{meal.name}</span>
             {#if meal.isActive}
               <span class="active-icon" title="Active meal" aria-label="Active meal">
-                <Icon name="chef-hat-filled" size={14} />
+                <Icon name="award-meal-filled" size={14} />
               </span>
             {/if}
           </label>
@@ -102,6 +102,10 @@
 </div>
 
 <style>
+  .in-meal {
+    color: var(--warm);
+  }
+
   .meal-pop {
     padding: 0;
     border: 1px solid var(--border-strong);
@@ -172,7 +176,7 @@
 
   .active-icon {
     display: inline-flex;
-    color: var(--warm);
+    color: var(--caution);
     flex-shrink: 0;
   }
 

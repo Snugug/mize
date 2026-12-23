@@ -77,13 +77,16 @@
           <div class="meal-actions">
             <button
               type="button"
-              class="btn btn-ghost btn-icon chef-btn"
+              class="btn btn-ghost btn-icon active-meal-btn"
               aria-pressed={meal.isActive}
               aria-label={`Set ${meal.name} active`}
               title="Active meal"
               onclick={() => activateMeal(meal.isActive ? null : meal.id)}
             >
-              <Icon name={meal.isActive ? 'chef-hat-filled' : 'chef-hat'} size={19} />
+              <Icon
+                name={meal.isActive ? 'award-meal-filled' : 'award-meal'}
+                size={19}
+              />
             </button>
 
             <a
@@ -150,7 +153,7 @@
   }
 
   .meal-card.active {
-    background: color-mix(in srgb, var(--warm-soft) 35%, transparent);
+    background: color-mix(in srgb, var(--caution-soft) 45%, transparent);
   }
 
   .meal-card:has(a.card-link:hover) {
@@ -158,7 +161,7 @@
   }
 
   .meal-card.active:has(a.card-link:hover) {
-    background: color-mix(in srgb, var(--warm-soft) 50%, var(--surface));
+    background: color-mix(in srgb, var(--caution-soft) 65%, var(--surface));
   }
 
   .meal-card:has(a.card-link:focus-visible) {
@@ -209,10 +212,10 @@
     gap: 0.25rem;
   }
 
-  .chef-btn[aria-pressed='true'] {
-    background: var(--warm-soft);
-    color: var(--warm);
-    border-color: var(--warm);
+  .active-meal-btn[aria-pressed='true'] {
+    background: var(--caution-soft);
+    color: var(--caution);
+    border-color: var(--caution-border);
   }
 
   .empty {
