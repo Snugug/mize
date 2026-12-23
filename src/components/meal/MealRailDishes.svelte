@@ -1,9 +1,9 @@
 <script lang="ts">
-  import Icon from '$components/ui/Icon.svelte';
-
   export interface MealDishItem {
     recipeId: string;
     name: string;
+    doneSteps: number;
+    totalSteps: number;
   }
 
   interface Props {
@@ -11,7 +11,6 @@
     selectedRecipeId?: string;
     highlightSelection: boolean;
     onSelect: (recipeId: string) => void;
-    onRemove: (recipeId: string) => void;
   }
 
   const {
@@ -19,32 +18,27 @@
     selectedRecipeId,
     highlightSelection,
     onSelect,
-    onRemove,
   }: Props = $props();
 </script>
 
 {#if items.length > 0}
-  <ul class="dish-list">
+  <ul class="rail-list">
     {#each items as item (item.recipeId)}
-      <li class="dish-item">
+      <li class="rail-item">
         <button
           type="button"
-          class="dish-btn"
+          class="rail-row"
           aria-current={highlightSelection && selectedRecipeId === item.recipeId
             ? 'true'
             : undefined}
           onclick={() => onSelect(item.recipeId)}
         >
-          {item.name}
-        </button>
-        <button
-          type="button"
-          class="btn btn-ghost btn-icon dish-rm"
-          aria-label={`Remove ${item.name}`}
-          title="Remove"
-          onclick={() => onRemove(item.recipeId)}
-        >
-          <Icon name="close" size={15} />
+          <span class="rail-row-title">{item.name}</span>
+          {#if item.totalSteps > 0}
+            <span class="rail-row-meta tabular">
+              {item.doneSteps}/{item.totalSteps}
+            </span>
+          {/if}
         </button>
       </li>
     {/each}
@@ -52,50 +46,53 @@
 {/if}
 
 <style>
-  .dish-list {
+  .rail-list {
     list-style: none;
     margin: 0;
     padding: 0;
     border-block-start: 1px solid var(--border);
   }
 
-  .dish-item {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    align-items: center;
-    gap: 0.15rem;
+  .rail-item {
     border-block-end: 1px solid var(--border);
   }
 
-  .dish-btn {
-    padding: 0.6rem 0.45rem;
+  .rail-row {
+    inline-size: 100%;
+    display: grid;
+    gap: 0.25rem;
+    padding: 0.65rem 0.5rem;
     border: 0;
+    border-radius: var(--radius-sm);
     background: transparent;
     color: var(--ink-muted);
-    font-size: 0.92rem;
-    font-weight: 600;
-    line-height: 1.3;
     text-align: left;
     transition: background-color 120ms ease, color 120ms ease;
   }
 
-  .dish-btn:hover {
+  .rail-row:hover {
     background: var(--surface);
     color: var(--ink);
   }
 
-  .dish-btn[aria-current='true'] {
+  .rail-row[aria-current='true'] {
+    background: var(--surface);
+    color: var(--ink);
+  }
+
+  .rail-row-title {
+    font-size: 0.9rem;
+    font-weight: 600;
+    line-height: 1.3;
+  }
+
+  .rail-row[aria-current='true'] .rail-row-title {
     color: var(--accent);
-    background: var(--surface);
   }
 
-  .dish-rm {
-    min-inline-size: 2rem;
-    min-block-size: 2rem;
+  .rail-row-meta {
+    justify-self: end;
+    font-size: 0.76rem;
     color: var(--ink-faint);
-  }
-
-  .dish-rm:hover {
-    color: var(--ink);
   }
 </style>

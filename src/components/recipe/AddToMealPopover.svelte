@@ -7,7 +7,6 @@
     cookbook,
     createMealWithRecipe,
     getMealIdsForRecipe,
-    notify,
     toggleRecipeInMeal,
   } from '$lib/state/cookbook.svelte';
   import Icon from '$components/ui/Icon.svelte';
@@ -28,10 +27,7 @@
   const inAnyMeal = $derived(memberIds.size > 0);
 
   async function handleToggle(mealId: string): Promise<void> {
-    const { added, mealName } = await toggleRecipeInMeal(mealId, recipeId, scale);
-    if (mealName) {
-      notify(added ? `Added to ${mealName}` : `Removed from ${mealName}`);
-    }
+    await toggleRecipeInMeal(mealId, recipeId, scale);
   }
 
   async function handleCreate(e: SubmitEvent): Promise<void> {
@@ -40,9 +36,8 @@
     if (!trimmed || creating) return;
     creating = true;
     try {
-      const created = await createMealWithRecipe(trimmed, recipeId, scale);
+      await createMealWithRecipe(trimmed, recipeId, scale);
       newMealName = '';
-      notify(`Added to ${created.name}`);
     } finally {
       creating = false;
     }

@@ -1,11 +1,7 @@
 <script lang="ts">
-  import { aggregateIngredients } from '$lib/nlp';
-  import {
-    activateMeal,
-    cookbook,
-    notify,
-    saveMeal,
-  } from '$lib/state/cookbook.svelte';
+  import { database } from '$lib/db/client';
+  import { aggregateIngredients, splitProcedureLines } from '$lib/nlp';
+  import { activateMeal, cookbook, saveMeal } from '$lib/state/cookbook.svelte';
   import { href, navigate } from '$lib/state/router.svelte';
   import type { MealRecord, RecipeRecord } from '$lib/types';
   import Icon from '$components/ui/Icon.svelte';
@@ -41,11 +37,42 @@
       );
   });
 
+  let doneByRecipe = $state<Record<string, number>>({});
+
+  $effect(() => {
+    const mId = meal?.id;
+    const ids = resolvedItems.map((i) => i.recipe.id);
+    if (!mId || ids.length === 0) {
+      doneByRecipe = {};
+      return;
+    }
+    let cancelled = false;
+    void Promise.all(
+      ids.map(async (rid) => {
+        const session = await database.getSession(`meal:${mId}:${rid}`);
+        return [rid, session?.checkedGroupIds?.length ?? 0] as const;
+      }),
+    ).then((pairs) => {
+      if (!cancelled) doneByRecipe = Object.fromEntries(pairs);
+    });
+    return () => {
+      cancelled = true;
+    };
+  });
+
   const dishItems = $derived(
-    resolvedItems.map(({ recipe }) => ({
-      recipeId: recipe.id,
-      name: recipe.name,
-    })),
+    resolvedItems.map(({ recipe }) => {
+      const totalSteps = recipe.groups.reduce(
+        (sum, g) => sum + splitProcedureLines(g.procedure).length,
+        0,
+      );
+      return {
+        recipeId: recipe.id,
+        name: recipe.name,
+        doneSteps: Math.min(doneByRecipe[recipe.id] ?? 0, totalSteps),
+        totalSteps,
+      };
+    }),
   );
 
   let mode = $state<'cook' | 'shop'>('cook');
@@ -115,19 +142,10 @@
       {mode}
       items={dishItems}
       {selectedRecipeId}
-      onRename={(next) => mutateMeal((c) => (c.name = next))}
-      onToggleActive={async () => {
-        const next = !meal.isActive;
-        await activateMeal(next ? meal.id : null);
-        notify(next ? `${meal.name} active` : `${meal.name} inactive`);
-      }}
+      onToggleActive={() => activateMeal(meal.isActive ? null : meal.id)}
       onSelectRecipe={selectRecipe}
       onSelectShop={selectShop}
       onOpenPicker={() => (pickerOpen = true)}
-      onRemoveRecipe={(id) =>
-        mutateMeal((c) => {
-          c.items = c.items.filter((i) => i.recipeId !== id);
-        })}
     />
 
     <div class="meal-stage">
@@ -157,6 +175,9 @@
                   : i,
               );
             })}
+          onStepsChange={(done) => {
+            doneByRecipe = { ...doneByRecipe, [activeEntry.recipe.id]: done };
+          }}
         />
       {:else}
         <div class="shop-stage">

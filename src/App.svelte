@@ -5,7 +5,6 @@
   import { loadCookbook } from '$lib/state/cookbook.svelte';
   import { initRouter, navigate, router } from '$lib/state/router.svelte';
   import AppNav from '$components/ui/AppNav.svelte';
-  import Toast from '$components/ui/Toast.svelte';
   import SyncDialog from '$components/sync/SyncDialog.svelte';
   import LibraryView from '$views/LibraryView.svelte';
   import RecipeView from '$views/RecipeView.svelte';
@@ -76,7 +75,6 @@
 </main>
 
 <SyncDialog open={syncOpen} initialCode={deepLinkCode} onClose={closeSync} />
-<Toast />
 
 <style>
   .skip-link {

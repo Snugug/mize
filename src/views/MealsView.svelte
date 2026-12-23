@@ -3,7 +3,6 @@
     activateMeal,
     cookbook,
     createMeal,
-    notify,
     removeMeal,
   } from '$lib/state/cookbook.svelte';
   import { href, navigate } from '$lib/state/router.svelte';
@@ -28,7 +27,6 @@
     try {
       const meal = await createMeal(newName || 'Meal', cookbook.meals.length === 0);
       newName = '';
-      notify('Meal created');
       navigate(`/meal/${meal.id}`);
     } finally {
       creating = false;
@@ -102,10 +100,7 @@
               class="btn btn-ghost btn-icon"
               aria-label={`Delete ${meal.name}`}
               title="Delete meal"
-              onclick={async () => {
-                await removeMeal(meal.id);
-                notify('Meal deleted');
-              }}
+              onclick={() => removeMeal(meal.id)}
             >
               <Icon name="trash" size={17} />
             </button>

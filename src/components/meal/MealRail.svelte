@@ -14,12 +14,10 @@
     mode: 'cook' | 'shop';
     items: MealDishItem[];
     selectedRecipeId?: string;
-    onRename: (next: string) => void;
     onToggleActive: () => void;
     onSelectRecipe: (recipeId: string) => void;
     onSelectShop: () => void;
     onOpenPicker: () => void;
-    onRemoveRecipe: (recipeId: string) => void;
   }
 
   const {
@@ -28,28 +26,13 @@
     mode,
     items,
     selectedRecipeId,
-    onRename,
     onToggleActive,
     onSelectRecipe,
     onSelectShop,
     onOpenPicker,
-    onRemoveRecipe,
   }: Props = $props();
 
   let detailsEl = $state<HTMLDetailsElement>();
-  let editing = $state(false);
-  let draft = $state('');
-
-  function startEdit(): void {
-    draft = name;
-    editing = true;
-  }
-
-  function commit(): void {
-    editing = false;
-    const trimmed = draft.trim();
-    if (trimmed && trimmed !== name) onRename(trimmed);
-  }
 
   function collapseIfNarrow(): void {
     if (!detailsEl) return;
@@ -69,24 +52,6 @@
   }
 </script>
 
-{#snippet renameForm()}
-  <form
-    class="rename-form"
-    onsubmit={(e) => {
-      e.preventDefault();
-      commit();
-    }}
-  >
-    <input
-      type="text"
-      class="field rename-input"
-      aria-label="Meal name"
-      bind:value={draft}
-      onblur={commit}
-    />
-  </form>
-{/snippet}
-
 <nav class="rail-nav" aria-label={name}>
   <details bind:this={detailsEl} class="rail" {@attach collapse}>
     <summary class="rail-summary">
@@ -97,20 +62,10 @@
     </summary>
 
     <div class="rail-heading">
-      {#if editing}
-        {@render renameForm()}
-      {:else}
-        <h1 class="rail-title-text">{name}</h1>
-      {/if}
+      <h1 class="rail-title-text">{name}</h1>
     </div>
 
     <div class="rail-body">
-      {#if editing}
-        <div class="narrow-rename">
-          {@render renameForm()}
-        </div>
-      {/if}
-
       <div class="rail-actions" role="toolbar" aria-label="Meal actions">
         <button
           type="button"
@@ -143,16 +98,6 @@
         >
           <Icon name="plus" size={19} />
         </button>
-
-        <button
-          type="button"
-          class="btn btn-ghost btn-icon"
-          aria-label="Rename meal"
-          title="Rename meal"
-          onclick={startEdit}
-        >
-          <Icon name="edit" size={17} />
-        </button>
       </div>
 
       <MealRailDishes
@@ -160,7 +105,6 @@
         {selectedRecipeId}
         highlightSelection={mode === 'cook'}
         onSelect={handleSelectRecipe}
-        onRemove={onRemoveRecipe}
       />
     </div>
   </details>
@@ -220,18 +164,6 @@
     font-size: 1.3rem;
   }
 
-  .rename-form {
-    inline-size: 100%;
-  }
-
-  .rename-input {
-    font-family: var(--font-serif);
-    font-size: 1.15rem;
-    font-weight: 650;
-    padding: 0.25rem 0.45rem;
-    min-block-size: 2.3rem;
-  }
-
   .rail-actions {
     display: flex;
     align-items: center;
@@ -260,8 +192,7 @@
       border-inline-end: 1px solid var(--border);
     }
 
-    .rail-summary,
-    .narrow-rename {
+    .rail-summary {
       display: none;
     }
 
@@ -294,10 +225,6 @@
       border-end-start-radius: var(--radius-md);
       border-end-end-radius: var(--radius-md);
       background: var(--surface);
-    }
-
-    .narrow-rename {
-      margin-block-end: 0.5rem;
     }
   }
 </style>

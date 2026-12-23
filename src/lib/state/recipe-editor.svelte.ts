@@ -5,7 +5,6 @@ import { compressAndHashImage } from '$lib/media/image';
 import { parseYieldString } from '$lib/nlp';
 import {
   cookbook,
-  notify,
   removeRecipe,
   saveImage,
   saveRecipe,
@@ -157,7 +156,7 @@ export class RecipeEditorController {
       this.imageHash = img.hash;
       this.markDirty();
     } catch {
-      notify('Could not process photo.', 'error');
+      // Ignore unreadable image files
     }
   }
 
@@ -176,7 +175,6 @@ export class RecipeEditorController {
       this.revision += 1;
     }
     this.markDirty();
-    notify('Parsed into editor');
   }
 
   updateGroup(idx: number, next: RecipeGroup): void {
@@ -212,7 +210,6 @@ export class RecipeEditorController {
       ? cookbook.recipes.find((r) => r.id === this.recipeId)
       : undefined;
     this.applyBase(existing);
-    notify('Draft discarded');
   }
 
   async commitSave(): Promise<string | null> {
@@ -243,10 +240,8 @@ export class RecipeEditorController {
       await saveRecipe(record);
       this.hasActiveDraft = false;
       await clearDraft(this.recipeId);
-      notify('Recipe saved');
       return id;
     } catch {
-      notify('Could not save recipe.', 'error');
       return null;
     } finally {
       this.saving = false;
@@ -259,7 +254,6 @@ export class RecipeEditorController {
     this.hasActiveDraft = false;
     await clearDraft(this.recipeId);
     await removeRecipe(this.recipeId);
-    notify('Recipe deleted');
     return true;
   }
 }

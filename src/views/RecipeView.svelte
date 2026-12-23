@@ -21,6 +21,7 @@
     sessionKeyOverride?: string;
     controlledScale?: number;
     onControlledScaleChange?: (next: number) => void;
+    onStepsChange?: (doneCount: number) => void;
     syncRoute?: boolean;
   }
 
@@ -30,6 +31,7 @@
     sessionKeyOverride,
     controlledScale,
     onControlledScaleChange,
+    onStepsChange,
     syncRoute = true,
   }: Props = $props();
 
@@ -84,6 +86,7 @@
       updatedAt: Date.now(),
     };
     void database.putSession(record);
+    onStepsChange?.(checkedGroupIds.length);
   }
 
   function handleScaleChange(next: number): void {

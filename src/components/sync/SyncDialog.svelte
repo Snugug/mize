@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onDestroy } from 'svelte';
-  import { loadCookbook, notify } from '$lib/state/cookbook.svelte';
+  import { loadCookbook } from '$lib/state/cookbook.svelte';
   import { href } from '$lib/state/router.svelte';
   import { formatCode } from '$lib/sync/code';
   import { renderQrSvg } from '$lib/sync/qr';
@@ -25,6 +25,7 @@
 
   let peerCode = $state('');
   let importing = $state(false);
+  let backupError = $state('');
   let offline = $state(typeof navigator !== 'undefined' && !navigator.onLine);
 
   const onOnline = (): void => {
@@ -76,11 +77,11 @@
   }
 
   async function handleExport(): Promise<void> {
+    backupError = '';
     try {
       await exportRecipeBook();
-      notify('Exported .recipebook');
     } catch {
-      notify('Export failed.', 'error');
+      backupError = 'Export failed.';
     }
   }
 
@@ -89,15 +90,13 @@
     const file = input.files?.[0];
     if (!file) return;
     importing = true;
+    backupError = '';
     try {
-      const res = await importRecipeBook(file);
+      await importRecipeBook(file);
       await loadCookbook();
-      notify(
-        `Merged ${res.recipesMerged} recipes, ${res.mealsMerged} meals`,
-      );
       onClose();
     } catch {
-      notify('Invalid .recipebook file.', 'error');
+      backupError = 'Invalid .recipebook file.';
     } finally {
       importing = false;
       input.value = '';
@@ -186,6 +185,9 @@
 
       <section class="sync-section">
         <h2 class="sec-title">File Backup</h2>
+        {#if backupError}
+          <p class="status-err" role="alert">{backupError}</p>
+        {/if}
         <div class="backup-actions">
           <button type="button" class="btn" onclick={handleExport}>
             <Icon name="download" size={16} />

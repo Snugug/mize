@@ -149,14 +149,28 @@ test.describe('Mise Recipe Web App E2E', () => {
     ).toBeVisible();
     await expect(page.locator('.recipe-view').getByRole('button', { name: 'Edit' })).toBeVisible();
 
-    // Open collapsible <details> rail if narrow viewport; verify menu item has no scale text and switches cleanly
+    // Open collapsible <details> rail if narrow viewport; verify menu item has step counter, no scale, no remove button, no edit button, no toasts
+    await expect(page.locator('.toast')).toHaveCount(0);
     const railDetails = page.locator('details.rail');
     if (!(await railDetails.evaluate((el) => (el as HTMLDetailsElement).open))) {
       await expect(page.locator('summary.rail-summary')).toHaveText('Dinner');
       await page.locator('summary.rail-summary').click();
     }
-    const macBtn = page.locator('.dish-list button.dish-btn', { hasText: 'Lobster Mac & Cheese' });
-    await expect(macBtn).toHaveText('Lobster Mac & Cheese');
+    await expect(page.locator('.rail-actions').getByRole('button', { name: 'Rename meal' })).toHaveCount(0);
+    await expect(page.locator('.rail-list button[aria-label^="Remove"]')).toHaveCount(0);
+    const dressingRow = page.locator('.rail-list button.rail-row', { hasText: 'Brown Butter' });
+    await expect(dressingRow.locator('.rail-row-meta')).toHaveText('0/3');
+    await expect(dressingRow).not.toContainText('2×');
+    // Check off first step and verify live step counter updates to 1/3
+    await page.locator('.cell-proc input[type="checkbox"]').first().check();
+    if (!(await railDetails.evaluate((el) => (el as HTMLDetailsElement).open))) {
+      await page.locator('summary.rail-summary').click();
+    }
+    await expect(dressingRow.locator('.rail-row-meta')).toHaveText('1/3');
+
+    const macBtn = page.locator('.rail-list button.rail-row', { hasText: 'Lobster Mac & Cheese' });
+    await expect(macBtn.locator('.rail-row-title')).toHaveText('Lobster Mac & Cheese');
+    await expect(macBtn.locator('.rail-row-meta')).toHaveText('0/2');
     await macBtn.click();
     await expect(
       page.locator('.recipe-view h1', { hasText: 'Lobster Mac & Cheese' }),

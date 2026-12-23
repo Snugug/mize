@@ -4,43 +4,21 @@
 import { database } from '$lib/db/client';
 import type { ImageRecord, MealRecord, RecipeRecord } from '$lib/types';
 
-export interface ToastItem {
-  id: number;
-  message: string;
-  tone: 'info' | 'error';
-}
-
-let toastCounter = 0;
-
 export const cookbook = $state<{
   ready: boolean;
   recipes: RecipeRecord[];
   meals: MealRecord[];
   draftKeys: string[];
-  toasts: ToastItem[];
   imageUrls: Record<string, string>;
 }>({
   ready: false,
   recipes: [],
   meals: [],
   draftKeys: [],
-  toasts: [],
   imageUrls: {},
 });
 
 const pendingImages = new Set<string>();
-
-export function notify(message: string, tone: 'info' | 'error' = 'info'): void {
-  const id = ++toastCounter;
-  cookbook.toasts = [...cookbook.toasts, { id, message, tone }];
-  setTimeout(() => {
-    cookbook.toasts = cookbook.toasts.filter((t) => t.id !== id);
-  }, 3600);
-}
-
-export function dismissToast(id: number): void {
-  cookbook.toasts = cookbook.toasts.filter((t) => t.id !== id);
-}
 
 export async function loadCookbook(): Promise<void> {
   try {
@@ -60,7 +38,6 @@ export async function loadCookbook(): Promise<void> {
       if (r.imageHash) void ensureImageUrl(r.imageHash);
     }
   } catch {
-    notify('Could not open local recipe database.', 'error');
     cookbook.ready = true;
   }
 }
