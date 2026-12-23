@@ -176,3 +176,59 @@ export function formatTimeSpan(span?: TimeSpan): string {
   }
   return formatSingleMinutes(span.minMinutes);
 }
+
+/**
+ * Format a TimeSpan for an editable manual time input (minutes, supporting ranges like "50–60").
+ */
+export function formatTimeSpanInput(span?: TimeSpan): string {
+  if (!span) return '';
+  const min = Math.round(span.minMinutes * 100) / 100;
+  if (span.maxMinutes !== undefined && span.maxMinutes > span.minMinutes) {
+    const max = Math.round(span.maxMinutes * 100) / 100;
+    return `${min}–${max}`;
+  }
+  return String(min);
+}
+
+/**
+ * Parse a manual time input such as "15", "20-25", "50–60 min", or "1-1.5 hr".
+ * Bare numbers default to minutes.
+ */
+export function parseTimeSpanInput(raw: string): TimeSpan | undefined {
+  const trimmed = raw.trim();
+  if (!trimmed) return undefined;
+
+  const withUnit = parseSingleSpanText(trimmed);
+  if (withUnit) return withUnit;
+
+  const bareRange = trimmed.match(
+    /^(\d+(?:\.\d+)?)\s*(?:–|—|-|\bto\b)\s*(\d+(?:\.\d+)?)$/i,
+  );
+  if (bareRange) {
+    const min = Number(bareRange[1]);
+    const max = Number(bareRange[2]);
+    if (Number.isFinite(min) && min > 0) {
+      return Number.isFinite(max) && max > min
+        ? { minMinutes: min, maxMinutes: max }
+        : { minMinutes: min };
+    }
+  }
+
+  const bareSingle = trimmed.match(/^(\d+(?:\.\d+)?)$/);
+  if (bareSingle) {
+    const min = Number(bareSingle[1]);
+    if (Number.isFinite(min) && min > 0) return { minMinutes: min };
+  }
+
+  return undefined;
+}
+
+/**
+ * Split a step's procedure prose into checkable non-empty lines, stripping leading bullets.
+ */
+export function splitProcedureLines(procedure: string): string[] {
+  return procedure
+    .split(/\r?\n/)
+    .map((line) => line.trim().replace(/^[-*•]\s+/, ''))
+    .filter(Boolean);
+}

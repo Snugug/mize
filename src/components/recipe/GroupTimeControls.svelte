@@ -1,6 +1,10 @@
 <script lang="ts">
-  import { formatTimeSpan } from '$lib/nlp';
-  import type { GroupTimes, TimeSpan } from '$lib/types';
+  import {
+    formatTimeSpan,
+    formatTimeSpanInput,
+    parseTimeSpanInput,
+  } from '$lib/nlp';
+  import type { GroupTimes } from '$lib/types';
 
   interface Props {
     times: GroupTimes;
@@ -11,12 +15,14 @@
   const { times, onUpdate, onResetAuto }: Props = $props();
   let editing = $state(false);
 
-  function setMinutes(kind: 'active' | 'inactive' | 'rest', rawVal: string): void {
-    const num = Number(rawVal);
+  function setTimeField(
+    kind: 'active' | 'inactive' | 'rest',
+    rawVal: string,
+  ): void {
     const next: GroupTimes = { ...times, manual: true };
-    if (Number.isFinite(num) && num > 0) {
-      const span: TimeSpan = { minMinutes: num };
-      next[kind] = span;
+    const parsed = parseTimeSpanInput(rawVal);
+    if (parsed) {
+      next[kind] = parsed;
     } else {
       delete next[kind];
     }
@@ -70,34 +76,37 @@
     <label class="mini-field">
       <span>Active (min)</span>
       <input
-        type="number"
+        type="text"
+        inputmode="text"
         class="field tabular"
-        min="0"
-        value={times.active?.minMinutes ?? ''}
+        placeholder="15 or 10–15"
+        value={formatTimeSpanInput(times.active)}
         onchange={(e) =>
-          setMinutes('active', (e.currentTarget as HTMLInputElement).value)}
+          setTimeField('active', (e.currentTarget as HTMLInputElement).value)}
       />
     </label>
     <label class="mini-field">
       <span>Inactive (min)</span>
       <input
-        type="number"
+        type="text"
+        inputmode="text"
         class="field tabular"
-        min="0"
-        value={times.inactive?.minMinutes ?? ''}
+        placeholder="30 or 50–60"
+        value={formatTimeSpanInput(times.inactive)}
         onchange={(e) =>
-          setMinutes('inactive', (e.currentTarget as HTMLInputElement).value)}
+          setTimeField('inactive', (e.currentTarget as HTMLInputElement).value)}
       />
     </label>
     <label class="mini-field">
       <span>Rest (min)</span>
       <input
-        type="number"
+        type="text"
+        inputmode="text"
         class="field tabular"
-        min="0"
-        value={times.rest?.minMinutes ?? ''}
+        placeholder="10 or 10–15"
+        value={formatTimeSpanInput(times.rest)}
         onchange={(e) =>
-          setMinutes('rest', (e.currentTarget as HTMLInputElement).value)}
+          setTimeField('rest', (e.currentTarget as HTMLInputElement).value)}
       />
     </label>
   </div>

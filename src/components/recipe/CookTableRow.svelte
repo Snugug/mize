@@ -1,25 +1,29 @@
 <script lang="ts">
-  import { formatTimeSpan, scaleIngredient } from '$lib/nlp';
+  import {
+    formatTimeSpan,
+    scaleIngredient,
+    splitProcedureLines,
+  } from '$lib/nlp';
   import type { RecipeGroup } from '$lib/types';
 
   interface Props {
     group: RecipeGroup;
     index: number;
     scale: number;
-    done: boolean;
     checkedIngSet: Set<string>;
+    checkedStepSet: Set<string>;
     onToggleIngredient: (id: string) => void;
-    onToggleGroup: (id: string) => void;
+    onToggleStepLine: (key: string) => void;
   }
 
   const {
     group,
     index,
     scale,
-    done,
     checkedIngSet,
+    checkedStepSet,
     onToggleIngredient,
-    onToggleGroup,
+    onToggleStepLine,
   }: Props = $props();
 
   const items = $derived(
@@ -29,21 +33,32 @@
       checked: checkedIngSet.has(ing.id),
     })),
   );
+
+  const procedureRows = $derived(
+    splitProcedureLines(group.procedure).map((text, lineIdx) => {
+      const key = `${group.id}:${lineIdx}`;
+      return { key, text, checked: checkedStepSet.has(key) };
+    }),
+  );
+
+  const allDone = $derived(
+    procedureRows.length > 0 && procedureRows.every((row) => row.checked),
+  );
 </script>
 
-<tr class={[done && 'group-done']}>
+<tr class={[allDone && 'group-done']}>
   <td class="cell-ing" data-label="Ingredients">
     {#if items.length > 0}
-      <ul class="ing-list">
+      <ul class="check-list">
         {#each items as row (row.id)}
-          <li class={['ing-item', row.checked && 'checked']}>
+          <li class={['check-item', row.checked && 'checked']}>
             <label class="check-row">
               <input
                 type="checkbox"
                 checked={row.checked}
                 onchange={() => onToggleIngredient(row.id)}
               />
-              <span class="ing-text">
+              <span class="row-text">
                 {#if row.scaled.quantityText}<strong class="qty tabular">{row.scaled.quantityText}</strong>{' '}{/if}<span>{row.scaled.nameText}</span>{#if row.scaled.prepText}<span class="prep">, {row.scaled.prepText}</span>{/if}
               </span>
             </label>
@@ -57,16 +72,9 @@
 
   <td class="cell-proc" data-label="Procedure">
     <div class="proc-head">
-      <label class="step-check">
-        <input
-          type="checkbox"
-          checked={done}
-          onchange={() => onToggleGroup(group.id)}
-        />
-        <span class="step-label">
-          {group.title ? `${index + 1}. ${group.title}` : `Step ${index + 1}`}
-        </span>
-      </label>
+      <span class="step-label">
+        {group.title ? `${index + 1}. ${group.title}` : `Step ${index + 1}`}
+      </span>
 
       <div class="time-pills">
         {#if group.times.active}
@@ -87,7 +95,24 @@
       </div>
     </div>
 
-    <p class="proc-text">{group.procedure}</p>
+    {#if procedureRows.length > 0}
+      <ul class="check-list">
+        {#each procedureRows as step (step.key)}
+          <li class={['check-item', step.checked && 'checked']}>
+            <label class="check-row">
+              <input
+                type="checkbox"
+                checked={step.checked}
+                onchange={() => onToggleStepLine(step.key)}
+              />
+              <span class="row-text proc-line">{step.text}</span>
+            </label>
+          </li>
+        {/each}
+      </ul>
+    {:else}
+      <span class="no-ing">—</span>
+    {/if}
   </td>
 </tr>
 
@@ -106,7 +131,7 @@
     background: color-mix(in srgb, var(--surface-subtle) 45%, var(--surface));
   }
 
-  .ing-list {
+  .check-list {
     list-style: none;
     margin: 0;
     padding: 0;
@@ -114,8 +139,7 @@
     gap: 0.45rem;
   }
 
-  .check-row,
-  .step-check {
+  .check-row {
     display: flex;
     align-items: flex-start;
     gap: 0.6rem;
@@ -132,22 +156,26 @@
     cursor: pointer;
   }
 
-  .ing-text {
-    line-height: 1.4;
+  .row-text {
+    line-height: 1.45;
+  }
+
+  .proc-line {
+    line-height: 1.55;
+    color: var(--ink);
   }
 
   .qty {
     color: var(--ink);
-    margin-inline-end: 0.25rem;
   }
 
   .prep {
     color: var(--ink-muted);
   }
 
-  .ing-item.checked .ing-text,
-  .ing-item.checked .qty,
-  .ing-item.checked .prep {
+  .check-item.checked .row-text,
+  .check-item.checked .qty,
+  .check-item.checked .prep {
     text-decoration: line-through;
     color: var(--ink-faint);
   }
@@ -177,13 +205,6 @@
     gap: 0.35rem;
   }
 
-  .proc-text {
-    white-space: pre-line;
-    line-height: 1.6;
-    color: var(--ink);
-  }
-
-  tr.group-done .proc-text,
   tr.group-done .step-label {
     color: var(--ink-faint);
     text-decoration: line-through;
@@ -212,8 +233,7 @@
       border-block-end: 1px dashed var(--border);
     }
 
-    .check-row,
-    .step-check {
+    .check-row {
       min-block-size: 2.5rem;
       align-items: center;
     }

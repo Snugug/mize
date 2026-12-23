@@ -134,15 +134,33 @@ test.describe('Mise Recipe Web App E2E', () => {
   }) => {
     await page.goto('/');
 
-    // Create a quick recipe
+    // Create a quick recipe with multi-line procedure and manual range time
     await page.getByRole('button', { name: 'New Recipe' }).first().click();
+    await expect(page.getByRole('button', { name: 'Add Step', exact: true })).toBeVisible();
     await page.getByLabel('Recipe Name').fill('Tamago Egg Sandwiches');
     await page.getByLabel('Yield').fill('4 sandwiches');
     await page.locator('textarea[id^="ing-"]').fill('8 large eggs\n2 tbsp mirin');
-    await page.locator('textarea[id^="proc-"]').fill('Whisk eggs for 2 minutes. Bake for 35 minutes, then cool for 10 minutes.');
+    await page
+      .locator('textarea[id^="proc-"]')
+      .fill('Preheat oven to 300°F.\nWhisk eggs for 2 minutes.\nBake for 30–40 minutes, then cool for 10 minutes.');
+
+    // Override active time with a manual range
+    await page.locator('.time-toggle').click();
+    await page.getByLabel('Active (min)', { exact: true }).fill('5–10');
+    await page.getByLabel('Active (min)', { exact: true }).press('Tab');
+    await expect(page.locator('.time-toggle')).toContainText('Active 5 min–10 min');
+
     await page.getByRole('button', { name: 'Save' }).click();
 
     await expect(page.getByRole('heading', { name: 'Tamago Egg Sandwiches' })).toBeVisible();
+    await expect(page.locator('.hero')).toContainText('Active 5 min–10 min');
+
+    // Multi-line procedure renders one checkbox per newline
+    const procCheckboxes = page.locator('.cell-proc input[type="checkbox"]');
+    await expect(procCheckboxes).toHaveCount(3);
+    await procCheckboxes.first().check();
+    await expect(procCheckboxes.first()).toBeChecked();
+    await expect(procCheckboxes.nth(1)).not.toBeChecked();
 
     // Layout stability check: toggling Cook -> Shop -> Cook and checking an item does not shift toolbar vertically
     const toolbarBefore = await page.locator('.toolbar').boundingBox();

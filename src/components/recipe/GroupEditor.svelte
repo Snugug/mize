@@ -67,7 +67,7 @@
   }
 </script>
 
-<section class="group-card" aria-label={`Step group ${index + 1}`}>
+<section class="group-card" aria-label={`Step ${index + 1}`}>
   <header class="group-head">
     <span class="step-num tabular">{index + 1}</span>
     <input

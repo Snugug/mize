@@ -81,10 +81,10 @@
           {group}
           index={idx}
           {scale}
-          done={checkedGrpSet.has(group.id)}
           {checkedIngSet}
+          checkedStepSet={checkedGrpSet}
           {onToggleIngredient}
-          {onToggleGroup}
+          onToggleStepLine={onToggleGroup}
         />
       {/each}
     </tbody>

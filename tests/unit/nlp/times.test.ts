@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { formatTimeSpan, parseProcedureTimes, sumRecipeTimes } from '$lib/nlp/times';
+import {
+  formatTimeSpan,
+  formatTimeSpanInput,
+  parseProcedureTimes,
+  parseTimeSpanInput,
+  splitProcedureLines,
+  sumRecipeTimes,
+} from '$lib/nlp/times';
 import type { RecipeGroup } from '$lib/types';
 
 describe('parseProcedureTimes', () => {
@@ -72,5 +79,31 @@ describe('parseProcedureTimes', () => {
     expect(totals.rest).toEqual({ minMinutes: 10 });
     expect(formatTimeSpan(totals.active)).toBe('15 min');
     expect(formatTimeSpan(totals.inactive)).toBe('1 hr 5 min–1 hr 15 min');
+  });
+
+  it('parses and formats manual single and range time inputs', () => {
+    expect(parseTimeSpanInput('15')).toEqual({ minMinutes: 15 });
+    expect(parseTimeSpanInput('20-25')).toEqual({ minMinutes: 20, maxMinutes: 25 });
+    expect(parseTimeSpanInput('50–60 min')).toEqual({ minMinutes: 50, maxMinutes: 60 });
+    expect(parseTimeSpanInput('1-1.5 hr')).toEqual({ minMinutes: 60, maxMinutes: 90 });
+    expect(parseTimeSpanInput('')).toBeUndefined();
+
+    expect(formatTimeSpanInput({ minMinutes: 15 })).toBe('15');
+    expect(formatTimeSpanInput({ minMinutes: 50, maxMinutes: 60 })).toBe('50–60');
+  });
+
+  it('parses fractional hour ranges in procedure prose', () => {
+    const res = parseProcedureTimes('Braise for 1½–2 hours until tender.');
+    expect(res.inactive).toEqual({ minMinutes: 90, maxMinutes: 120 });
+  });
+
+  it('splits multiline procedures into individual checkable lines', () => {
+    expect(
+      splitProcedureLines('- Preheat oven to 375°F.\n\n* Sauté onions.\nBake until golden.'),
+    ).toEqual([
+      'Preheat oven to 375°F.',
+      'Sauté onions.',
+      'Bake until golden.',
+    ]);
   });
 });

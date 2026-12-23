@@ -236,7 +236,7 @@
       onclick={() => (groups = [...groups, emptyGroup()])}
     >
       <Icon name="plus" size={16} />
-      <span>Add Step Group</span>
+      <span>Add Step</span>
     </button>
 
     {#if recipeId}
