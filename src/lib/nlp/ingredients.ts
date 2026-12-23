@@ -181,23 +181,39 @@ function splitNameAndPrep(body: string): { name: string; prep?: string } {
 }
 
 /**
- * Parse a single natural-language ingredient line into a structured IngredientItem.
+ * Split an ingredient line on top-level " or " only where the following clause starts
+ * with its own numeric amount (e.g. "2 tbsp butter or 3 tbsp olive oil").
+ * Shared-quantity alternatives like "8 oz radiatore or cascatelli pasta" stay intact.
  */
-export function parseIngredientLine(
-  rawInput: string,
-  id: string = crypto.randomUUID(),
-): IngredientItem {
-  const raw = rawInput.trim().replace(/^[-*•]\s+/, '');
-  if (!raw) {
-    return {
-      id,
-      raw: '',
-      name: '',
-      canonicalKey: '',
-      scalable: false,
-    };
+function splitQuantifiedAlternatives(raw: string): string[] {
+  const parts: string[] = [];
+  let depth = 0;
+  let start = 0;
+
+  for (let i = 0; i < raw.length; i++) {
+    const ch = raw[i];
+    if (ch === '(') depth += 1;
+    else if (ch === ')' && depth > 0) depth -= 1;
+
+    if (depth === 0) {
+      const slice = raw.slice(i);
+      const orMatch = slice.match(/^(\s+or\s+)/i);
+      if (orMatch) {
+        const after = raw.slice(i + orMatch[1].length).trimStart();
+        if (AMOUNT_RE.test(after)) {
+          parts.push(raw.slice(start, i).trim());
+          start = i + orMatch[1].length;
+          i = start - 1;
+        }
+      }
+    }
   }
 
+  parts.push(raw.slice(start).trim());
+  return parts.filter(Boolean);
+}
+
+function parseSingleBranch(raw: string, id: string): IngredientItem {
   let amount: AmountRange | undefined;
   let rest = raw;
 
@@ -206,16 +222,16 @@ export function parseIngredientLine(
     const min = parseNumberToken(amtMatch[1]);
     const max = amtMatch[2] ? parseNumberToken(amtMatch[2]) : undefined;
     if (Number.isFinite(min) && min > 0) {
-      amount = max !== undefined && Number.isFinite(max) && max > min
-        ? { min, max }
-        : { min };
+      amount =
+        max !== undefined && Number.isFinite(max) && max > min
+          ? { min, max }
+          : { min };
       rest = raw.slice(amtMatch[0].length).trimStart();
     }
   }
 
   let unit: string | undefined;
   if (amount) {
-    // Handle metric glued directly to number like "700g mushrooms"
     const extracted = extractLeadingUnit(rest);
     unit = extracted.unit;
     rest = extracted.after.trim();
@@ -237,6 +253,48 @@ export function parseIngredientLine(
     ...(prep ? { prep } : {}),
     canonicalKey,
     scalable: !nonScalable,
+  };
+}
+
+/**
+ * Parse a single natural-language ingredient line into a structured IngredientItem,
+ * supporting quantified either/or alternatives (e.g. "2 tbsp butter or 3 tbsp olive oil").
+ */
+export function parseIngredientLine(
+  rawInput: string,
+  id: string = crypto.randomUUID(),
+): IngredientItem {
+  const raw = rawInput.trim().replace(/^[-*•]\s+/, '');
+  if (!raw) {
+    return {
+      id,
+      raw: '',
+      name: '',
+      canonicalKey: '',
+      scalable: false,
+    };
+  }
+
+  const branches = splitQuantifiedAlternatives(raw);
+  if (branches.length <= 1) {
+    return parseSingleBranch(raw, id);
+  }
+
+  const parsedBranches = branches.map((b, idx) =>
+    parseSingleBranch(b, idx === 0 ? id : `${id}:alt:${idx}`),
+  );
+  const [primary, ...alternatives] = parsedBranches;
+  const canonicalKey = parsedBranches
+    .map((b) => b.canonicalKey)
+    .filter(Boolean)
+    .sort()
+    .join(' || ');
+
+  return {
+    ...primary,
+    raw,
+    canonicalKey: canonicalKey || primary.canonicalKey,
+    alternatives,
   };
 }
 

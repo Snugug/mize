@@ -63,4 +63,33 @@ describe('aggregateIngredients', () => {
     expect(rows).toHaveLength(1);
     expect(rows[0].amountSummary).toBe('200 g + 2 cups');
   });
+
+  it('preserves and sums either/or ingredient choices cleanly for shopping', () => {
+    const rows = aggregateIngredients([
+      {
+        recipeName: 'Dressing',
+        scale: 1,
+        ingredients: [
+          parseIngredientLine('2 tbsp unsalted butter or 3 tbsp olive oil'),
+          parseIngredientLine('4 tbsp unsalted butter'),
+        ],
+      },
+      {
+        recipeName: 'Side',
+        scale: 1,
+        ingredients: [
+          parseIngredientLine('2 tbsp unsalted butter or 3 tbsp olive oil'),
+        ],
+      },
+    ]);
+
+    const choice = rows.find((r) => r.canonicalKey.includes('||'));
+    expect(choice).toBeDefined();
+    expect(choice?.alternatives).toHaveLength(2);
+    expect(choice?.displayName).toBe('¼ cup unsalted butter or 6 tbsp olive oil');
+    expect(choice?.sources).toEqual(['Dressing', 'Side']);
+
+    const plainButter = rows.find((r) => r.canonicalKey === 'unsalted butter');
+    expect(plainButter?.amountSummary).toBe('¼ cup');
+  });
 });

@@ -105,7 +105,7 @@
                   onchange={() => onToggleIngredient(row.id)}
                 />
                 <span class="row-text">
-                  {#if row.scaled.quantityText}<strong class="qty tabular">{row.scaled.quantityText}</strong>{' '}{/if}<span>{row.scaled.nameText}</span>{#if row.scaled.prepText}<span class="prep">, {row.scaled.prepText}</span>{/if}
+                  {#if row.scaled.quantityText}<strong class="qty tabular">{row.scaled.quantityText}</strong>{' '}{/if}<span>{row.scaled.nameText}</span>{#if row.scaled.prepText}<span class="prep">, {row.scaled.prepText}</span>{/if}{#if row.scaled.alternatives}{#each row.scaled.alternatives as alt}{' '}<em class="or-sep">or</em>{' '}{#if alt.quantityText}<strong class="qty tabular">{alt.quantityText}</strong>{' '}{/if}<span>{alt.nameText}</span>{#if alt.prepText}<span class="prep">, {alt.prepText}</span>{/if}{/each}{/if}
                 </span>
               </label>
             </li>
@@ -222,6 +222,11 @@
   }
 
   .prep {
+    color: var(--ink-muted);
+  }
+
+  .or-sep {
+    font-style: italic;
     color: var(--ink-muted);
   }
 

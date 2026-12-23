@@ -89,4 +89,21 @@ describe('parseIngredientLine', () => {
     expect(items[0].unit).toBe('cup');
     expect(items[1].amount).toEqual({ min: 5 });
   });
+
+  it('parses either/or ingredients with separate quantities and shared quantities', () => {
+    const separate = parseIngredientLine('2 tbsp unsalted butter or 3 tbsp olive oil');
+    expect(separate.amount).toEqual({ min: 2 });
+    expect(separate.unit).toBe('tbsp');
+    expect(separate.name).toBe('unsalted butter');
+    expect(separate.alternatives).toHaveLength(1);
+    expect(separate.alternatives?.[0].amount).toEqual({ min: 3 });
+    expect(separate.alternatives?.[0].unit).toBe('tbsp');
+    expect(separate.alternatives?.[0].name).toBe('olive oil');
+
+    const shared = parseIngredientLine('8 oz dried radiatore or cascatelli pasta');
+    expect(shared.amount).toEqual({ min: 8 });
+    expect(shared.unit).toBe('oz');
+    expect(shared.name).toBe('dried radiatore or cascatelli pasta');
+    expect(shared.alternatives).toBeUndefined();
+  });
 });

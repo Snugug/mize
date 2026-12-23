@@ -57,10 +57,18 @@
               onchange={() => onToggle(item.canonicalKey)}
             />
             <span class="shop-amount tabular">
-              {item.amountSummary || '—'}
+              {item.alternatives ? 'Either' : item.amountSummary || '—'}
             </span>
             <span class="shop-name">
-              <span>{item.displayName}</span>
+              {#if item.alternatives}
+                <span class="alt-choice">
+                  {#each item.alternatives as alt, i}
+                    {#if i > 0}{' '}<em class="or-sep">or</em>{' '}{/if}{#if alt.amountSummary}<strong class="alt-qty tabular">{alt.amountSummary}</strong>{' '}{/if}{alt.displayName}
+                  {/each}
+                </span>
+              {:else}
+                <span>{item.displayName}</span>
+              {/if}
               {#if showSources && item.sources.length > 0}
                 <span class="sources">{item.sources.join(' · ')}</span>
               {/if}
@@ -146,6 +154,15 @@
   .sources {
     font-size: 0.78rem;
     color: var(--ink-faint);
+  }
+
+  .alt-qty {
+    color: var(--accent);
+  }
+
+  .or-sep {
+    font-style: italic;
+    color: var(--ink-muted);
   }
 
   .shop-row.done .shop-amount,

@@ -84,4 +84,13 @@ describe('scaling and fraction formatting', () => {
       'Add 2 c stock and bake at 350°F.',
     );
   });
+
+  it('scales both sides of either/or ingredients with separate amounts', () => {
+    const item = parseIngredientLine('2 tbsp unsalted butter or 3 tbsp olive oil');
+    const doubled = scaleIngredient(item, 2);
+    expect(doubled.fullText).toBe('¼ cup unsalted butter or 6 tbsp olive oil');
+    expect(doubled.alternatives).toHaveLength(1);
+    expect(doubled.alternatives?.[0].quantityText).toBe('6 tbsp');
+    expect(doubled.alternatives?.[0].nameText).toBe('olive oil');
+  });
 });

@@ -24,6 +24,7 @@ export interface IngredientItem {
   prep?: string;
   canonicalKey: string;
   scalable: boolean;
+  alternatives?: IngredientItem[];
 }
 
 export interface TimeSpan {
@@ -136,12 +137,18 @@ export interface ScaledIngredientDisplay {
   nameText: string;
   prepText?: string;
   fullText: string;
+  alternatives?: ScaledIngredientDisplay[];
 }
 
 export interface AggregatedSegment {
   amount?: AmountRange;
   unit?: string;
   text: string;
+}
+
+export interface AggregatedAlternative {
+  amountSummary: string;
+  displayName: string;
 }
 
 export interface AggregatedIngredient {
@@ -151,6 +158,7 @@ export interface AggregatedIngredient {
   amountSummary: string;
   notes: string[];
   sources: string[];
+  alternatives?: AggregatedAlternative[];
 }
 
 export interface SyncIndex {

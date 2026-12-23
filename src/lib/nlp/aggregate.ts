@@ -1,7 +1,9 @@
 /**
- * Ingredient grouping and unit-aware summation for Recipe Shop View and Meal Shop View.
+ * Ingredient grouping and unit-aware summation for Recipe Shop View and Meal Shop View,
+ * including quantified either/or choices ("2 tbsp butter or 3 tbsp olive oil").
  */
 import type {
+  AggregatedAlternative,
   AggregatedIngredient,
   AggregatedSegment,
   IngredientItem,
@@ -22,6 +24,11 @@ interface BucketEntry {
     { family: UnitFamily | 'unitless'; unit?: string; min: number; max: number }
   >;
   notes: Set<string>;
+  sources: Set<string>;
+}
+
+interface ChoiceBucket {
+  branches: Map<string, BucketEntry>;
   sources: Set<string>;
 }
 
@@ -78,6 +85,54 @@ function addToBucket(
   }
 }
 
+function summarizeBucket(bucket: BucketEntry): {
+  segments: AggregatedSegment[];
+  amountSummary: string;
+  notes: string[];
+} {
+  const segments: AggregatedSegment[] = [];
+
+  for (const sum of bucket.familySums.values()) {
+    const hasRange = sum.max > sum.min + 1e-6;
+    if (sum.family !== 'count' && sum.family !== 'unitless') {
+      const chosen = chooseDisplayUnit(
+        sum.family,
+        sum.min,
+        hasRange ? sum.max : undefined,
+      );
+      const text = formatAmountAndUnit(chosen.min, chosen.max, chosen.unit);
+      segments.push({
+        amount: hasRange
+          ? { min: chosen.min, max: chosen.max }
+          : { min: chosen.min },
+        unit: chosen.unit,
+        text,
+      });
+    } else {
+      const text = formatAmountAndUnit(
+        sum.min,
+        hasRange ? sum.max : undefined,
+        sum.unit,
+      );
+      segments.push({
+        amount: hasRange ? { min: sum.min, max: sum.max } : { min: sum.min },
+        unit: sum.unit,
+        text,
+      });
+    }
+  }
+
+  const notes = [...bucket.notes];
+  const amountSummary =
+    segments.length > 0
+      ? segments.map((s) => s.text).join(' + ')
+      : notes.includes('to taste')
+        ? 'to taste'
+        : '';
+
+  return { segments, amountSummary, notes };
+}
+
 /**
  * Group identical ingredients across one or more recipes and sum compatible units.
  */
@@ -85,11 +140,38 @@ export function aggregateIngredients(
   sources: AggregationSource[],
 ): AggregatedIngredient[] {
   const buckets = new Map<string, BucketEntry>();
+  const choices = new Map<string, ChoiceBucket>();
 
   for (const src of sources) {
     for (const item of src.ingredients) {
       const key = item.canonicalKey || item.raw.toLowerCase();
       if (!key) continue;
+
+      if (item.alternatives && item.alternatives.length > 0) {
+        let choice = choices.get(key);
+        if (!choice) {
+          choice = { branches: new Map(), sources: new Set() };
+          choices.set(key, choice);
+        }
+        choice.sources.add(src.recipeName);
+
+        const allBranches = [item, ...item.alternatives];
+        for (const branch of allBranches) {
+          const bKey = branch.canonicalKey || branch.name.toLowerCase();
+          let bBucket = choice.branches.get(bKey);
+          if (!bBucket) {
+            bBucket = {
+              displayName: branch.name || branch.raw,
+              familySums: new Map(),
+              notes: new Set(),
+              sources: new Set(),
+            };
+            choice.branches.set(bKey, bBucket);
+          }
+          addToBucket(bBucket, branch, src.scale);
+        }
+        continue;
+      }
 
       let bucket = buckets.get(key);
       if (!bucket) {
@@ -110,46 +192,7 @@ export function aggregateIngredients(
   const results: AggregatedIngredient[] = [];
 
   for (const [canonicalKey, bucket] of buckets) {
-    const segments: AggregatedSegment[] = [];
-
-    for (const sum of bucket.familySums.values()) {
-      const hasRange = sum.max > sum.min + 1e-6;
-      if (sum.family !== 'count' && sum.family !== 'unitless') {
-        const chosen = chooseDisplayUnit(
-          sum.family,
-          sum.min,
-          hasRange ? sum.max : undefined,
-        );
-        const text = formatAmountAndUnit(chosen.min, chosen.max, chosen.unit);
-        segments.push({
-          amount: hasRange
-            ? { min: chosen.min, max: chosen.max }
-            : { min: chosen.min },
-          unit: chosen.unit,
-          text,
-        });
-      } else {
-        const text = formatAmountAndUnit(
-          sum.min,
-          hasRange ? sum.max : undefined,
-          sum.unit,
-        );
-        segments.push({
-          amount: hasRange ? { min: sum.min, max: sum.max } : { min: sum.min },
-          unit: sum.unit,
-          text,
-        });
-      }
-    }
-
-    const notes = [...bucket.notes];
-    const amountSummary =
-      segments.length > 0
-        ? segments.map((s) => s.text).join(' + ')
-        : notes.includes('to taste')
-          ? 'to taste'
-          : '';
-
+    const { segments, amountSummary, notes } = summarizeBucket(bucket);
     results.push({
       canonicalKey,
       displayName: bucket.displayName,
@@ -157,6 +200,30 @@ export function aggregateIngredients(
       amountSummary,
       notes,
       sources: [...bucket.sources],
+    });
+  }
+
+  for (const [canonicalKey, choice] of choices) {
+    const alternatives: AggregatedAlternative[] = [];
+    for (const bBucket of choice.branches.values()) {
+      const { amountSummary } = summarizeBucket(bBucket);
+      alternatives.push({
+        amountSummary,
+        displayName: bBucket.displayName,
+      });
+    }
+    const displayName = alternatives
+      .map((a) => `${a.amountSummary} ${a.displayName}`.trim())
+      .join(' or ');
+
+    results.push({
+      canonicalKey,
+      displayName,
+      segments: [],
+      amountSummary: 'Choice',
+      notes: [],
+      sources: [...choice.sources],
+      alternatives,
     });
   }
 

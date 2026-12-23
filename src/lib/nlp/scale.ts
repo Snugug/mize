@@ -95,7 +95,7 @@ export function formatAmountAndUnit(
   return `${numStr} ${label}`;
 }
 
-export function scaleIngredient(
+function scaleSingleItem(
   item: IngredientItem,
   scale: number,
 ): ScaledIngredientDisplay {
@@ -121,6 +121,26 @@ export function scaleIngredient(
     nameText: item.name,
     prepText: item.prep,
     fullText,
+  };
+}
+
+export function scaleIngredient(
+  item: IngredientItem,
+  scale: number,
+): ScaledIngredientDisplay {
+  const primary = scaleSingleItem(item, scale);
+  if (!item.alternatives || item.alternatives.length === 0) {
+    return primary;
+  }
+
+  const scaledAlts = item.alternatives.map((alt) => scaleSingleItem(alt, scale));
+  const fullText = [primary.fullText, ...scaledAlts.map((a) => a.fullText)].join(
+    ' or ',
+  );
+  return {
+    ...primary,
+    fullText,
+    alternatives: scaledAlts,
   };
 }
 

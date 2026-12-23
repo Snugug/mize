@@ -172,7 +172,9 @@ test.describe('Mise Recipe Web App E2E', () => {
     await page.getByLabel('Recipe Name').fill('Tamago Egg Sandwiches');
     await page.getByLabel('Yield').fill('4 sandwiches');
     await page.getByLabel('Step 1 title').fill('Egg Custard');
-    await page.locator('textarea[id^="ing-"]').fill('8 large eggs\n2 tbsp mirin');
+    await page
+      .locator('textarea[id^="ing-"]')
+      .fill('8 large eggs\n2 tbsp mirin\n2 tbsp unsalted butter or 3 tbsp olive oil');
     await page
       .locator('textarea[id^="proc-"]')
       .fill('Preheat oven to 300F (150 C).\nWhisk eggs with 2.5 tbsp dashi and 1 1/2 tbsp mirin for 2 minutes.\nBake for 30–40 minutes, then cool for 10 minutes.');
@@ -222,6 +224,16 @@ test.describe('Mise Recipe Web App E2E', () => {
     expect(toolbarBefore).not.toBeNull();
     expect(toolbarAfterScale).not.toBeNull();
     expect(Math.abs(toolbarBefore!.y - toolbarAfterScale!.y)).toBeLessThanOrEqual(1);
+
+    // Either/or ingredient scales both sides in Cook View and appears as a choice in Shop View
+    await expect(page.locator('.cell-ing')).toContainText(
+      '¼ cup unsalted butter or 6 tbsp olive oil',
+    );
+    await page.getByRole('tab', { name: 'Shop' }).click();
+    const eitherRow = page.locator('.shop-row', { hasText: 'unsalted butter' });
+    await expect(eitherRow).toContainText('Either');
+    await expect(eitherRow).toContainText('¼ cup unsalted butter or 6 tbsp olive oil');
+    await page.getByRole('tab', { name: 'Cook' }).click();
 
     // Check Sync & Backup dialog opens cleanly with code + QR SVG
     await page.getByRole('button', { name: 'Sync and Backup' }).click();
