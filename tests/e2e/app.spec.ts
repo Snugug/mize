@@ -159,18 +159,21 @@ test.describe('Mise Recipe Web App E2E', () => {
     await expect(page.locator('.rail-actions').getByRole('button', { name: 'Rename meal' })).toHaveCount(0);
     await expect(page.locator('.rail-list button[aria-label^="Remove"]')).toHaveCount(0);
     const dressingRow = page.locator('.rail-list button.rail-row', { hasText: 'Brown Butter' });
-    await expect(dressingRow.locator('.rail-row-meta')).toHaveText('0/3');
+    await expect(dressingRow.locator('.step-count')).toHaveText('0/3');
+    await expect(dressingRow.locator('progress.step-progress')).toHaveAttribute('value', '0');
     await expect(dressingRow).not.toContainText('2×');
-    // Check off first step and verify live step counter updates to 1/3
+    // Check off first step and verify live step counter & progress bar update to 1/3
     await page.locator('.cell-proc input[type="checkbox"]').first().check();
     if (!(await railDetails.evaluate((el) => (el as HTMLDetailsElement).open))) {
       await page.locator('summary.rail-summary').click();
     }
-    await expect(dressingRow.locator('.rail-row-meta')).toHaveText('1/3');
+    await expect(dressingRow.locator('.step-count')).toHaveText('1/3');
+    await expect(dressingRow.locator('progress.step-progress')).toHaveAttribute('value', '1');
+    await expect(dressingRow.locator('progress.step-progress')).toHaveAttribute('max', '3');
 
     const macBtn = page.locator('.rail-list button.rail-row', { hasText: 'Lobster Mac & Cheese' });
     await expect(macBtn.locator('.rail-row-title')).toHaveText('Lobster Mac & Cheese');
-    await expect(macBtn.locator('.rail-row-meta')).toHaveText('0/2');
+    await expect(macBtn.locator('.step-count')).toHaveText('0/2');
     await macBtn.click();
     await expect(
       page.locator('.recipe-view h1', { hasText: 'Lobster Mac & Cheese' }),

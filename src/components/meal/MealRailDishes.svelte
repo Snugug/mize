@@ -36,7 +36,13 @@
           <span class="rail-row-title">{item.name}</span>
           {#if item.totalSteps > 0}
             <span class="rail-row-meta tabular">
-              {item.doneSteps}/{item.totalSteps}
+              <progress
+                class="step-progress"
+                value={item.doneSteps}
+                max={item.totalSteps}
+                aria-hidden="true"
+              ></progress>
+              <span class="step-count">{item.doneSteps}/{item.totalSteps}</span>
             </span>
           {/if}
         </button>
@@ -60,7 +66,7 @@
   .rail-row {
     inline-size: 100%;
     display: grid;
-    gap: 0.25rem;
+    gap: 0.35rem;
     padding: 0.65rem 0.5rem;
     border: 0;
     border-radius: var(--radius-sm);
@@ -91,8 +97,41 @@
   }
 
   .rail-row-meta {
-    justify-self: end;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 0.6rem;
     font-size: 0.76rem;
     color: var(--ink-faint);
+  }
+
+  .step-progress {
+    appearance: none;
+    inline-size: 100%;
+    block-size: 0.35rem;
+    border: 0;
+    border-radius: var(--radius-pill);
+    background: var(--surface-hover);
+    overflow: hidden;
+  }
+
+  .step-progress::-webkit-progress-bar {
+    background: var(--surface-hover);
+    border-radius: var(--radius-pill);
+  }
+
+  .step-progress::-webkit-progress-value {
+    background: var(--active-time);
+    border-radius: var(--radius-pill);
+    transition: inline-size 160ms ease;
+  }
+
+  .step-progress::-moz-progress-bar {
+    background: var(--active-time);
+    border-radius: var(--radius-pill);
+  }
+
+  .step-count {
+    white-space: nowrap;
   }
 </style>
