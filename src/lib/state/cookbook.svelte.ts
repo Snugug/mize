@@ -50,10 +50,9 @@ export async function loadCookbook(): Promise<void> {
       database.allDraftKeys(),
     ]);
     cookbook.recipes = recipes.sort((a, b) => b.updatedAt - a.updatedAt);
-    cookbook.meals = meals.sort((a, b) => {
-      if (a.isActive !== b.isActive) return a.isActive ? -1 : 1;
-      return b.updatedAt - a.updatedAt;
-    });
+    cookbook.meals = meals.sort(
+      (a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id),
+    );
     cookbook.draftKeys = draftKeys;
     cookbook.ready = true;
 

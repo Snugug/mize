@@ -126,11 +126,22 @@ test.describe('Mise Recipe Web App E2E', () => {
     await expect(dinnerCard).toContainText('2 recipes');
     await expect(dinnerCard).not.toContainText('Brown Butter');
     const activeSwitch = dinnerCard.getByRole('switch', { name: 'Set Dinner active' });
+    const dinnerLink = dinnerCard.locator('a.card-link');
     await expect(activeSwitch).toBeChecked();
+    const linkBefore = await dinnerLink.boundingBox();
+    const cardBefore = await dinnerCard.boundingBox();
     await activeSwitch.click();
     await expect(activeSwitch).not.toBeChecked();
+    const linkOff = await dinnerLink.boundingBox();
+    const cardOff = await dinnerCard.boundingBox();
+    expect(Math.abs(linkBefore!.x - linkOff!.x)).toBeLessThanOrEqual(0.5);
+    expect(Math.abs(linkBefore!.y - linkOff!.y)).toBeLessThanOrEqual(0.5);
+    expect(Math.abs(cardBefore!.y - cardOff!.y)).toBeLessThanOrEqual(0.5);
     await activeSwitch.click();
     await expect(activeSwitch).toBeChecked();
+    const linkOn = await dinnerLink.boundingBox();
+    expect(Math.abs(linkBefore!.x - linkOn!.x)).toBeLessThanOrEqual(0.5);
+    expect(Math.abs(linkBefore!.y - linkOn!.y)).toBeLessThanOrEqual(0.5);
     // Click on the row's non-title metadata area to verify whole-row stretched link opens the meal
     const subBox = await dinnerCard.locator('.meal-sub').boundingBox();
     await page.mouse.click(subBox!.x + subBox!.width / 2, subBox!.y + subBox!.height / 2);

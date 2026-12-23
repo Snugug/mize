@@ -66,11 +66,12 @@
         <article class={['meal-card', meal.isActive && 'active']}>
           <div class="meal-main">
             <h2 class="meal-heading">
-              {#if meal.isActive}
-                <span class="active-mark" aria-hidden="true">
-                  <Icon name="flame" size={17} />
-                </span>
-              {/if}
+              <span
+                class={['active-mark', !meal.isActive && 'off']}
+                aria-hidden="true"
+              >
+                <Icon name="flame" size={17} />
+              </span>
               <a href={href(`/meal/${meal.id}`)} class="card-link">
                 {meal.name}
               </a>
@@ -213,6 +214,10 @@
     display: inline-flex;
     color: var(--warm);
     flex-shrink: 0;
+  }
+
+  .active-mark.off {
+    visibility: hidden;
   }
 
   .meal-sub {
