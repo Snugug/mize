@@ -170,7 +170,7 @@
   .step-times {
     display: flex;
     flex-wrap: wrap;
-    gap: 0.3rem 0.9rem;
+    gap: 0.35rem;
   }
 
   .step-body-row td {

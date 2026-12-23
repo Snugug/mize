@@ -28,13 +28,18 @@
   --link: var(--neon-blue);
   --focus: var(--neon-teal);
 
-  /* Traffic-light time indicators: Active (green), Inactive (yellow), Rest (maroon) */
+  /* Traffic-light time chips: Active (green), Inactive (yellow), Rest (maroon) */
   --active-time: var(--neon-green);
+  --active-time-soft: hsl(148, 60%, 14%);
+  --active-time-border: hsl(145, 75%, 42%);
+
   --caution: var(--neon-yellow);
   --caution-soft: hsl(45, 68%, 14%);
   --caution-border: hsl(46, 88%, 44%);
-  --rest-time: hsl(348, 86%, 78%);
-  --rest-time-dot: hsl(344, 72%, 50%);
+
+  --rest-time: hsl(350, 100%, 94%);
+  --rest-time-soft: hsl(344, 66%, 24%);
+  --rest-time-border: hsl(344, 64%, 48%);
 
   --warm: var(--neon-pink);
   --warm-ink: hsl(276, 20%, 8%);

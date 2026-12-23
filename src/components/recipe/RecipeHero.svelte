@@ -226,7 +226,7 @@
   .times-row {
     display: flex;
     flex-wrap: wrap;
-    gap: 0.3rem 1rem;
+    gap: 0.4rem;
   }
 
   .equip-line {
