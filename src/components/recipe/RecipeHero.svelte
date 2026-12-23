@@ -60,7 +60,7 @@
     {#if totals.active || totals.inactive || totals.rest}
       <div class="times-row">
         {#if totals.active}
-          <span class="chip chip-accent tabular">
+          <span class="chip chip-active tabular">
             Active {formatTimeSpan(totals.active)}
           </span>
         {/if}
@@ -70,7 +70,7 @@
           </span>
         {/if}
         {#if totals.rest}
-          <span class="chip chip-warm tabular">
+          <span class="chip chip-rest tabular">
             Rest {formatTimeSpan(totals.rest)}
           </span>
         {/if}

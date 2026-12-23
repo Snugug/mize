@@ -176,6 +176,9 @@ importers:
         specifier: ^0.1.2
         version: 0.1.3
     devDependencies:
+      '@material-symbols/svg-400':
+        specifier: ^0.51.0
+        version: 0.51.0
       '@playwright/test':
         specifier: ^1.52.0
         version: 1.66.1
@@ -888,6 +891,9 @@ packages:
 
   '@jridgewell/trace-mapping@0.3.31':
     resolution: {integrity: sha512-zzNR+SdQSDJzc8joaeP8QQoCQr8NuYx2dIIytl1QeBEZHJ9uW6hebsrYgbz8hJwUQao3TWCMtmfV8Nu1twOLAw==}
+
+  '@material-symbols/svg-400@0.51.0':
+    resolution: {integrity: sha512-PYDkdBO+hmIkI+2+AKXdQChuF7r+s6YvjfOJG9HaNE8K6e2t6lYb5xjTt+iu8LwJQsc0oOBwKj0n97wgge/Uxg==}
 
   '@metered-ca/realtime@1.2.0':
     resolution: {integrity: sha512-xY5bmiUCB5gkyD0bb4o9YSmJtIQjbaoahyktnjD3d207Qose8Qk6ovBpPcG2KqCaKGO/e9tesGqJjy/ZGu4AVg==}
@@ -3060,6 +3066,8 @@ snapshots:
     dependencies:
       '@jridgewell/resolve-uri': 3.1.3
       '@jridgewell/sourcemap-codec': 1.6.0
+
+  '@material-symbols/svg-400@0.51.0': {}
 
   '@metered-ca/realtime@1.2.0': {}
 

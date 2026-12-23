@@ -42,7 +42,13 @@
 <header class="topbar">
   <div class="topbar-inner">
     <a href={href('/')} class="brand" aria-label="Mise Recipes">
-      <span class="brand-dot" aria-hidden="true"></span>
+      <img
+        src="/icons/icon.svg"
+        alt=""
+        width="28"
+        height="28"
+        class="brand-logo"
+      />
       <span>Mise</span>
     </a>
 
@@ -127,11 +133,12 @@
     letter-spacing: -0.01em;
   }
 
-  .brand-dot {
-    inline-size: 0.65rem;
-    block-size: 0.65rem;
-    border-radius: 50%;
-    background: var(--warm);
+  .brand-logo {
+    display: block;
+    inline-size: 1.75rem;
+    block-size: 1.75rem;
+    border-radius: 6px;
+    flex-shrink: 0;
   }
 
   .nav-links {
@@ -185,7 +192,7 @@
     padding-inline: 0.3rem;
     border-radius: var(--radius-pill);
     background: var(--warm);
-    color: #fff;
+    color: var(--warm-ink);
     font-size: 0.74rem;
     font-weight: 700;
   }

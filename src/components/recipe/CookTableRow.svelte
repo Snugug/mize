@@ -71,7 +71,7 @@
           {#if hasTimes}
             <div class="time-pills">
               {#if group.times.active}
-                <span class="chip chip-accent tabular">
+                <span class="chip chip-active tabular">
                   Active {formatTimeSpan(group.times.active)}
                 </span>
               {/if}
@@ -81,7 +81,7 @@
                 </span>
               {/if}
               {#if group.times.rest}
-                <span class="chip chip-warm tabular">
+                <span class="chip chip-rest tabular">
                   Rest {formatTimeSpan(group.times.rest)}
                 </span>
               {/if}

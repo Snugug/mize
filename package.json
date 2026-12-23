@@ -18,6 +18,7 @@
     "uqr": "^0.1.2"
   },
   "devDependencies": {
+    "@material-symbols/svg-400": "^0.51.0",
     "@playwright/test": "^1.52.0",
     "@sveltejs/vite-plugin-svelte": "^5.0.3",
     "fake-indexeddb": "^6.2.5",
