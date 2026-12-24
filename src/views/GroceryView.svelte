@@ -9,6 +9,7 @@
     buildMealFilterOptions,
     buildRecipeFilterOptions,
     filterContributions,
+    filterShopItemsByQuery,
     resolveExtraIngredients,
   } from '$lib/grocery';
   import { cookbook } from '$lib/state/cookbook.svelte';
@@ -30,6 +31,7 @@
   let addDialogOpen = $state(false);
   let clearDialogOpen = $state(false);
   let hidePurchased = $state(false);
+  let searchQuery = $state('');
   let selectedMealIds = $state<string[]>([]);
   let selectedRecipeIds = $state<string[]>([]);
 
@@ -67,8 +69,9 @@
     filterContributions(allContributions, activeCriteria),
   );
   const linkedItems = $derived(buildLinkedShopItems(filteredContributions));
+  const queryItems = $derived(filterShopItemsByQuery(linkedItems, searchQuery));
   const visibleItems = $derived(
-    hidePurchased ? linkedItems.filter((i) => !i.checked) : linkedItems,
+    hidePurchased ? queryItems.filter((i) => !i.checked) : queryItems,
   );
   const checkedKeys = $derived(
     visibleItems.filter((i) => i.checked).map((i) => i.canonicalKey),
@@ -120,6 +123,7 @@
 
   async function handleConfirmClear(): Promise<void> {
     clearDialogOpen = false;
+    searchQuery = '';
     selectedMealIds = [];
     selectedRecipeIds = [];
     hidePurchased = false;
@@ -145,11 +149,13 @@
   {#if cookbook.ready}
     {#if allContributions.length > 0}
       <GroceryToolbar
+        query={searchQuery}
         mealOptions={mealFilterOptions}
         recipeOptions={recipeFilterOptions}
         {selectedMealIds}
         {selectedRecipeIds}
         {hidePurchased}
+        onQuery={(next) => (searchQuery = next)}
         onToggleMeal={(id) => (selectedMealIds = toggleId(selectedMealIds, id))}
         onClearMeals={() => (selectedMealIds = [])}
         onToggleRecipe={(id) =>
@@ -161,7 +167,7 @@
 
       <ActiveFilterChips chips={activeChips} />
 
-      {#if linkedItems.length === 0}
+      {#if queryItems.length === 0}
         <div class="empty">
           <p>No matching ingredients.</p>
         </div>

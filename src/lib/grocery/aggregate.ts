@@ -178,7 +178,7 @@ export function buildLinkedShopItems(
     }
   }
 
-  return baseRows.map((row) => {
+  const results: LinkedShopItem[] = baseRows.map((row) => {
     const contributors = contributorsByKey.get(row.canonicalKey) ?? [];
     const checkedContribs: GroceryContribution[] = [];
     const uncheckedContribs: GroceryContribution[] = [];
@@ -238,6 +238,36 @@ export function buildLinkedShopItems(
       contributorRefs,
       uncheckedRefs,
     };
+  });
+
+  return results.sort((a, b) => {
+    const nameA = a.alternatives?.[0]?.displayName ?? a.displayName;
+    const nameB = b.alternatives?.[0]?.displayName ?? b.displayName;
+    return (
+      nameA.localeCompare(nameB, undefined, { sensitivity: 'base' }) ||
+      a.canonicalKey.localeCompare(b.canonicalKey)
+    );
+  });
+}
+
+export function filterShopItemsByQuery<T extends LinkedShopItem>(
+  items: readonly T[],
+  rawQuery: string,
+): T[] {
+  const q = rawQuery.trim().toLowerCase();
+  if (!q) return [...items];
+  return items.filter((item) => {
+    if (item.displayName.toLowerCase().includes(q)) return true;
+    if (item.canonicalKey.toLowerCase().includes(q)) return true;
+    if (item.notes.some((n) => n.toLowerCase().includes(q))) return true;
+    if (
+      item.alternatives?.some((alt) =>
+        alt.displayName.toLowerCase().includes(q),
+      )
+    ) {
+      return true;
+    }
+    return false;
   });
 }
 

@@ -7,6 +7,7 @@ import {
   buildRecipeFilterOptions,
   EXTRA_FILTER_ID,
   filterContributions,
+  filterShopItemsByQuery,
 } from '$lib/grocery';
 import { parseIngredientBlock } from '$lib/nlp/ingredients';
 import type { GroceryListRecord, MealRecord, RecipeRecord } from '$lib/types';
@@ -233,5 +234,18 @@ describe('grocery partial-check aggregation, extra ingredients, and meal/recipe 
     // Meal-local contributions use recipe name directly as sourceLabel
     const mealContribs = buildMealContributions(mealDoublePasta, recipeMap);
     expect(mealContribs[0].sourceLabel).toBe('Pasta');
+
+    // Alphabetical sorting (including choice ingredients by first alternative display name) & text search
+    expect(unfiltered.map((i) => i.alternatives?.[0]?.displayName ?? i.displayName)).toEqual([
+      'Paper towels',
+      'rigatoni',
+      'unsalted butter',
+      'unsalted butter',
+    ]);
+    expect(filterShopItemsByQuery(unfiltered, 'towel').map((i) => i.displayName)).toEqual([
+      'Paper towels',
+    ]);
+    expect(filterShopItemsByQuery(unfiltered, 'olive oil')).toHaveLength(1);
+    expect(filterShopItemsByQuery(unfiltered, 'meal a')).toHaveLength(0);
   });
 });

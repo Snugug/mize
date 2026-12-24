@@ -267,6 +267,26 @@ test('global grocery list links recipes, meal-header toggle, open-list parsed in
   await expect(butterRow).toContainText('Added');
   await expect(page.locator('.shop-row', { hasText: 'Paper towels' })).toBeVisible();
 
+  // Verify alphabetical sorting: baguette, crushed tomatoes, Paper towels, rigatoni, unsalted butter
+  const sortedNames = await page
+    .locator('.shop-row .shop-name > span:first-child')
+    .allTextContents();
+  expect(sortedNames).toEqual([
+    'baguette',
+    'crushed tomatoes',
+    'Paper towels',
+    'rigatoni',
+    'unsalted butter',
+  ]);
+
+  // Text filter narrows visible items and clears cleanly
+  const searchInput = page.getByLabel('Filter groceries');
+  await searchInput.fill('tomato');
+  await expect(page.locator('.shop-row')).toHaveCount(1);
+  await expect(page.locator('.shop-row', { hasText: 'crushed tomatoes' })).toBeVisible();
+  await searchInput.fill('');
+  await expect(page.locator('.shop-row')).toHaveCount(5);
+
   // 5. Meal filter + Recipe filter on /grocery
   await page.getByRole('button', { name: /Filter Meals/ }).click();
   await page.locator('.rf-panel:popover-open').getByLabel('Weekend Brunch').check();
@@ -353,6 +373,7 @@ test('AppNav 3-link bar, Meal header, and Global Groceries toolbar maintain zero
   await page.setViewportSize({ width: 390, height: 844 });
   for (const loc of [
     page.getByRole('button', { name: 'Add' }),
+    page.locator('.search'),
     page.getByRole('button', { name: /Filter Meals/ }),
     page.getByRole('button', { name: /Filter Recipes/ }),
     page.getByRole('button', { name: 'Hide purchased items' }),
