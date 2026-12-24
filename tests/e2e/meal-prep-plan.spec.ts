@@ -265,7 +265,7 @@ test('automatic Prep Plan groups by day & windows, upgrades with optional meal d
   await page.locator('.tune-pop:popover-open button', { hasText: /24/ }).click();
   await expect(page.getByRole('heading', { name: /Tue, Nov 24/ })).toBeVisible();
   await expect(page.locator('.meta-chip', { hasText: /Pinned|Moved/i })).toHaveCount(0);
-  await expect(page.getByRole('button', { name: /Reset/i })).toHaveCount(0);
+  await expect(page.locator('.prep-plan').getByRole('button', { name: /Reset/i })).toHaveCount(0);
   const focusedAttr = await page.evaluate(() =>
     document.activeElement?.getAttribute('data-task-tune'),
   );
@@ -321,10 +321,36 @@ test('maintains zero layout shift and accessible mobile layout on 390x844', asyn
   expect(Math.abs(afterFill!.width - beforeDate!.width)).toBeLessThanOrEqual(0.5);
   expect(Math.abs(afterFill!.height - beforeDate!.height)).toBeLessThanOrEqual(0.5);
 
-  await page.getByRole('button', { name: 'Clear date and time' }).click();
+  await page.getByRole('button', { name: 'Reset date and time' }).click();
   const afterClear = await dateInput.boundingBox();
   expect(Math.abs(afterClear!.width - beforeDate!.width)).toBeLessThanOrEqual(0.5);
   expect(Math.abs(afterClear!.height - beforeDate!.height)).toBeLessThanOrEqual(0.5);
+
+  // Meals page uses New Meal dialog (no inline name input) with optional date & time
+  await page.goto('/meals');
+  await expect(page.locator('header.head input')).toHaveCount(0);
+  await page.getByRole('button', { name: 'New Meal' }).click();
+  const newMealDlg = page.getByRole('dialog', { name: 'New Meal' });
+  await expect(newMealDlg).toBeVisible();
+  await expect(newMealDlg.getByRole('button', { name: 'Create' })).toBeDisabled();
+  await newMealDlg.getByLabel(/Name/).fill('New Year Brunch');
+  await newMealDlg.getByLabel('Date').fill('2027-01-01');
+  await newMealDlg.getByLabel('Time').fill('11:00');
+  await newMealDlg.getByRole('button', { name: 'Create' }).click();
+  await expect(page.locator('#meal-name-input')).toHaveValue('New Year Brunch');
+  await expect(page.getByLabel('Serve date')).toHaveValue('2027-01-01');
+  await expect(page.getByLabel('Serve time')).toHaveValue('11:00');
+
+  // Reopening New Meal starts clean
+  await page.goto('/meals');
+  await expect(page.locator('.meal-card', { hasText: 'New Year Brunch' })).toContainText(/Jan 1/);
+  await page.getByRole('button', { name: 'New Meal' }).click();
+  await expect(newMealDlg.getByLabel(/Name/)).toHaveValue('');
+  await expect(newMealDlg.getByLabel('Date')).toHaveValue('');
+  await expect(newMealDlg.getByLabel('Time')).toHaveValue('');
+  await newMealDlg.getByRole('button', { name: 'Cancel' }).click();
+
+  await page.goto(`/meal/${MEAL_ID}?mode=plan`);
 
   // MealRail single-row Plan/Shop/Add container-query tiers (short / long / icon-only)
   await page.locator('.rail-summary').click();

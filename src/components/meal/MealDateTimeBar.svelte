@@ -59,12 +59,12 @@
   <button
     type="button"
     class="btn btn-ghost btn-icon dt-clear"
-    aria-label="Clear date and time"
-    title="Clear date and time"
+    aria-label="Reset date and time"
+    title="Reset date and time"
     disabled={!hasValue}
     onclick={handleClear}
   >
-    <Icon name="close" size={16} />
+    <Icon name="reset" size={17} />
   </button>
 </div>
 

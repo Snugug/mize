@@ -6,9 +6,12 @@
     removeMeal,
   } from '$lib/state/cookbook.svelte';
   import { href, navigate } from '$lib/state/router.svelte';
+  import NewMealDialog, {
+    type NewMealPayload,
+  } from '$components/meal/NewMealDialog.svelte';
   import Icon from '$components/ui/Icon.svelte';
 
-  let newName = $state('');
+  let createDialogOpen = $state(false);
   let creating = $state(false);
 
   const mealRows = $derived(
@@ -18,13 +21,15 @@
     })),
   );
 
-  async function handleCreate(e: SubmitEvent): Promise<void> {
-    e.preventDefault();
+  async function handleCreate(payload: NewMealPayload): Promise<void> {
     if (creating) return;
     creating = true;
     try {
-      const meal = await createMeal(newName || 'Meal');
-      newName = '';
+      const meal = await createMeal(payload.name, {
+        serveDate: payload.serveDate,
+        serveTime: payload.serveTime,
+      });
+      createDialogOpen = false;
       navigate(`/meal/${meal.id}`);
     } finally {
       creating = false;
@@ -35,20 +40,15 @@
 <section class="meals-page" aria-label="Meals">
   <header class="head">
     <h1>Meals</h1>
-    <form class="create-bar" onsubmit={handleCreate}>
-      <label class="sr-only" for="new-meal-name">New meal name</label>
-      <input
-        id="new-meal-name"
-        type="text"
-        class="field"
-        placeholder="Meal name"
-        bind:value={newName}
-      />
-      <button type="submit" class="btn btn-primary" disabled={creating}>
-        <Icon name="plus" size={16} />
-        <span>New Meal</span>
-      </button>
-    </form>
+    <button
+      type="button"
+      class="btn btn-primary"
+      disabled={!cookbook.ready}
+      onclick={() => (createDialogOpen = true)}
+    >
+      <Icon name="plus" size={16} />
+      <span>New Meal</span>
+    </button>
   </header>
 
   {#if cookbook.meals.length === 0 && cookbook.ready}
@@ -105,6 +105,13 @@
   {/if}
 </section>
 
+<NewMealDialog
+  open={createDialogOpen}
+  {creating}
+  onClose={() => (createDialogOpen = false)}
+  onCreate={handleCreate}
+/>
+
 <style>
   .meals-page {
     display: grid;
@@ -123,18 +130,6 @@
 
   .head h1 {
     font-size: clamp(1.8rem, 3.4vw, 2.5rem);
-  }
-
-  .create-bar {
-    display: flex;
-    flex: 0 1 22rem;
-    gap: 0.5rem;
-    min-inline-size: 0;
-  }
-
-  .create-bar .field {
-    flex: 1;
-    min-inline-size: 0;
   }
 
   .meal-list {

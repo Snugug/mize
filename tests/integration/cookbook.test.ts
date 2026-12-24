@@ -141,8 +141,25 @@ describe('cookbook CRUD and meal workflows (fake-indexeddb)', () => {
     await saveRecipe(mac);
 
     const dinner = await createMealWithRecipe('Dinner', dressing.id, 2);
-    const brunch = await createMeal('Brunch');
+    const brunch = await createMeal('Brunch', {
+      serveDate: '2026-11-26',
+      serveTime: '11:30',
+    });
+    expect(brunch.serveDate).toBe('2026-11-26');
+    expect(brunch.serveTime).toBe('11:30');
     expect(cookbook.meals.map((m) => m.name)).toEqual(['Brunch', 'Dinner']);
+    const persistedBrunch = cookbook.meals.find((m) => m.id === brunch.id)!;
+    expect(persistedBrunch.serveDate).toBe('2026-11-26');
+    expect(persistedBrunch.serveTime).toBe('11:30');
+
+    // Invalid/empty date/time options are omitted cleanly
+    const plain = await createMeal('Plain Lunch', {
+      serveDate: '',
+      serveTime: '99:99',
+    });
+    expect(plain.serveDate).toBeUndefined();
+    expect(plain.serveTime).toBeUndefined();
+    await removeMeal(plain.id);
 
     // Rename a meal directly and verify persistence
     await saveMeal({ ...brunch, name: 'Sunday Brunch' });

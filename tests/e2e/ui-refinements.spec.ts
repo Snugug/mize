@@ -419,8 +419,9 @@ test('verifies hover states, meals list, per-meal scaling, grocery list layout, 
 
   // Create two meals and add both recipes to Meal 1 and recipe 1 to Meal 2
   await page.getByRole('link', { name: 'Meals', exact: true }).click();
-  await page.getByLabel('New meal name').fill('Thanksgiving Dinner');
   await page.getByRole('button', { name: 'New Meal' }).click();
+  await page.getByRole('dialog', { name: 'New Meal' }).getByLabel(/Name/).fill('Thanksgiving Dinner');
+  await page.getByRole('dialog', { name: 'New Meal' }).getByRole('button', { name: 'Create' }).click();
   await expect(page.locator('#meal-name-input')).toHaveValue('Thanksgiving Dinner');
 
   await page.getByRole('button', { name: 'Add Recipes', exact: true }).click();
@@ -432,8 +433,9 @@ test('verifies hover states, meals list, per-meal scaling, grocery list layout, 
 
   // Create Meal 2 containing the same recipe
   await page.getByRole('link', { name: 'Meals', exact: true }).click();
-  await page.getByLabel('New meal name').fill('Sunday Supper');
   await page.getByRole('button', { name: 'New Meal' }).click();
+  await page.getByRole('dialog', { name: 'New Meal' }).getByLabel(/Name/).fill('Sunday Supper');
+  await page.getByRole('dialog', { name: 'New Meal' }).getByRole('button', { name: 'Create' }).click();
   await expect(page.locator('#meal-name-input')).toHaveValue('Sunday Supper');
   await page.getByRole('button', { name: 'Add Recipes', exact: true }).click();
   await page.locator('dialog[open]').getByLabel('Brown Butter, Sage, and Wild Mushroom Dressing').check();

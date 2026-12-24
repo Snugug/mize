@@ -8,6 +8,7 @@ import {
   recomputeMealSummaryCheckedKeys,
 } from '$lib/grocery';
 import { pruneMealPlan } from '$lib/planner';
+import { setMealDateTime } from '$lib/planner/mutations';
 import type {
   GroceryListRecord,
   ImageRecord,
@@ -138,14 +139,18 @@ export async function updateRecipeMeta(
   cookbook.recipes = cookbook.recipes.map((r) => (r.id === id ? updated : r));
 }
 
-export async function createMeal(name: string): Promise<MealRecord> {
-  const meal: MealRecord = {
+export async function createMeal(
+  name: string,
+  options?: { serveDate?: string; serveTime?: string },
+): Promise<MealRecord> {
+  const base: MealRecord = {
     id: crypto.randomUUID(),
     updatedAt: Date.now(),
     name: name.trim() || 'Untitled Meal',
     items: [],
     checkedShopKeys: [],
   };
+  const meal = options ? setMealDateTime(base, options) : base;
   await database.putMeal(meal);
   await loadCookbook();
   return meal;
