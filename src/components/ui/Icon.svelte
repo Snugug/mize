@@ -54,6 +54,7 @@ import shareSvg from '@material-symbols/svg-400/rounded/share.svg?raw';
 import contentPasteSvg from '@material-symbols/svg-400/rounded/content_paste.svg?raw';
 import attachMoneySvg from '@material-symbols/svg-400/rounded/attach_money.svg?raw';
 import moneyOffSvg from '@material-symbols/svg-400/rounded/money_off.svg?raw';
+import menuSvg from '@material-symbols/svg-400/rounded/menu.svg?raw';
 
   export type IconName =
     | 'book'
@@ -107,7 +108,8 @@ import moneyOffSvg from '@material-symbols/svg-400/rounded/money_off.svg?raw';
     | 'share'
     | 'paste'
     | 'money'
-    | 'money-off';
+    | 'money-off'
+    | 'menu';
 
   interface Props {
     name: IconName;
@@ -179,6 +181,7 @@ import moneyOffSvg from '@material-symbols/svg-400/rounded/money_off.svg?raw';
     paste: contentPasteSvg,
     money: attachMoneySvg,
     'money-off': moneyOffSvg,
+    menu: menuSvg,
   };
 </script>
 

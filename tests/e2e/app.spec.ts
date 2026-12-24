@@ -180,3 +180,155 @@ test('Reload button on update prompt activates the waiting service worker and pe
   await expect(prompt).toBeHidden();
   expect(errors).toEqual([]);
 });
+
+test('adaptive mobile nav keeps full wordmark & icons inline until overflow, then opens right-side dialog flyout with icon-only footer', async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on('pageerror', (err) => errors.push(err.message));
+
+  await page.setViewportSize({ width: 393, height: 852 });
+  await page.goto('/');
+  await page.evaluate(() => document.fonts.ready);
+
+  const compactMetrics = await page.evaluate(() => {
+    const header = document.querySelector('.spine-rail')!;
+    const brand = header.querySelector('.spine-core .brand')!;
+    const probe = header.querySelector('.fit-probe')!;
+    const trigger = header.querySelector('.menu-trigger')!;
+    return {
+      overflow: document.documentElement.scrollWidth - window.innerWidth,
+      brandFontSize: getComputedStyle(brand).fontSize,
+      isCompact: header.classList.contains('is-compact'),
+      neededWidth: Math.ceil(probe.getBoundingClientRect().width),
+      triggerHeight: trigger.getBoundingClientRect().height,
+    };
+  });
+  expect(compactMetrics.overflow).toBeLessThanOrEqual(1);
+  expect(compactMetrics.brandFontSize).toBe('40px');
+  expect(compactMetrics.isCompact).toBe(true);
+  expect(compactMetrics.triggerHeight).toBeGreaterThanOrEqual(44);
+
+  // Open right-side <dialog> flyout
+  await page.getByRole('button', { name: 'Open menu' }).click();
+  const drawer = page.locator('#mobile-nav-drawer');
+  await expect(drawer).toBeVisible();
+  await page.waitForFunction(
+    () => document.querySelector('.menu-trigger')?.getAttribute('aria-expanded') === 'true',
+  );
+
+  const flyoutMetrics = await page.evaluate(() => {
+    const dlg = document.getElementById('mobile-nav-drawer') as HTMLDialogElement;
+    const sheet = dlg.querySelector('.drawer-sheet')!.getBoundingClientRect();
+    const links = [...dlg.querySelectorAll('.drawer-link')].map((el) => ({
+      text: el.textContent?.trim(),
+      iconW: el.querySelector('.icon')!.getBoundingClientRect().width,
+    }));
+    const footerBtns = [...dlg.querySelectorAll('.drawer-footer button')].map((el) => {
+      const r = el.getBoundingClientRect();
+      return {
+        label: el.getAttribute('aria-label'),
+        text: el.textContent?.trim(),
+        top: Math.round(r.top),
+        left: Math.round(r.left),
+        right: Math.round(r.right),
+        height: Math.round(r.height),
+      };
+    });
+    return {
+      open: dlg.open,
+      sheetRight: Math.round(sheet.right),
+      viewportWidth: window.innerWidth,
+      links,
+      footerBtns,
+      activeLabel: document.activeElement?.getAttribute('aria-label'),
+    };
+  });
+  expect(flyoutMetrics.open).toBe(true);
+  expect(flyoutMetrics.sheetRight).toBe(393);
+  expect(flyoutMetrics.activeLabel).toBe('Close menu');
+  expect(flyoutMetrics.links.map((l) => l.text)).toEqual(['Recipes', 'Meals', 'Groceries']);
+  for (const link of flyoutMetrics.links) {
+    expect(link.iconW).toBeGreaterThanOrEqual(18);
+  }
+  // Icon-only buttons side-by-side at bottom (no visible text)
+  expect(flyoutMetrics.footerBtns.length).toBeGreaterThanOrEqual(1);
+  for (const btn of flyoutMetrics.footerBtns) {
+    expect(btn.text).toBe('');
+    expect(btn.height).toBeGreaterThanOrEqual(44);
+  }
+  if (flyoutMetrics.footerBtns.length === 2) {
+    expect(Math.abs(flyoutMetrics.footerBtns[0].top - flyoutMetrics.footerBtns[1].top)).toBeLessThanOrEqual(1);
+    expect(flyoutMetrics.footerBtns[1].left).toBeGreaterThan(flyoutMetrics.footerBtns[0].right);
+  }
+
+  // Navigate via flyout link and verify it closes
+  await drawer.getByRole('link', { name: 'Groceries' }).click();
+  await expect(page.getByRole('heading', { name: 'Groceries' })).toBeVisible();
+  await page.waitForFunction(
+    () => !(document.getElementById('mobile-nav-drawer') as HTMLDialogElement).open,
+  );
+
+  // Open again and dismiss with Escape
+  await page.getByRole('button', { name: 'Open menu' }).click();
+  await page.waitForFunction(
+    () => document.querySelector('.menu-trigger')?.getAttribute('aria-expanded') === 'true',
+  );
+  await page.keyboard.press('Escape');
+  await page.waitForFunction(
+    () => !(document.getElementById('mobile-nav-drawer') as HTMLDialogElement).open,
+  );
+
+  // Open again, trigger Sync icon from bottom footer, verify drawer closes and Sync dialog opens
+  await page.getByRole('button', { name: 'Open menu' }).click();
+  await page.waitForFunction(
+    () => document.querySelector('.menu-trigger')?.getAttribute('aria-expanded') === 'true',
+  );
+  await drawer.getByRole('button', { name: 'Sync and Backup' }).click();
+  await expect(page.locator('#sync-code-input')).toBeVisible();
+  expect(
+    await page.evaluate(
+      () => (document.getElementById('mobile-nav-drawer') as HTMLDialogElement).open,
+    ),
+  ).toBe(false);
+  await page.locator('dialog[open]').getByRole('button', { name: 'Close' }).click();
+
+  // Swaps ONLY when items cannot sit neatly next to each other
+  const needed = compactMetrics.neededWidth;
+  await page.setViewportSize({ width: needed - 1, height: 852 });
+  await page.waitForFunction(() =>
+    document.querySelector('.spine-rail')!.classList.contains('is-compact'),
+  );
+  await page.setViewportSize({ width: needed, height: 852 });
+  await page.waitForFunction(
+    () => !document.querySelector('.spine-rail')!.classList.contains('is-compact'),
+  );
+
+  const inlineMetrics = await page.evaluate(() => {
+    const core = document.querySelector('.spine-core')!;
+    const coreRect = core.getBoundingClientRect();
+    const brand = core.querySelector('.brand')!;
+    const items = [...core.querySelectorAll('.nav-item')].map((el) => {
+      const icon = el.querySelector('.icon')!.getBoundingClientRect();
+      const label = el.querySelector('.nav-label')!.getBoundingClientRect();
+      return {
+        iconW: icon.width,
+        iconY: icon.top + icon.height / 2 - coreRect.top,
+        labelY: label.top + label.height / 2 - coreRect.top,
+      };
+    });
+    return {
+      brandFontSize: getComputedStyle(brand).fontSize,
+      overflow: document.documentElement.scrollWidth - window.innerWidth,
+      items,
+    };
+  });
+  expect(inlineMetrics.brandFontSize).toBe('40px');
+  expect(inlineMetrics.overflow).toBeLessThanOrEqual(1);
+  for (const item of inlineMetrics.items) {
+    expect(item.iconW).toBeGreaterThanOrEqual(18);
+    expect(Math.abs(item.iconY - item.labelY)).toBeLessThanOrEqual(1.5);
+  }
+
+  expect(errors).toEqual([]);
+});

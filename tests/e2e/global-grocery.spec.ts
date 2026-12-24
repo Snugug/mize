@@ -350,21 +350,36 @@ test('AppNav 3-link bar, Meal header, and Global Groceries toolbar maintain zero
     await page.setViewportSize({ width, height: 844 });
     const metrics = await page.evaluate(() => {
       const overflow = document.documentElement.scrollWidth - window.innerWidth;
-      const navLinks = [...document.querySelectorAll('.spine-rail .nav-item')].map((el) => {
-        const r = el.getBoundingClientRect();
-        return { left: r.left, right: r.right, height: r.height };
-      });
+      const header = document.querySelector('.spine-rail')!;
+      const isCompact = header.classList.contains('is-compact');
+      const navLinks = [...document.querySelectorAll('.spine-core .nav-item')]
+        .filter((el) => getComputedStyle(el).display !== 'none')
+        .map((el) => {
+          const r = el.getBoundingClientRect();
+          return { left: r.left, right: r.right, height: r.height };
+        });
+      const trigger = document.querySelector('.menu-trigger')?.getBoundingClientRect();
       const stripe = document.querySelector('.spine-tri-stripe')?.getBoundingClientRect();
-      return { overflow, navLinks, stripeLeft: stripe?.left ?? null };
+      return {
+        overflow,
+        isCompact,
+        navLinks,
+        triggerHeight: trigger?.height ?? 0,
+        stripeLeft: stripe?.left ?? null,
+      };
     });
 
     expect(metrics.overflow).toBeLessThanOrEqual(1);
-    for (const link of metrics.navLinks) {
-      expect(link.right).toBeLessThanOrEqual(width + 1);
-      if (width <= 820) {
-        expect(link.height).toBeGreaterThanOrEqual(44);
-      } else if (metrics.stripeLeft !== null) {
-        expect(link.right).toBeLessThanOrEqual(metrics.stripeLeft + 1);
+    if (metrics.isCompact) {
+      expect(metrics.triggerHeight).toBeGreaterThanOrEqual(44);
+    } else {
+      for (const link of metrics.navLinks) {
+        expect(link.right).toBeLessThanOrEqual(width + 1);
+        if (width <= 820) {
+          expect(link.height).toBeGreaterThanOrEqual(44);
+        } else if (metrics.stripeLeft !== null) {
+          expect(link.right).toBeLessThanOrEqual(metrics.stripeLeft + 1);
+        }
       }
     }
   }

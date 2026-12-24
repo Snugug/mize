@@ -1,13 +1,24 @@
 <script lang="ts">
+  import { onMount } from 'svelte';
   import { setWakeLock, wakeLock } from '$lib/pwa/wakelock.svelte';
   import { href, router } from '$lib/state/router.svelte';
   import Icon from './Icon.svelte';
+  import NavDrawer from './NavDrawer.svelte';
+  import './app-nav.css';
 
   interface Props {
     onOpenSync: () => void;
   }
 
   const { onOpenSync }: Props = $props();
+
+  const drawerId = 'mobile-nav-drawer';
+
+  let headerEl = $state<HTMLElement>();
+  let fitProbeEl = $state<HTMLDivElement>();
+  let drawerRef = $state<ReturnType<typeof NavDrawer>>();
+  let isCompact = $state(false);
+  let drawerExpanded = $state(false);
 
   const isRecipes = $derived(
     router.route.name === 'library' ||
@@ -21,9 +32,38 @@
   );
 
   const isGrocery = $derived(router.route.name === 'grocery');
+
+  function updateFit(): void {
+    if (!headerEl || !fitProbeEl) return;
+    if (window.innerWidth > 820) {
+      if (isCompact) isCompact = false;
+      if (drawerExpanded) drawerRef?.close(true);
+      return;
+    }
+    const available = Math.floor(headerEl.getBoundingClientRect().width);
+    const needed = Math.ceil(fitProbeEl.getBoundingClientRect().width);
+    const nextCompact = needed > 0 && available < needed;
+    isCompact = nextCompact;
+    if (!nextCompact && drawerExpanded) {
+      drawerRef?.close(true);
+    }
+  }
+
+  onMount(() => {
+    if (!headerEl || !fitProbeEl) return;
+    const ro = new ResizeObserver(updateFit);
+    ro.observe(headerEl);
+    ro.observe(fitProbeEl);
+    void document.fonts?.ready.then(updateFit);
+    updateFit();
+    return () => ro.disconnect();
+  });
 </script>
 
-<header class="spine-rail on-dark">
+<header
+  bind:this={headerEl}
+  class={['spine-rail', 'on-dark', isCompact && 'is-compact']}
+>
   <div class="spine-core">
     <a href={href('/')} class="brand" aria-label="Mize Recipes">
       <span class="brand-word">Mize</span>
@@ -36,7 +76,7 @@
         aria-current={isRecipes ? 'page' : undefined}
       >
         <Icon name="book" size={19} />
-        <span>Recipes</span>
+        <span class="nav-label">Recipes</span>
       </a>
 
       <a
@@ -45,7 +85,7 @@
         aria-current={isMeals ? 'page' : undefined}
       >
         <Icon name="restaurant" size={19} />
-        <span>Meals</span>
+        <span class="nav-label">Meals</span>
       </a>
 
       <a
@@ -54,7 +94,7 @@
         aria-current={isGrocery ? 'page' : undefined}
       >
         <Icon name="cart" size={19} />
-        <span>Groceries</span>
+        <span class="nav-label">Groceries</span>
       </a>
     </nav>
 
@@ -82,6 +122,18 @@
         <Icon name="sync" size={19} />
       </button>
     </div>
+
+    <button
+      type="button"
+      class="spine-btn menu-trigger"
+      aria-label="Open menu"
+      aria-expanded={drawerExpanded}
+      aria-controls={drawerId}
+      title="Menu"
+      onclick={() => drawerRef?.open()}
+    >
+      <Icon name="menu" size={24} />
+    </button>
   </div>
 
   <div class="spine-tri-stripe" aria-hidden="true">
@@ -89,240 +141,31 @@
     <span class="s2"></span>
     <span class="s3"></span>
   </div>
+
+  <div class="fit-probe-box" aria-hidden="true">
+    <div bind:this={fitProbeEl} class="fit-probe">
+      <span class="brand"><span class="brand-word">Mize</span></span>
+      <span class="nav-links">
+        <span class="nav-item"><Icon name="book" size={19} /><span class="nav-label">Recipes</span></span>
+        <span class="nav-item"><Icon name="restaurant" size={19} /><span class="nav-label">Meals</span></span>
+        <span class="nav-item"><Icon name="cart" size={19} /><span class="nav-label">Groceries</span></span>
+      </span>
+      <span class="actions">
+        {#if wakeLock.supported}
+          <span class="spine-btn"><Icon name="coffee" size={20} /></span>
+        {/if}
+        <span class="spine-btn"><Icon name="sync" size={19} /></span>
+      </span>
+    </div>
+  </div>
 </header>
 
-<style>
-  .spine-rail {
-    position: fixed;
-    inset-block: 0;
-    inset-inline-start: 0;
-    inline-size: var(--spine-width);
-    z-index: 20;
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) 12px;
-    background: var(--spine-bg);
-    color: var(--spine-ink);
-  }
-
-  .spine-core {
-    display: grid;
-    grid-template-rows: auto 1fr auto;
-    justify-items: center;
-    padding: var(--space-4) 0.2rem;
-    gap: var(--space-4);
-    min-inline-size: 0;
-  }
-
-  .spine-tri-stripe {
-    display: grid;
-    grid-template-columns: repeat(3, 4px);
-    block-size: 100%;
-  }
-
-  .spine-tri-stripe .s1 {
-    background: var(--spine-roast);
-  }
-
-  .spine-tri-stripe .s2 {
-    background: var(--spine-orange);
-  }
-
-  .spine-tri-stripe .s3 {
-    background: var(--spine-gold);
-  }
-
-  .brand {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    min-inline-size: 2.75rem;
-    min-block-size: 2.75rem;
-    padding: 0.25rem 0.2rem;
-    font-family: var(--font-wordmark);
-    font-size: 2.5rem;
-    line-height: 1;
-    font-weight: var(--font-wordmark-weight);
-    font-synthesis-weight: none;
-    font-variant-ligatures: common-ligatures;
-    font-feature-settings: var(--font-wordmark-features);
-    color: var(--spine-ink);
-    text-decoration: none;
-    border-block-end: 2px solid var(--spine-gold);
-  }
-
-  .brand-word {
-    text-transform: uppercase;
-  }
-
-  .nav-links {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: 0.65rem;
-    inline-size: 100%;
-  }
-
-  .nav-item {
-    position: relative;
-    display: inline-flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: 0.25rem;
-    inline-size: 100%;
-    min-block-size: 3.1rem;
-    padding: 0.45rem 0.1rem;
-    border: 0;
-    border-block-end: 3px solid transparent;
-    background: transparent;
-    color: var(--spine-muted);
-    font-size: 0.65rem;
-    font-weight: var(--font-body-bold-weight);
-    letter-spacing: 0.02em;
-    text-transform: uppercase;
-    text-decoration: none;
-    white-space: nowrap;
-    transition: background-color 120ms ease, color 120ms ease;
-  }
-
-  .nav-item:hover {
-    background: var(--spine-surface);
-    color: var(--spine-ink);
-  }
-
-  .nav-item[aria-current='page'] {
-    color: var(--spine-gold-bright);
-    border-block-end-color: var(--spine-gold-bright);
-  }
-
-  .actions {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 0.25rem;
-  }
-
-  .spine-btn {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    min-inline-size: 2.75rem;
-    min-block-size: 2.75rem;
-    padding: 0.4rem;
-    border: 1px solid transparent;
-    border-radius: var(--radius-md);
-    background: transparent;
-    color: var(--spine-muted);
-    transition: background-color 120ms ease, color 120ms ease, border-color 120ms ease;
-  }
-
-  .spine-btn:hover {
-    background: var(--spine-surface);
-    border-color: var(--spine-border);
-    color: var(--spine-ink);
-  }
-
-  .wake-btn[aria-pressed='true'] {
-    color: var(--spine-gold-bright);
-  }
-
-  @media (max-width: 820px) {
-    .spine-rail {
-      inset-block-end: auto;
-      inset-inline-end: 0;
-      inline-size: auto;
-      block-size: auto;
-      min-block-size: var(--mobile-nav-height);
-      grid-template-columns: minmax(0, 1fr);
-      grid-template-rows: 1fr 12px;
-      background-color: var(--spine-bg);
-    }
-
-    .spine-core {
-      min-block-size: calc(var(--mobile-nav-height) - 12px);
-      grid-template-rows: auto;
-      grid-template-columns: auto 1fr auto;
-      align-items: center;
-      padding: 0.35rem var(--space-3);
-      gap: var(--space-2);
-    }
-
-    .spine-tri-stripe {
-      grid-template-columns: 1fr;
-      grid-template-rows: repeat(3, 4px);
-      block-size: 12px;
-    }
-
-    .brand {
-      border-block-end: 0;
-      font-size: 2.5rem;
-    }
-
-    .nav-links {
-      flex-direction: row;
-      justify-content: center;
-      gap: 0.35rem;
-    }
-
-    .nav-item {
-      flex-direction: row;
-      inline-size: auto;
-      min-block-size: 2.75rem;
-      padding: 0.35rem 0.65rem;
-      font-size: 0.84rem;
-    }
-
-    .actions {
-      flex-direction: row;
-      gap: 0.15rem;
-    }
-  }
-
-  @media (max-width: 620px) {
-    .spine-core {
-      padding: 0.25rem 0.5rem;
-      gap: 0.35rem;
-    }
-
-    .brand {
-      font-size: 1.65rem;
-      min-inline-size: 2.25rem;
-      padding: 0.2rem 0.1rem;
-    }
-
-    .nav-links {
-      gap: 0.15rem;
-    }
-
-    .nav-item {
-      padding: 0.35rem 0.35rem;
-      font-size: 0.72rem;
-      letter-spacing: 0.02em;
-      min-block-size: 2.75rem;
-    }
-  }
-
-  @media (max-width: 520px) {
-    .nav-item :global(.icon) {
-      display: none;
-    }
-  }
-
-  @media (max-width: 420px) {
-    .spine-core {
-      padding-inline: 0.4rem;
-      gap: 0.2rem;
-    }
-
-    .brand {
-      font-size: 1.5rem;
-      min-inline-size: 2.75rem;
-    }
-
-    .nav-item {
-      padding-inline: 0.25rem;
-      font-size: 0.7rem;
-    }
-  }
-</style>
+<NavDrawer
+  bind:this={drawerRef}
+  id={drawerId}
+  {isRecipes}
+  {isMeals}
+  {isGrocery}
+  {onOpenSync}
+  onExpandedChange={(next) => (drawerExpanded = next)}
+/>

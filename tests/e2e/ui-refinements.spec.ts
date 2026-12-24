@@ -600,7 +600,10 @@ test('verifies hover states, meals list, per-meal scaling, grocery list layout, 
   expect(mobileShopMetrics.bodyWidth / mobileShopMetrics.labelWidth).toBeGreaterThan(0.75);
 
   // 5. Sync dialog: auto-inserts dash while typing device code and supports clean backspacing
-  await page.getByRole('button', { name: 'Sync and Backup' }).click();
+  await page.getByRole('button', { name: 'Open menu' }).click();
+  const drawerSync = page.locator('#mobile-nav-drawer').getByRole('button', { name: 'Sync and Backup' });
+  await expect(drawerSync).toBeVisible();
+  await drawerSync.click();
   const codeInput = page.locator('#sync-code-input');
   await expect(codeInput).toBeVisible();
   await codeInput.click();
