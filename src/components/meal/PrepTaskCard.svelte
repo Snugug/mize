@@ -3,7 +3,6 @@
    * Expandable meal prep task card with non-nested sibling controls:
    * completion checkbox (with indeterminate state), disclosure button, and right-aligned actions.
    */
-  import { formatTaskStartCue } from '$lib/planner/datetime';
   import type { PrepTask } from '$lib/planner/types';
   import { isGroupComplete } from '$lib/state/meal-sessions.svelte';
   import type {
@@ -21,7 +20,6 @@
     group?: RecipeGroup;
     session?: CookSessionRecord;
     serveDate?: string;
-    serveTime?: string;
     onToggleStepAll: () => void;
     onToggleIngredient: (ingredientId: string) => void;
     onToggleProcedureLine: (lineKey: string) => void;
@@ -34,7 +32,6 @@
     group,
     session,
     serveDate,
-    serveTime,
     onToggleStepAll,
     onToggleIngredient,
     onToggleProcedureLine,
@@ -63,17 +60,6 @@
   const scaleLabel = $derived(
     task.scale !== 1
       ? `${Number.isInteger(task.scale) ? task.scale : Number(task.scale.toFixed(2))}×`
-      : undefined,
-  );
-
-  const startCue = $derived(
-    task.dayOffset === 0
-      ? formatTaskStartCue(
-          task.startMinutesBeforeServe,
-          serveTime,
-          task.startRangeMinBefore,
-          task.startRangeMaxBefore,
-        )
       : undefined,
   );
 </script>
@@ -107,9 +93,6 @@
           <span class="task-dish">{task.recipeName}</span>
           {#if scaleLabel}
             <span class="scale-pill tabular">{scaleLabel}</span>
-          {/if}
-          {#if startCue}
-            <span class="start-cue tabular">{startCue}</span>
           {/if}
           {#if progress.total > 1}
             <span class="step-frac tabular">{progress.done}/{progress.total}</span>
@@ -255,14 +238,6 @@
 
   .step-frac {
     font-size: 0.76rem;
-    color: var(--ink-muted);
-    font-variant-numeric: lining-nums tabular-nums;
-    font-feature-settings: 'lnum' 1, 'tnum' 1;
-  }
-
-  .start-cue {
-    font-size: 0.76rem;
-    font-weight: var(--font-body-bold-weight);
     color: var(--ink-muted);
     font-variant-numeric: lining-nums tabular-nums;
     font-feature-settings: 'lnum' 1, 'tnum' 1;

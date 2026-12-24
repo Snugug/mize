@@ -179,10 +179,10 @@ describe('meal prep planner schedule & mutations', () => {
     const day0 = soloPlan.days.find((d) => d.dayOffset === 0)!;
     expect(day0.windows).toHaveLength(1);
     const win = day0.windows[0];
-    // Flexible rest (30–75 min) absorbs cook variance: p50(180..240)=210 + restMin(30) = 240 -> 3–4 hr before (3:00–4:00 PM)
+    // Earliest single-step ranged window labels itself directly ("Between 2:45 PM and 3:30 PM")
     expect(win.id).toBe('day0:hr3');
-    expect(win.label).toMatch(/3:00\s*PM–4:00\s*PM/i);
-    expect(win.sublabel).toBe('3–4 hr before');
+    expect(win.label).toMatch(/^Between 2:45\s*PM and 3:30\s*PM$/i);
+    expect(win.sublabel).toBe('3 hr 30 min–4 hr 15 min before');
     expect(win.tasks[0].startMinutesBeforeServe).toBe(240);
     expect(win.tasks[0].startRangeMinBefore).toBe(210);
     expect(win.tasks[0].startRangeMaxBefore).toBe(255);

@@ -2,6 +2,7 @@
  * Stage 3: Dynamic bounded work-window bucketing, earlier-day grouping, and PrepDay assembly.
  */
 import {
+  formatBetweenWindow,
   formatClockWindow,
   formatDayHeader,
   isValidTime24,
@@ -162,7 +163,34 @@ function buildDayZeroWindows(tasks: PrepTask[], serveTime?: string): PrepWindow[
 
   return [...grouped.values()]
     .sort((a, b) => b.spec.startBound - a.spec.startBound)
-    .map(({ spec, tasks: bucket }) => {
+    .map(({ spec, tasks: bucket }, winIndex) => {
+      const sorted = sortDayZeroTasks(bucket);
+      // When the earliest Day-of window contains a single ranged step, label the window itself
+      // directly with that step's exact feasible start range ("Between X and Y") — said once.
+      if (winIndex === 0 && sorted.length === 1) {
+        const only = sorted[0];
+        if (
+          only.startRangeMinBefore !== undefined &&
+          only.startRangeMaxBefore !== undefined &&
+          only.startRangeMaxBefore > 15 &&
+          only.startRangeMaxBefore - only.startRangeMinBefore >= 10
+        ) {
+          const between = formatBetweenWindow(
+            only.startRangeMinBefore,
+            only.startRangeMaxBefore,
+            serveTime,
+          );
+          return {
+            id: spec.id,
+            label: between.label,
+            sublabel: between.sublabel,
+            startMinutesBeforeServe: only.startRangeMaxBefore,
+            endMinutesBeforeServe: only.startRangeMinBefore,
+            tasks: sorted,
+          };
+        }
+      }
+
       const clockLabel = hasClock
         ? formatClockWindow(serveTime!, spec.startBound, spec.endBound)
         : undefined;
@@ -172,7 +200,7 @@ function buildDayZeroWindows(tasks: PrepTask[], serveTime?: string): PrepWindow[
         sublabel: clockLabel ? spec.relativeLabel : undefined,
         startMinutesBeforeServe: spec.startBound,
         endMinutesBeforeServe: spec.endBound,
-        tasks: sortDayZeroTasks(bucket),
+        tasks: sorted,
       };
     });
 }

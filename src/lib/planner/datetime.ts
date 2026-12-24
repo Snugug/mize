@@ -143,7 +143,7 @@ export function formatClockWindow(
   return undefined;
 }
 
-function formatRelativeDuration(mins: number): string {
+export function formatRangeDuration(mins: number): string {
   const hrs = Math.floor(mins / 60);
   const rem = mins % 60;
   if (hrs === 0) return `${rem} min`;
@@ -151,33 +151,25 @@ function formatRelativeDuration(mins: number): string {
   return `${hrs} hr ${rem} min`;
 }
 
-export function formatTaskStartCue(
-  startMinBefore?: number,
+export function formatBetweenWindow(
+  rangeMinBefore: number,
+  rangeMaxBefore: number,
   serveTime?: string,
-  rangeMinBefore?: number,
-  rangeMaxBefore?: number,
-): string | undefined {
-  if (startMinBefore === undefined) return undefined;
-
-  if (rangeMinBefore !== undefined && rangeMaxBefore !== undefined) {
-    const rMin = Math.max(0, Math.round(rangeMinBefore / 5) * 5);
-    const rMax = Math.max(rMin, Math.round(rangeMaxBefore / 5) * 5);
-    if (rMax > 15 && rMax - rMin >= 10) {
-      if (isValidTime24(serveTime) && rMax < 1440) {
-        const earliest = formatClockTime(serveTime, rMax);
-        const latest = formatClockTime(serveTime, rMin);
-        return `Between ${earliest} and ${latest}`;
-      }
-      return `Between ${formatRelativeDuration(rMin)} and ${formatRelativeDuration(rMax)} before`;
-    }
+): { label: string; sublabel?: string } {
+  const rMin = Math.max(0, Math.round(rangeMinBefore / 5) * 5);
+  const rMax = Math.max(rMin, Math.round(rangeMaxBefore / 5) * 5);
+  const relative = `${formatRangeDuration(rMin)}–${formatRangeDuration(rMax)} before`;
+  if (isValidTime24(serveTime) && rMax < 1440) {
+    const earliest = formatClockTime(serveTime, rMax);
+    const latest = formatClockTime(serveTime, rMin);
+    return {
+      label: `Between ${earliest} and ${latest}`,
+      sublabel: relative,
+    };
   }
-
-  if (startMinBefore <= 15) return undefined;
-  const rounded = Math.max(15, Math.round(startMinBefore / 5) * 5);
-  if (isValidTime24(serveTime) && rounded < 1440) {
-    return `~${formatClockTime(serveTime, rounded)}`;
-  }
-  return `~${formatRelativeDuration(rounded)} before`;
+  return {
+    label: `Between ${formatRangeDuration(rMin)} and ${formatRangeDuration(rMax)} before`,
+  };
 }
 
 export function formatMealDateTimeSummary(

@@ -212,7 +212,7 @@ test('automatic Prep Plan groups by day & windows, upgrades with optional meal d
   await expect(page.getByRole('heading', { name: /Mon, Nov 23/ })).toBeVisible();
   await expect(page.getByRole('heading', { name: /Thu, Nov 26/ })).toBeVisible();
   await expect(page.locator('.win-title', { hasText: /PM/ }).first()).toBeVisible();
-  await expect(page.locator('.start-cue', { hasText: /~.*PM/ }).first()).toBeVisible();
+  await expect(page.locator('.start-cue')).toHaveCount(0);
 
   await page.reload();
   await expect(page.getByLabel('Serve date')).toHaveValue('2026-11-26');

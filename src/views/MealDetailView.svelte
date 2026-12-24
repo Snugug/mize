@@ -200,7 +200,6 @@
             {recipeMap}
             sessionsByRecipe={sessions.sessionsByRecipe}
             serveDate={meal.serveDate}
-            serveTime={meal.serveTime}
             onSetOverride={(taskId, ov) =>
               mutateMeal((c) =>
                 setMealOverride(c, recipeMap.get(taskId.split(':')[0]), taskId, ov),
