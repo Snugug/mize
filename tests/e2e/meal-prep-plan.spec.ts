@@ -325,5 +325,30 @@ test('maintains zero layout shift and accessible mobile layout on 390x844', asyn
   expect(Math.abs(afterClear!.width - beforeDate!.width)).toBeLessThanOrEqual(0.5);
   expect(Math.abs(afterClear!.height - beforeDate!.height)).toBeLessThanOrEqual(0.5);
 
+  // MealRail single-row Plan/Shop/Add container-query tiers (short / long / icon-only)
+  await page.locator('.rail-summary').click();
+  const railButtons = page.locator('.rail-actions .rail-action-btn');
+  await expect(railButtons).toHaveCount(3);
+  const mobileRowYs = await railButtons.evaluateAll((els) =>
+    els.map((el) => Math.round(el.getBoundingClientRect().top)),
+  );
+  expect(new Set(mobileRowYs).size).toBe(1);
+  await expect(railButtons.nth(0).locator('.lbl-short')).toBeVisible();
+  await expect(railButtons.nth(0).locator('.lbl-long')).toBeHidden();
+
+  await page.setViewportSize({ width: 720, height: 844 });
+  await expect(railButtons.nth(0).locator('.lbl-long')).toBeVisible();
+  await expect(railButtons.nth(1).locator('.lbl-long')).toBeVisible();
+  await expect(railButtons.nth(2).locator('.lbl-long')).toBeVisible();
+  await expect(railButtons.nth(0).locator('.lbl-short')).toBeHidden();
+
+  // Below 4.25rem (~68px) per button, container query collapses cleanly to icon-only
+  await page.locator('.rail-actions').evaluate((el) => {
+    (el as HTMLElement).style.inlineSize = '180px';
+  });
+  await expect(railButtons.nth(0).locator('.lbl-short')).toBeHidden();
+  await expect(railButtons.nth(0).locator('.lbl-long')).toBeHidden();
+  await expect(railButtons.nth(0).locator('.icon')).toBeVisible();
+
   expect(errors).toEqual([]);
 });

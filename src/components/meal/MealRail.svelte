@@ -1,9 +1,9 @@
 <script lang="ts">
   /**
    * Band & Spine meal rail (wide) / collapsible <details> recipe menu (narrow).
-   * Keeps the exact Band & Spine rail layout (Grocery List button + dish progress
-   * list + Add recipes control) and collapses cleanly on narrow viewports via
-   * --collapsed style queries.
+   * Top action row houses Plan, Shop, and Add in a single 3-column grid where each
+   * button adapts via its own inline-size container query: icon only, icon + short
+   * label (Plan / Shop / Add), or icon + full label (Prep Plan / Grocery List / Add Recipe).
    */
   import { collapse } from '$lib/ui/collapse';
   import Icon from '$components/ui/Icon.svelte';
@@ -70,36 +70,51 @@
 
     <div class="rail-body">
       <div class="rail-actions" role="group" aria-label="Meal actions">
-        <div class="rail-actions-top">
-          <button
-            type="button"
-            class="rail-action-btn"
-            aria-pressed={mode === 'plan'}
-            onclick={handleSelectPlan}
-          >
-            <Icon name={mode === 'plan' ? 'checklist-filled' : 'checklist'} size={17} />
-            <span>Prep Plan</span>
-          </button>
-
-          <button
-            type="button"
-            class="add-btn"
-            aria-label="Add recipes"
-            title="Add recipes"
-            onclick={onOpenPicker}
-          >
-            <Icon name="plus" size={18} />
-          </button>
-        </div>
+        <button
+          type="button"
+          class="rail-action-btn"
+          aria-pressed={mode === 'plan'}
+          aria-label="Prep Plan"
+          title="Prep Plan"
+          onclick={handleSelectPlan}
+        >
+          <span class="btn-inner">
+            <Icon
+              name={mode === 'plan' ? 'checklist-filled' : 'checklist'}
+              size={16}
+            />
+            <span class="lbl lbl-short" aria-hidden="true">Plan</span>
+            <span class="lbl lbl-long" aria-hidden="true">Prep Plan</span>
+          </span>
+        </button>
 
         <button
           type="button"
           class="rail-action-btn"
           aria-pressed={mode === 'shop'}
+          aria-label="Grocery List"
+          title="Grocery List"
           onclick={handleSelectShop}
         >
-          <Icon name={mode === 'shop' ? 'cart-filled' : 'cart'} size={17} />
-          <span>Grocery List</span>
+          <span class="btn-inner">
+            <Icon name={mode === 'shop' ? 'cart-filled' : 'cart'} size={16} />
+            <span class="lbl lbl-short" aria-hidden="true">Shop</span>
+            <span class="lbl lbl-long" aria-hidden="true">Grocery List</span>
+          </span>
+        </button>
+
+        <button
+          type="button"
+          class="rail-action-btn"
+          aria-label="Add Recipe"
+          title="Add Recipe"
+          onclick={onOpenPicker}
+        >
+          <span class="btn-inner">
+            <Icon name="plus" size={17} />
+            <span class="lbl lbl-short" aria-hidden="true">Add</span>
+            <span class="lbl lbl-long" aria-hidden="true">Add Recipe</span>
+          </span>
         </button>
       </div>
 
@@ -186,32 +201,23 @@
 
   .rail-actions {
     display: grid;
-    gap: 0.4rem;
-  }
-
-  .rail-actions-top {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    gap: 0.4rem;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.35rem;
   }
 
   .rail-action-btn {
     position: relative;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 0.45rem;
+    container: rail-btn / inline-size;
+    display: block;
+    min-inline-size: 0;
     min-block-size: 2.75rem;
     inline-size: 100%;
-    padding: 0.35rem 0.75rem;
+    padding: 0;
     border: 1px solid var(--border);
     border-radius: var(--radius-md);
     background: transparent;
     color: var(--ink);
-    font-size: 0.82rem;
-    font-weight: var(--font-body-bold-weight);
-    letter-spacing: 0.04em;
-    text-transform: uppercase;
+    overflow: hidden;
     transition: background-color 120ms ease, border-color 120ms ease,
       color 120ms ease;
   }
@@ -219,9 +225,9 @@
   .rail-action-btn::before {
     content: '';
     position: absolute;
-    inset-block: 0;
-    inset-inline-start: 0;
-    inline-size: 9px;
+    inset-inline: 0;
+    inset-block-start: 0;
+    block-size: 4px;
     background: linear-gradient(
       to right,
       var(--spine-gold) 0 33.333%,
@@ -258,24 +264,43 @@
     opacity: 1;
   }
 
-  .add-btn {
+  .btn-inner {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    min-inline-size: 2.75rem;
+    gap: 0.3rem;
+    inline-size: 100%;
     min-block-size: 2.75rem;
-    border: 1px solid var(--border);
-    border-radius: var(--radius-md);
-    background: transparent;
-    color: var(--ink);
-    transition: background-color 120ms ease, border-color 120ms ease,
-      color 120ms ease;
+    padding: 0.35rem 0.3rem;
+    font-size: 0.76rem;
+    font-weight: var(--font-body-bold-weight);
+    letter-spacing: 0.03em;
+    text-transform: uppercase;
+    white-space: nowrap;
   }
 
-  .add-btn:hover {
-    background: var(--surface-bright);
-    border-color: var(--accent);
-    color: var(--accent);
+  /* Size-aware label tiers measured on each button's own inline size */
+  .lbl {
+    display: none;
+  }
+
+  @container rail-btn (inline-size >= 4.25rem) and (inline-size < 9.25rem) {
+    .lbl-short {
+      display: inline;
+    }
+  }
+
+  @container rail-btn (inline-size >= 9.25rem) {
+    .btn-inner {
+      gap: 0.4rem;
+      padding-inline: 0.5rem;
+      font-size: 0.8rem;
+      letter-spacing: 0.04em;
+    }
+
+    .lbl-long {
+      display: inline;
+    }
   }
 
   /* Wide: Band & Spine boxed rail */
