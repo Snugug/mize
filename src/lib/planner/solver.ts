@@ -136,22 +136,6 @@ export function solveDayZeroSchedule(
       }
     }
 
-    const hostWait = day0Steps.find((other) => {
-      if (other.recipeId === step.recipeId) return false;
-      const waitDur = other.inactiveMinutes + other.restMinutes;
-      if (waitDur < 10 || other.startMinutesBeforeServe === undefined) return false;
-      const wStart = other.startMinutesBeforeServe - other.activeMinutes;
-      const wEnd = wStart - waitDur;
-      return intervalsOverlap(aStart, aEnd, wStart, wEnd);
-    });
-    if (hostWait && !step.reasons.some((r) => r.kind === 'interleaved')) {
-      step.reasons.push({
-        kind: 'interleaved',
-        label: 'While waiting',
-        detail: `Do while ${hostWait.recipeName} cooks or rests`,
-      });
-    }
-
     bookedActive.push({ start: aStart, end: aEnd, step });
   }
 

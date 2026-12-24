@@ -35,6 +35,23 @@ export interface PhotoPreview {
   url: string;
 }
 
+export function createPhotoPreviews(
+  files: FileList | File[],
+  maxCount: number,
+): { previews: PhotoPreview[]; truncated: boolean; hadImages: boolean } {
+  const images = Array.from(files).filter((f) => f.type.startsWith('image/'));
+  const accepted = images.slice(0, Math.max(0, maxCount));
+  return {
+    previews: accepted.map((file) => ({
+      id: crypto.randomUUID(),
+      file,
+      url: URL.createObjectURL(file),
+    })),
+    truncated: images.length > accepted.length,
+    hadImages: images.length > 0,
+  };
+}
+
 /**
  * Classify a single text box input as either a public http(s) URL or raw recipe text.
  */

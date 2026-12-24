@@ -6,6 +6,7 @@ import {
   allUrlsFailed,
   callGenerateContent,
   GEMINI_MODEL,
+  getRetrievedUrl,
   getUrlMetadata,
   ImportError,
   inspectCandidate,
@@ -118,8 +119,10 @@ export async function extractRecipeWithGemini(
 
   const { candidate, text } = inspectCandidate(data);
 
+  const urlMetadata = getUrlMetadata(candidate);
+
   // Only check Google's server-side URL retrieval status when a standalone URL was requested
-  if (req.url && images.length === 0 && allUrlsFailed(getUrlMetadata(candidate))) {
+  if (req.url && images.length === 0 && allUrlsFailed(urlMetadata)) {
     throw new ImportError(
       'blocked_url',
       'Gemini could not load that URL. Paste the recipe text or add a screenshot instead.',
@@ -132,6 +135,18 @@ export async function extractRecipeWithGemini(
       'invalid_response',
       'Gemini did not return a valid structured recipe. Try again.',
     );
+  }
+
+  if (req.url) {
+    const retrieved = getRetrievedUrl(urlMetadata);
+    if (retrieved) {
+      recipe.source = retrieved;
+    } else if (
+      !URL.canParse(recipe.source) ||
+      !/^https?:$/i.test(new URL(recipe.source).protocol)
+    ) {
+      recipe.source = req.url;
+    }
   }
 
   return recipe;

@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onDestroy } from 'svelte';
+  import { getImageFileFromDataTransfer } from '$lib/media/image-transfer';
   import { cookbook } from '$lib/state/cookbook.svelte';
   import { RecipeEditorController } from '$lib/state/recipe-editor.svelte';
   import { navigate } from '$lib/state/router.svelte';
@@ -28,10 +29,27 @@
     if (document.visibilityState === 'hidden') editor.flush();
   };
   const onPageHide = (): void => editor.flush();
+  const onWindowPaste = (e: ClipboardEvent): void => {
+    if (importOpen || e.defaultPrevented) return;
+    const file = getImageFileFromDataTransfer(e.clipboardData);
+    if (!file) return;
+    const target = e.target;
+    const inTextField = Boolean(
+      target instanceof Element &&
+        target.closest(
+          'input[type="text"], input[type="url"], input[type="search"], textarea, [contenteditable="true"]',
+        ),
+    );
+    const hasPlainText = Boolean(e.clipboardData?.getData('text/plain')?.trim());
+    if (inTextField && hasPlainText) return;
+    e.preventDefault();
+    void editor.setPhotoFile(file);
+  };
 
   if (typeof window !== 'undefined') {
     document.addEventListener('visibilitychange', onVisibility);
     window.addEventListener('pagehide', onPageHide);
+    window.addEventListener('paste', onWindowPaste);
   }
 
   onDestroy(() => {
@@ -39,6 +57,7 @@
     if (typeof window !== 'undefined') {
       document.removeEventListener('visibilitychange', onVisibility);
       window.removeEventListener('pagehide', onPageHide);
+      window.removeEventListener('paste', onWindowPaste);
     }
   });
 
@@ -187,9 +206,10 @@
   hasExistingContent={editor.hasContent()}
   {existingEquipment}
   onClose={() => (importOpen = false)}
-  onImported={(fields, dishPhoto) => {
+  onImported={(fields, media) => {
     editor.applyImported(fields);
-    if (dishPhoto) void editor.setPhotoFile(dishPhoto);
+    if (media?.image) void editor.setPhotoRecord(media.image);
+    else if (media?.file) void editor.setPhotoFile(media.file);
   }}
 />
 

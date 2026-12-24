@@ -18,6 +18,7 @@ import {
 } from '$lib/state/drafts.svelte';
 import type {
   Difficulty,
+  ImageRecord,
   RecipeDraftRecord,
   RecipeGroup,
   RecipeRecord,
@@ -201,6 +202,12 @@ export class RecipeEditorController {
     } catch {
       // Ignore unreadable image files
     }
+  }
+
+  async setPhotoRecord(image: ImageRecord): Promise<void> {
+    await saveImage(image);
+    this.imageHash = image.hash;
+    this.markDirty();
   }
 
   updateGroup(idx: number, next: RecipeGroup): void {

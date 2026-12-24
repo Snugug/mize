@@ -309,6 +309,11 @@ describe('meal prep planner schedule & mutations', () => {
     const glazeTask = tasks.find((t) => t.id === 'r-glaze:g1')!;
 
     // Active intervals of salad & glaze must not overlap
+    const roastTask = tasks.find((t) => t.id === 'r-chicken:g1')!;
+    const roastWaitStart =
+      roastTask.startMinutesBeforeServe! - roastTask.activeMinutes;
+    const roastWaitEnd =
+      roastWaitStart - (roastTask.inactiveMinutes + roastTask.restMinutes);
     const sStart = saladTask.startMinutesBeforeServe!;
     const sEnd = sStart - saladTask.activeMinutes;
     const gStart = glazeTask.startMinutesBeforeServe!;
@@ -316,11 +321,18 @@ describe('meal prep planner schedule & mutations', () => {
     expect(sStart <= gEnd || gStart <= sEnd).toBe(true);
 
     // At least one active dish interleaves during the chicken's 60-min inactive roast
+    // without emitting any "While waiting" reason tag
     expect(
-      [saladTask, glazeTask].some((t) =>
-        t.reasons.some((r) => r.kind === 'interleaved'),
-      ),
+      [
+        [sStart, sEnd],
+        [gStart, gEnd],
+      ].some(([a, b]) => a > roastWaitEnd && b < roastWaitStart),
     ).toBe(true);
+    expect(
+      tasks.some((t) =>
+        t.reasons.some((r) => /while waiting/i.test(r.label)),
+      ),
+    ).toBe(false);
   });
 
   it('handles single-group and last-group overnight waits cleanly (Day -1)', () => {

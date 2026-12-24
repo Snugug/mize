@@ -76,7 +76,7 @@ describe('extractRecipeWithGemini', () => {
     expect(sent.tools).toBeUndefined();
   });
 
-  it('combines url_context + strict responseSchema in 1 call on Gemini Helium', async () => {
+  it('combines url_context + strict responseSchema in 1 call on Gemini Helium and uses retrieved URL as source', async () => {
     const fetchMock = vi.fn(async () =>
       jsonResponse({
         candidates: [
@@ -84,11 +84,21 @@ describe('extractRecipeWithGemini', () => {
             finishReason: 'STOP',
             urlContextMetadata: {
               urlMetadata: [
-                { urlRetrievalStatus: 'URL_RETRIEVAL_STATUS_SUCCESS' },
+                {
+                  retrievedUrl: 'https://example.com/garlic-toast/',
+                  urlRetrievalStatus: 'URL_RETRIEVAL_STATUS_SUCCESS',
+                },
               ],
             },
             content: {
-              parts: [{ text: JSON.stringify(SAMPLE_RECIPE) }],
+              parts: [
+                {
+                  text: JSON.stringify({
+                    ...SAMPLE_RECIPE,
+                    source: 'Jane Doe',
+                  }),
+                },
+              ],
             },
           },
         ],
@@ -102,6 +112,7 @@ describe('extractRecipeWithGemini', () => {
     });
 
     expect(res.name).toBe('Garlic Toast');
+    expect(res.source).toBe('https://example.com/garlic-toast/');
     expect(fetchMock).toHaveBeenCalledTimes(1);
     const [, init] = fetchMock.mock.calls[0] as unknown as [
       string,

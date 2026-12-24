@@ -1,8 +1,15 @@
 <script lang="ts">
   /**
-   * Full-height framed recipe photo panel with empty dropzone and corner icon controls.
+   * Full-height framed recipe photo panel with click, drag-and-drop, and clipboard paste support.
    */
+  import { onDestroy } from 'svelte';
   import Icon from '$components/ui/Icon.svelte';
+  import RecipePhotoActions from '$components/recipe/RecipePhotoActions.svelte';
+  import {
+    mayCarryImage,
+    readImageFromClipboard,
+    resolveImageFromDataTransfer,
+  } from '$lib/media/image-transfer';
 
   interface Props {
     name: string;
@@ -13,41 +20,106 @@
 
   const { name, previewUrl, onPhotoFile, onRemovePhoto }: Props = $props();
 
+  let dragDepth = $state(0);
+  let pasting = $state(false);
+  let notice = $state('');
+  let noticeTimer: ReturnType<typeof setTimeout> | null = null;
+
+  const dragging = $derived(dragDepth > 0);
+
+  onDestroy(() => {
+    if (noticeTimer) clearTimeout(noticeTimer);
+  });
+
+  function showNotice(text: string): void {
+    notice = text;
+    if (noticeTimer) clearTimeout(noticeTimer);
+    noticeTimer = setTimeout(() => {
+      notice = '';
+      noticeTimer = null;
+    }, 2400);
+  }
+
   function handleFileChange(e: Event): void {
     const input = e.currentTarget as HTMLInputElement;
     const file = input.files?.[0];
-    if (file) onPhotoFile(file);
+    if (file) {
+      notice = '';
+      onPhotoFile(file);
+    }
     input.value = '';
+  }
+
+  function handleDragEnter(e: DragEvent): void {
+    if (!mayCarryImage(e.dataTransfer)) return;
+    e.preventDefault();
+    dragDepth += 1;
+  }
+
+  function handleDragOver(e: DragEvent): void {
+    if (!mayCarryImage(e.dataTransfer)) return;
+    e.preventDefault();
+    if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy';
+  }
+
+  function handleDragLeave(e: DragEvent): void {
+    if (dragDepth === 0) return;
+    e.preventDefault();
+    dragDepth = Math.max(0, dragDepth - 1);
+  }
+
+  async function handleDrop(e: DragEvent): Promise<void> {
+    if (!mayCarryImage(e.dataTransfer)) return;
+    e.preventDefault();
+    dragDepth = 0;
+    const file = await resolveImageFromDataTransfer(e.dataTransfer);
+    if (file) {
+      notice = '';
+      onPhotoFile(file);
+    } else {
+      showNotice('Could not read dropped image');
+    }
+  }
+
+  async function handlePanelPaste(e: ClipboardEvent): Promise<void> {
+    const file = await resolveImageFromDataTransfer(e.clipboardData);
+    if (file) {
+      e.preventDefault();
+      notice = '';
+      onPhotoFile(file);
+    }
+  }
+
+  async function handlePasteClick(): Promise<void> {
+    if (pasting) return;
+    pasting = true;
+    try {
+      const result = await readImageFromClipboard();
+      if (result.status === 'ok') {
+        notice = '';
+        onPhotoFile(result.file);
+      } else if (result.status === 'denied') {
+        showNotice('Clipboard blocked');
+      } else {
+        showNotice('No image in clipboard');
+      }
+    } finally {
+      pasting = false;
+    }
   }
 </script>
 
-<div class={['photo-panel', Boolean(previewUrl) && 'has-photo']}>
+<!-- svelte-ignore a11y_no_static_element_interactions -->
+<div
+  class={['photo-panel', Boolean(previewUrl) && 'has-photo', dragging && 'is-dragging']}
+  ondragenter={handleDragEnter}
+  ondragover={handleDragOver}
+  ondragleave={handleDragLeave}
+  ondrop={handleDrop}
+  onpaste={handlePanelPaste}
+>
   {#if previewUrl}
     <img src={previewUrl} alt={name || 'Recipe'} class="photo-preview-img" />
-    <div class="photo-overlay-actions">
-      <label
-        class="photo-icon-btn"
-        title="Replace photo"
-        aria-label="Replace photo"
-      >
-        <Icon name="camera" size={18} />
-        <input
-          type="file"
-          accept="image/*"
-          class="sr-only"
-          onchange={handleFileChange}
-        />
-      </label>
-      <button
-        type="button"
-        class="photo-icon-btn photo-danger"
-        title="Remove photo"
-        aria-label="Remove photo"
-        onclick={onRemovePhoto}
-      >
-        <Icon name="trash" size={18} />
-      </button>
-    </div>
   {:else}
     <label class="photo-dropzone">
       <Icon name="camera" size={24} />
@@ -59,6 +131,18 @@
         onchange={handleFileChange}
       />
     </label>
+  {/if}
+
+  <RecipePhotoActions
+    hasPhoto={Boolean(previewUrl)}
+    {pasting}
+    onPasteClick={handlePasteClick}
+    onFileChange={handleFileChange}
+    {onRemovePhoto}
+  />
+
+  {#if notice}
+    <p class="photo-notice" role="status" aria-live="polite">{notice}</p>
   {/if}
 </div>
 
@@ -112,14 +196,30 @@
     transition: color 120ms ease;
   }
 
-  .photo-dropzone:hover {
+  .photo-dropzone:hover,
+  .photo-panel.is-dragging .photo-dropzone {
     border-style: solid;
     border-color: var(--accent);
     color: var(--accent);
   }
 
-  .photo-dropzone:hover :global(.icon) {
+  .photo-panel.is-dragging .photo-dropzone {
+    background: var(--accent-soft);
+  }
+
+  .photo-dropzone:hover :global(.icon),
+  .photo-panel.is-dragging .photo-dropzone :global(.icon) {
     color: var(--accent);
+  }
+
+  .photo-panel.has-photo.is-dragging::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: 3;
+    pointer-events: none;
+    background: rgb(184 74 27 / 0.16);
+    box-shadow: inset 0 0 0 3px var(--accent);
   }
 
   .photo-dropzone:has(:focus-visible) {
@@ -139,67 +239,18 @@
     display: block;
   }
 
-  .photo-overlay-actions {
+  .photo-notice {
     position: absolute;
-    inset-block-start: 0.65rem;
-    inset-inline-end: 0.65rem;
-    z-index: 2;
-    display: inline-flex;
-    align-items: stretch;
-    block-size: var(--ctrl-h, 2.5rem);
+    inset-block-end: 0.65rem;
+    inset-inline: 0.75rem;
+    z-index: 3;
+    justify-self: center;
+    padding: 0.25rem 0.6rem;
     border-radius: var(--radius-md);
-    box-shadow: 0 2px 8px rgb(36 21 11 / 0.32);
-  }
-
-  .photo-icon-btn {
-    position: relative;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    inline-size: var(--ctrl-h, 2.5rem);
-    block-size: 100%;
-    padding: 0;
-    border: 1.5px solid var(--border-strong);
-    border-radius: 0;
-    background: var(--surface);
-    color: var(--ink);
-    cursor: pointer;
-    transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
-  }
-
-  .photo-icon-btn + .photo-icon-btn {
-    margin-inline-start: -1.5px;
-  }
-
-  .photo-icon-btn:first-child {
-    border-start-start-radius: var(--radius-md);
-    border-end-start-radius: var(--radius-md);
-  }
-
-  .photo-icon-btn:last-child {
-    border-start-end-radius: var(--radius-md);
-    border-end-end-radius: var(--radius-md);
-  }
-
-  .photo-icon-btn:hover {
-    z-index: 1;
-    background: var(--surface-bright);
-    border-color: var(--accent);
-    color: var(--accent);
-  }
-
-  .photo-icon-btn.photo-danger:hover {
-    z-index: 1;
-    background: var(--surface-bright);
-    border-color: var(--danger);
-    color: var(--danger);
-  }
-
-  .photo-icon-btn:focus-visible,
-  .photo-icon-btn:has(:focus-visible) {
-    z-index: 2;
-    outline: 2px solid var(--ink);
-    outline-offset: 2px;
-    box-shadow: 0 0 0 4px var(--surface);
+    background: var(--spine-bg);
+    color: var(--spine-ink);
+    font-size: 0.78rem;
+    font-weight: var(--font-body-bold-weight);
+    pointer-events: none;
   }
 </style>

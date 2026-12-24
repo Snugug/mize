@@ -1,6 +1,6 @@
 <script lang="ts">
   /**
-   * Guided Google AI Studio Gemini API key onboarding and management step.
+   * Compact Google AI Studio Gemini API key onboarding and management pane.
    */
   import { onMount } from 'svelte';
   import Icon from '$components/ui/Icon.svelte';
@@ -14,7 +14,6 @@
     saving?: boolean;
     onSave: (apiKey: string, rememberOnDevice: boolean) => Promise<void>;
     onForget: () => Promise<void>;
-    onBack?: () => void;
   }
 
   const {
@@ -23,7 +22,6 @@
     saving = false,
     onSave,
     onForget,
-    onBack,
   }: Props = $props();
 
   let keyInput = $state('');
@@ -43,12 +41,12 @@
     if (saving) return;
     const trimmed = keyInput.trim();
     if (!trimmed) {
-      error = 'Paste your Gemini API key to continue.';
+      error = 'Paste your Gemini API key.';
       inputEl?.focus();
       return;
     }
     if (trimmed.length < 16 || /\s/.test(trimmed)) {
-      error = 'That does not look like a valid Gemini API key.';
+      error = 'Invalid Gemini API key.';
       inputEl?.focus();
       return;
     }
@@ -58,8 +56,7 @@
       keyInput = '';
       showKey = false;
     } catch (err) {
-      error =
-        err instanceof Error ? err.message : 'Could not save API key.';
+      error = err instanceof Error ? err.message : 'Could not save API key.';
     }
   }
 
@@ -71,10 +68,9 @@
   }
 </script>
 
-<form class="key-step" onsubmit={handleSubmit} novalidate>
+<form id="gemini-key-form" class="key-step" onsubmit={handleSubmit} novalidate>
   <ol class="guide-steps">
     <li>
-      Open
       <a
         href={AI_STUDIO_URL}
         target="_blank"
@@ -85,8 +81,8 @@
         <Icon name="link" size={14} />
       </a>
     </li>
-    <li>Select <strong>Create API key</strong> and copy it.</li>
-    <li>Paste it below to start importing recipes.</li>
+    <li>Create API key</li>
+    <li>Paste below</li>
   </ol>
 
   <div class="field-group">
@@ -98,16 +94,14 @@
         name="geminiApiKey"
         type={showKey ? 'text' : 'password'}
         class="field key-input"
-        placeholder={hasExistingKey
-          ? 'Paste a new Gemini API key'
-          : 'AIza…'}
+        placeholder={hasExistingKey ? 'New API key' : 'AIza…'}
         autocomplete="off"
         autocorrect="off"
         autocapitalize="none"
         spellcheck="false"
         enterkeyhint="done"
         aria-invalid={error ? 'true' : undefined}
-        aria-describedby="gemini-key-hint gemini-key-status"
+        aria-describedby="gemini-key-status"
         bind:value={keyInput}
         oninput={() => {
           if (error) error = '';
@@ -124,16 +118,25 @@
         <Icon name={showKey ? 'eye-off' : 'eye'} size={18} />
       </button>
     </div>
-    <p id="gemini-key-hint" class="hint-line">
-      <Icon name="lock" size={14} />
-      <span>Encrypted locally on this device — never synced or exported.</span>
-    </p>
   </div>
 
-  <label class="remember-row">
-    <input type="checkbox" bind:checked={rememberOnDevice} />
-    <span>Save encrypted on this device</span>
-  </label>
+  <div class="key-options-row">
+    <label class="remember-row">
+      <input type="checkbox" bind:checked={rememberOnDevice} />
+      <span>Save encrypted locally</span>
+    </label>
+
+    {#if hasExistingKey}
+      <button
+        type="button"
+        class="btn btn-danger btn-sm"
+        disabled={saving}
+        onclick={handleForget}
+      >
+        Forget Key
+      </button>
+    {/if}
+  </div>
 
   <div
     id="gemini-key-status"
@@ -148,54 +151,24 @@
       <span>{notice}</span>
     {/if}
   </div>
-
-  <div class="step-actions">
-    <div class="left-actions">
-      {#if hasExistingKey}
-        <button
-          type="button"
-          class="btn btn-danger btn-sm"
-          disabled={saving}
-          onclick={handleForget}
-        >
-          Forget Key
-        </button>
-      {/if}
-    </div>
-
-    <div class="right-actions">
-      {#if hasExistingKey && onBack}
-        <button
-          type="button"
-          class="btn btn-ghost"
-          disabled={saving}
-          onclick={onBack}
-        >
-          Back
-        </button>
-      {/if}
-      <button type="submit" class="btn btn-primary" disabled={saving}>
-        {saving ? 'Saving…' : 'Save & Continue'}
-      </button>
-    </div>
-  </div>
 </form>
 
 <style>
   .key-step {
-    display: grid;
+    display: flex;
+    flex-direction: column;
     gap: var(--space-3);
   }
 
   .guide-steps {
     margin: 0;
-    padding: var(--space-3) var(--space-3) var(--space-3) 1.85rem;
+    padding: 0.65rem 0.85rem 0.65rem 1.85rem;
     background: var(--surface-bright);
     border: 1.5px solid var(--border);
     border-radius: var(--radius-md);
     display: grid;
-    gap: 0.4rem;
-    font-size: 0.92rem;
+    gap: 0.25rem;
+    font-size: 0.9rem;
   }
 
   .studio-link {
@@ -212,7 +185,7 @@
 
   .field-label {
     font-weight: var(--font-body-bold-weight);
-    font-size: 0.9rem;
+    font-size: 0.88rem;
   }
 
   .key-input-row {
@@ -231,21 +204,20 @@
     min-inline-size: 2.75rem;
   }
 
-  .hint-line {
-    display: inline-flex;
+  .key-options-row {
+    display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: 0.35rem;
-    font-size: 0.82rem;
-    color: var(--ink-muted);
+    justify-content: space-between;
+    gap: var(--space-2);
   }
 
   .remember-row {
     display: inline-flex;
     align-items: center;
-    gap: 0.55rem;
-    font-size: 0.9rem;
+    gap: 0.5rem;
+    font-size: 0.88rem;
     cursor: pointer;
-    justify-self: start;
   }
 
   .status-slot {
@@ -260,22 +232,5 @@
   .status-slot.is-error {
     color: var(--danger);
     font-weight: var(--font-body-bold-weight);
-  }
-
-  .step-actions {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--space-2);
-    padding-block-start: var(--space-2);
-    border-block-start: 1px solid var(--border);
-  }
-
-  .left-actions,
-  .right-actions {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--space-2);
   }
 </style>

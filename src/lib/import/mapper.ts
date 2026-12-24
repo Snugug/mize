@@ -200,6 +200,12 @@ export function reconcileGroupTimes(
   return times;
 }
 
+function isHttpUrl(value: string): boolean {
+  if (!value || !URL.canParse(value)) return false;
+  const { protocol } = new URL(value);
+  return protocol === 'http:' || protocol === 'https:';
+}
+
 /**
  * Map a schema-enforced ExtractedRecipe into Mize RecipeEditorController fields
  * using Mize's existing deterministic ingredient, time, and yield NLP parsers.
@@ -209,7 +215,12 @@ export function mapExtractedToEditorInput(
   fallbackSource = '',
 ): ImportedRecipeFields {
   const name = extracted.name || 'Untitled Recipe';
-  const source = extracted.source || fallbackSource.trim();
+  const trimmedFallback = fallbackSource.trim();
+  const source = isHttpUrl(trimmedFallback)
+    ? isHttpUrl(extracted.source)
+      ? extracted.source
+      : trimmedFallback
+    : extracted.source || trimmedFallback;
   const yieldInput = normalizeYieldInput(extracted.yieldText);
   const difficulty: Difficulty = extracted.difficulty;
 

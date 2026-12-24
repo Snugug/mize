@@ -49,7 +49,7 @@ const MOCK_RECIPE_RESPONSE = {
   ],
 };
 
-test('guides Gemini API key onboarding, encrypts at rest, imports URL into editor draft, and supports Forget Key', async ({
+test('left spine rail keeps fixed modal size across all 5 states, encrypts key, imports Link, and supports Forget Key', async ({
   page,
 }) => {
   const errors: string[] = [];
@@ -92,10 +92,29 @@ test('guides Gemini API key onboarding, encrypts at rest, imports URL into edito
 
   await importBtn.click();
 
-  // First-time onboarding step links directly to Google AI Studio
+  // Default view without a Gemini key is File (.mizerecipe)
   const dialog = page.locator('dialog[open]');
   await expect(dialog).toBeVisible();
-  await expect(dialog.getByRole('heading', { name: 'Connect Gemini' })).toBeVisible();
+  await expect(dialog.getByRole('tab', { name: 'File' })).toHaveAttribute(
+    'aria-selected',
+    'true',
+  );
+  await expect(dialog).toContainText('.mizerecipe file');
+  const fileBox = await dialog.boundingBox();
+
+  // Clicking Link without key shows minimal key gate without changing modal size
+  await dialog.getByRole('tab', { name: 'Link' }).click();
+  await expect(dialog).toContainText('Gemini API key required');
+  const gateBox = await dialog.boundingBox();
+  expect(Math.abs(gateBox!.width - fileBox!.width)).toBeLessThanOrEqual(1);
+  expect(Math.abs(gateBox!.height - fileBox!.height)).toBeLessThanOrEqual(1);
+
+  // Navigate to API Key setup -> modal stays exact same size
+  await dialog.getByRole('button', { name: 'Set up key' }).click();
+  const keyBox = await dialog.boundingBox();
+  expect(Math.abs(keyBox!.width - fileBox!.width)).toBeLessThanOrEqual(1);
+  expect(Math.abs(keyBox!.height - fileBox!.height)).toBeLessThanOrEqual(1);
+
   const studioLink = dialog.getByRole('link', { name: 'Google AI Studio' });
   await expect(studioLink).toHaveAttribute(
     'href',
@@ -103,7 +122,7 @@ test('guides Gemini API key onboarding, encrypts at rest, imports URL into edito
   );
 
   // Empty submit shows validation message
-  await dialog.getByRole('button', { name: 'Save & Continue' }).click();
+  await dialog.getByRole('button', { name: 'Save Key' }).click();
   await expect(dialog.getByRole('alert')).toContainText('Paste your Gemini API key');
 
   // Paste key, toggle visibility, save encrypted
@@ -116,13 +135,31 @@ test('guides Gemini API key onboarding, encrypts at rest, imports URL into edito
   await toggleBtn.click();
   await expect(keyInput).toHaveAttribute('type', 'text');
 
-  await dialog.getByRole('button', { name: 'Save & Continue' }).click();
-  await expect(dialog.getByRole('heading', { name: 'Import Recipe' })).toBeVisible();
-  // Manage Key is a compact bottom-left icon, not a top bar
-  await expect(
-    dialog.getByRole('button', { name: 'Manage Gemini API key' }),
-  ).toBeVisible();
-  await expect(dialog).not.toContainText('Encrypted key');
+  await dialog.getByRole('button', { name: 'Save Key' }).click();
+  await expect(dialog.getByRole('tab', { name: 'Link' })).toHaveAttribute(
+    'aria-selected',
+    'true',
+  );
+  // Link pane has URL field ONLY (no dish photo upload) and exact same modal size
+  await expect(dialog.getByLabel('Recipe URL')).toBeVisible();
+  await expect(dialog).not.toContainText('Dish photo');
+  const linkBox = await dialog.boundingBox();
+  expect(Math.abs(linkBox!.width - fileBox!.width)).toBeLessThanOrEqual(1);
+  expect(Math.abs(linkBox!.height - fileBox!.height)).toBeLessThanOrEqual(1);
+  await expect(dialog.locator('.modal-footer')).toHaveCSS('border-top-width', '1px');
+
+  // Check Scan and Text tabs keep exact same modal size
+  await dialog.getByRole('tab', { name: 'Scan' }).click();
+  await expect(dialog).toContainText('Recipe pages');
+  await expect(dialog).toContainText('Dish photo');
+  const scanBox = await dialog.boundingBox();
+  expect(Math.abs(scanBox!.height - fileBox!.height)).toBeLessThanOrEqual(1);
+
+  await dialog.getByRole('tab', { name: 'Text' }).click();
+  await expect(dialog.getByLabel('Recipe text')).toBeVisible();
+  await expect(dialog).toContainText('Dish photo');
+  const textBox = await dialog.boundingBox();
+  expect(Math.abs(textBox!.height - fileBox!.height)).toBeLessThanOrEqual(1);
 
   // Verify zero plaintext key in localStorage and encrypted at rest in IndexedDB
   const storageCheck = await page.evaluate(async (needle) => {
@@ -165,16 +202,15 @@ test('guides Gemini API key onboarding, encrypts at rest, imports URL into edito
   expect(storageCheck.cipherHasKey).toBe(false);
   expect(storageCheck.keyExtractable).toBe(false);
 
-  // Reload to confirm encrypted persistence across reloads
+  // Reload -> defaults to Link tab because encrypted key persists
   await page.reload();
   await page.getByRole('button', { name: 'Import recipe' }).click();
-  await expect(dialog.getByRole('heading', { name: 'Import Recipe' })).toBeVisible();
+  await expect(dialog.getByLabel('Recipe URL')).toBeVisible();
 
-  // Paste public URL and import into editor draft; verify spinner while working
   await dialog
-    .getByLabel('Recipe link or text')
+    .getByLabel('Recipe URL')
     .fill('https://example.com/herb-roast-chicken');
-  await dialog.getByRole('button', { name: 'Import Recipe' }).click();
+  await dialog.getByRole('button', { name: 'Import', exact: true }).click();
   await expect(dialog.locator('.spinner').first()).toBeVisible();
   await expect(dialog.locator('.progress-track.is-active')).toBeVisible();
 
@@ -186,24 +222,27 @@ test('guides Gemini API key onboarding, encrypts at rest, imports URL into edito
     (captured.body?.generationConfig as Record<string, unknown>)?.thinkingConfig,
   ).toEqual({ thinkingLevel: 'MEDIUM' });
 
-  // Editor hydrated as unsaved draft with parsed groups and times
-  await expect(page.getByRole('heading', { name: 'Crisp Herb Roast Chicken' })).toBeVisible();
+  await expect(
+    page.getByRole('heading', { name: 'Crisp Herb Roast Chicken' }),
+  ).toBeVisible();
   await expect(page.getByRole('button', { name: 'Discard' })).toBeVisible();
 
   await page.getByRole('button', { name: 'Save' }).click();
-  await expect(page).toHaveURL(/\/recipe\//);
-  await expect(page.getByRole('heading', { name: 'Crisp Herb Roast Chicken' })).toBeVisible();
+  await expect(page).toHaveURL(/\/recipe\/(?!new)/);
   const sourceLink = page.getByRole('link', { name: 'example.com' });
   await expect(sourceLink).toBeVisible();
-  await expect(sourceLink).toHaveAttribute('href', 'https://example.com/herb-roast-chicken');
+  await expect(sourceLink).toHaveAttribute(
+    'href',
+    'https://example.com/herb-roast-chicken',
+  );
   await expect(page.getByText('Inactive 55 min').first()).toBeVisible();
   await expect(page.getByText('Rest 15 min').first()).toBeVisible();
 
-  // Reopen editor -> bottom-left Manage Key icon -> Forget Key
+  // Reopen editor -> API Key rail item -> Forget Key
   await page.getByRole('button', { name: 'Edit' }).click();
   await page.getByRole('button', { name: 'Import recipe' }).click();
-  await expect(dialog).toContainText('Replaces current editor fields');
-  await dialog.getByRole('button', { name: 'Manage Gemini API key' }).click();
+  await expect(dialog).toContainText('Replaces current draft');
+  await dialog.getByRole('button', { name: 'API Key', exact: true }).click();
   await expect(dialog.getByLabel('Gemini API key')).toHaveValue('');
   await dialog.getByRole('button', { name: 'Forget Key' }).click();
   await expect(dialog).toContainText('API key removed');
@@ -211,7 +250,7 @@ test('guides Gemini API key onboarding, encrypts at rest, imports URL into edito
   expect(errors).toEqual([]);
 });
 
-test('handles paywalled URL recovery, photo attachment, and compact mobile header', async ({
+test('handles Scan roles split, full-bleed hero scrim, Web Share .mizerecipe, and file round-trip on mobile & desktop', async ({
   page,
 }) => {
   const errors: string[] = [];
@@ -227,12 +266,29 @@ test('handles paywalled URL recovery, photo attachment, and compact mobile heade
           candidates: [
             {
               finishReason: 'STOP',
-              urlContextMetadata: {
-                urlMetadata: [
-                  { urlRetrievalStatus: 'URL_RETRIEVAL_STATUS_PAYWALL' },
+              content: {
+                parts: [
+                  {
+                    text: JSON.stringify({
+                      name: 'Plated Pasta',
+                      source: '',
+                      yieldText: '2 servings',
+                      difficulty: 'easy',
+                      equipment: ['Saucepan'],
+                      groups: [
+                        {
+                          title: 'Cook',
+                          ingredients: ['8 oz pasta'],
+                          procedureLines: ['Boil 9 minutes.'],
+                          activeMinutes: 2,
+                          inactiveMinutes: 9,
+                          restMinutes: 0,
+                        },
+                      ],
+                    }),
+                  },
                 ],
               },
-              content: { parts: [{ text: 'Login required' }] },
             },
           ],
         }),
@@ -260,85 +316,24 @@ test('handles paywalled URL recovery, photo attachment, and compact mobile heade
   const dialog = page.locator('dialog[open]');
 
   // Save session-only key
+  await dialog.getByRole('button', { name: 'Set up Gemini API key' }).click();
   await dialog.getByLabel('Gemini API key').fill('AIzaSySessionOnlyKey123456789');
-  await dialog.getByLabel('Save encrypted on this device').uncheck();
-  await dialog.getByRole('button', { name: 'Save & Continue' }).click();
-  await expect(
-    dialog.getByRole('button', { name: 'Manage Gemini API key' }),
-  ).toBeVisible();
+  await dialog.getByLabel('Save encrypted locally').uncheck();
+  await dialog.getByRole('button', { name: 'Save Key' }).click();
 
-  // Paywalled URL keeps modal open with clear guidance
+  // Switch to Scan tab: attach a recipe page in living grid + dedicated dish photo
+  await dialog.getByRole('tab', { name: 'Scan' }).click();
   await dialog
-    .getByLabel('Recipe link or text')
-    .fill('https://cooking.nytimes.com/recipes/12345-secret');
-  await dialog.getByRole('button', { name: 'Import Recipe' }).click();
-  await expect(dialog.getByRole('alert')).toContainText('Paste the recipe text');
+    .locator('.pages-grid input[type="file"]')
+    .setInputFiles('public/icons/icon-192.png');
+  await expect(dialog.locator('.page-tile')).toHaveCount(1);
 
-  // Attach a real PNG photo, toggle dish photo pill, and remove
-  await dialog.locator('input[type="file"]').setInputFiles('public/icons/icon-192.png');
-  await expect(dialog.getByRole('list', { name: 'Attached photos' })).toBeVisible();
-  const dishToggle = dialog.getByRole('button', {
-    name: 'Use icon-192.png as dish photo',
-  });
-  await expect(dishToggle).toHaveAttribute('aria-pressed', 'false');
-  await dishToggle.click();
-  await expect(dishToggle).toHaveAttribute('aria-pressed', 'true');
-  await expect(dishToggle).toContainText('Dish');
-  await dialog.getByRole('button', { name: 'Remove icon-192.png' }).click();
-  await expect(dialog.getByRole('list', { name: 'Attached photos' })).toBeHidden();
+  await dialog
+    .locator('.dish-col input[type="file"]')
+    .setInputFiles('public/icons/icon-192.png');
+  await expect(dialog.locator('.dish-preview img')).toBeVisible();
 
-  // Esc closes modal and returns focus cleanly without errors
-  await page.keyboard.press('Escape');
-  await expect(dialog).toBeHidden();
-
-  // Verify dishPhotoIndex from Gemini auto-attaches dish photo to the recipe editor
-  await page.unroute(
-    'https://generativelanguage.googleapis.com/v1beta/models/*:generateContent',
-  );
-  await page.route(
-    'https://generativelanguage.googleapis.com/v1beta/models/*:generateContent',
-    async (route) => {
-      await route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify({
-          candidates: [
-            {
-              finishReason: 'STOP',
-              content: {
-                parts: [
-                  {
-                    text: JSON.stringify({
-                      name: 'Plated Pasta',
-                      source: '',
-                      yieldText: '2 servings',
-                      difficulty: 'easy',
-                      equipment: [],
-                      dishPhotoIndex: 0,
-                      groups: [
-                        {
-                          title: 'Cook',
-                          ingredients: ['8 oz pasta'],
-                          procedureLines: ['Boil 9 minutes.'],
-                          activeMinutes: 2,
-                          inactiveMinutes: 9,
-                          restMinutes: 0,
-                        },
-                      ],
-                    }),
-                  },
-                ],
-              },
-            },
-          ],
-        }),
-      });
-    },
-  );
-
-  await page.getByRole('button', { name: 'Import recipe' }).click();
-  await dialog.locator('input[type="file"]').setInputFiles('public/icons/icon-192.png');
-  await dialog.getByRole('button', { name: 'Import Recipe' }).click();
+  await dialog.getByRole('button', { name: 'Import', exact: true }).click();
   await expect(dialog).toBeHidden();
   await expect(page.locator('.photo-preview-img')).toBeVisible();
 
@@ -368,6 +363,58 @@ test('handles paywalled URL recovery, photo attachment, and compact mobile heade
     expect(Math.abs(heroMetrics.imgHeight - heroMetrics.innerHeight)).toBeLessThanOrEqual(1);
     expect(heroMetrics.infoWidth).toBeGreaterThan(heroMetrics.innerWidth - 64);
   }
+
+  // Trigger Web Share on the saved recipe with photo and verify .mizerecipe bundle
+  await page.evaluate(() => {
+    (window as unknown as { __shared: unknown }).__shared = null;
+    Object.defineProperty(navigator, 'canShare', {
+      configurable: true,
+      value: (data: ShareData) => Boolean(data.files && data.files.length > 0),
+    });
+    Object.defineProperty(navigator, 'share', {
+      configurable: true,
+      value: async (data: ShareData) => {
+        const file = data.files?.[0];
+        (window as unknown as { __shared: unknown }).__shared = {
+          title: data.title,
+          name: file?.name,
+          text: file ? await file.text() : '',
+        };
+      },
+    });
+  });
+
+  await page.getByRole('button', { name: 'Share recipe' }).click();
+  await page.waitForFunction(
+    () => (window as unknown as { __shared: unknown }).__shared !== null,
+  );
+  const shared = await page.evaluate(
+    () =>
+      (window as unknown as {
+        __shared: { title: string; name: string; text: string };
+      }).__shared,
+  );
+  expect(shared.title).toBe('Plated Pasta');
+  expect(shared.name).toBe('plated-pasta.mizerecipe');
+
+  // Round-trip: import the shared .mizerecipe file via File tab into a new recipe editor
+  await page.goto('/recipe/new');
+  await page.getByRole('button', { name: 'Import recipe' }).click();
+  const fileDialog = page.locator('dialog[open]');
+  await fileDialog.getByRole('tab', { name: 'File' }).click();
+  const nodeBuffer = (
+    globalThis as unknown as { Buffer: { from(s: string, enc: string): never } }
+  ).Buffer;
+  await fileDialog
+    .locator('input[type="file"][accept*=".mizerecipe"]')
+    .setInputFiles({
+      name: shared.name,
+      mimeType: 'application/json',
+      buffer: nodeBuffer.from(shared.text, 'utf8'),
+    });
+  await expect(fileDialog).toBeHidden();
+  await expect(page.getByRole('heading', { name: 'Plated Pasta' })).toBeVisible();
+  await expect(page.locator('.photo-preview-img')).toBeVisible();
 
   expect(errors).toEqual([]);
 });

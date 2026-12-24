@@ -22,8 +22,7 @@ export type TaskReasonKind =
   | 'inferred-make-ahead'
   | 'estimated-time'
   | 'oven-shifted'
-  | 'oven-shared'
-  | 'interleaved';
+  | 'oven-shared';
 
 export interface TaskReason {
   kind: TaskReasonKind;

@@ -60,7 +60,7 @@
       <span>Import</span>
       <input
         type="file"
-        accept=".recipebook,application/json"
+        accept=".recipebook,.mizerecipe,application/json"
         class="sr-only"
         disabled={importing}
         onchange={handleImport}

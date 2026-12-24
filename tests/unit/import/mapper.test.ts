@@ -208,4 +208,35 @@ describe('normalizeYieldInput & mapExtractedToEditorInput', () => {
     expect(totals.active?.minMinutes).toBe(18);
     expect(totals.inactive?.minMinutes).toBe(2);
   });
+
+  it('keeps URL as source even if Gemini returns an author name, while keeping author names for non-URL imports', () => {
+    const base = {
+      name: 'Fried Onion Strings',
+      source: 'Jess Pryles',
+      yieldText: '4 servings',
+      difficulty: 'easy' as const,
+      equipment: ['Dutch oven'],
+      groups: [
+        {
+          title: 'Fry',
+          ingredients: ['1 onion'],
+          procedureLines: ['Fry until crisp.'],
+          activeMinutes: 10,
+          inactiveMinutes: 5,
+          restMinutes: 0,
+        },
+      ],
+    };
+
+    const fromUrl = mapExtractedToEditorInput(
+      base,
+      'https://jesspryles.com/homemade-fried-onion-strings/',
+    );
+    expect(fromUrl.source).toBe(
+      'https://jesspryles.com/homemade-fried-onion-strings/',
+    );
+
+    const fromBook = mapExtractedToEditorInput(base, '');
+    expect(fromBook.source).toBe('Jess Pryles');
+  });
 });

@@ -37,6 +37,8 @@ export interface GeminiPart {
 }
 
 export interface UrlMetaEntry {
+  retrievedUrl?: string;
+  retrieved_url?: string;
   urlRetrievalStatus?: string;
   url_retrieval_status?: string;
 }
@@ -100,6 +102,19 @@ export function allUrlsFailed(entries: UrlMetaEntry[]): boolean {
     const st = e.urlRetrievalStatus ?? e.url_retrieval_status;
     return st === 'URL_RETRIEVAL_STATUS_SUCCESS';
   });
+}
+
+export function getRetrievedUrl(entries: UrlMetaEntry[]): string | undefined {
+  for (const e of entries) {
+    const st = e.urlRetrievalStatus ?? e.url_retrieval_status;
+    if (st && st !== 'URL_RETRIEVAL_STATUS_SUCCESS') continue;
+    const url = (e.retrievedUrl ?? e.retrieved_url ?? '').trim();
+    if (url && URL.canParse(url)) {
+      const { protocol } = new URL(url);
+      if (protocol === 'http:' || protocol === 'https:') return url;
+    }
+  }
+  return undefined;
 }
 
 export async function callGenerateContent(

@@ -54,7 +54,7 @@
       disabled={!canImport}
       onclick={onImport}
     >
-      <Icon name="download" size={16} />
+      <Icon name="upload" size={16} />
       <span class="import-label">Import</span>
     </button>
 

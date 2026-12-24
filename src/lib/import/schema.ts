@@ -54,7 +54,7 @@ Timing rules (CRITICAL):
 
 Metadata rules:
 - Format yieldText starting with a number (e.g. "4 servings", "12 cookies", "4–6 portions").
-- Record any source URL, author, or cookbook present in the input in source; otherwise "".
+- When importing from a URL (or when a recipe URL is present in the input), set source to that exact recipe URL—never replace it with an author or site name. Only record an author or cookbook name when no recipe URL is present; otherwise "".
 - Normalize equipment to short, canonical, singular, sentence-case names suitable for cookbook filtering: strip generic size/filler adjectives (e.g. "Saucepan" not "large heavy-bottomed saucepan", "Colander" not "deep colander", "Whisk" not "wire whisk"), keep meaningful cookware distinctions (like "Cast-iron skillet" or "Dutch oven"), and split "X or Y" alternatives into separate items rather than one combined string. Reuse existing cookbook equipment names when provided and applicable.
 - If attached photos include a photograph primarily showing the finished dish (not a recipe page or text screenshot), set dishPhotoIndex to its 0-based index; otherwise omit dishPhotoIndex.`;
 
@@ -68,7 +68,7 @@ export const EXTRACTED_RECIPE_SCHEMA = {
     source: {
       type: 'STRING',
       description:
-        'Source URL, author, or cookbook if present; empty string otherwise.',
+        'Canonical recipe URL when importing from a URL or when a URL is present; otherwise author/cookbook name, or empty string.',
     },
     yieldText: {
       type: 'STRING',
