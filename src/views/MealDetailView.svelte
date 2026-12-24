@@ -223,7 +223,12 @@
               const targetRefs = item.checked
                 ? item.contributorRefs
                 : item.uncheckedRefs;
-              const targetIds = new Set(targetRefs.map((r) => r.recipeId));
+              const targetIds = new Set<string>();
+              for (const ref of targetRefs) {
+                if (ref.kind === 'meal-recipe') {
+                  targetIds.add(ref.recipeId);
+                }
+              }
               void mutateMeal((c) =>
                 applyMealShopToggle(
                   c,

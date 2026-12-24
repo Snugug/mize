@@ -33,8 +33,10 @@ export const cookbook = $state<{
 
 const pendingImages = new Set<string>();
 let inFlightLoad: Promise<void> | undefined;
+let loadSeq = 0;
 
 export function loadCookbook(): Promise<void> {
+  const seq = ++loadSeq;
   const current = (async () => {
     try {
       const [recipes, meals, draftKeys, grocery] = await Promise.all([
@@ -57,7 +59,7 @@ export function loadCookbook(): Promise<void> {
     } catch {
       cookbook.ready = true;
     } finally {
-      if (inFlightLoad === current) {
+      if (loadSeq === seq) {
         inFlightLoad = undefined;
       }
     }

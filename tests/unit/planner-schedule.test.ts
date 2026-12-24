@@ -515,4 +515,24 @@ describe('meal prep planner schedule & mutations', () => {
     meal = setMealOverride(meal, gratin, 'r-gratin:g-bake', { dayOffset: -1 });
     expect(meal.plan?.overrides?.['r-gratin:g-slice']).toEqual({ dayOffset: -1 });
   });
+
+  it('forwards restMinMinutes, restMaxMinutes, and inactiveKind onto PrepTask outputs', () => {
+    const roast = makeRecipe(
+      'r-roast-meta',
+      'Roast Chicken',
+      [
+        makeGroup(
+          'g-roast',
+          'Roast & Rest',
+          'Roast at 400°F for 60 minutes. Rest 15 to 30 minutes before carving.',
+        ),
+      ],
+      ['oven'],
+    );
+    const plan = buildPrepPlan({ items: [{ recipe: roast, scale: 1 }] });
+    const task = plan.days.flatMap((d) => d.windows.flatMap((w) => w.tasks))[0];
+    expect(task.inactiveKind).toBe('oven');
+    expect(task.restMinMinutes).toBe(15);
+    expect(task.restMaxMinutes).toBe(30);
+  });
 });

@@ -15,6 +15,7 @@ import { groupIntoDaysAndWindows } from './windows';
 
 export type {
   ConflictNotice,
+  InactiveKind,
   MakeAheadSource,
   PlannerInput,
   PlannerMealItem,
@@ -101,6 +102,9 @@ function toPrepTask(step: ScheduledStep): PrepTask {
     activeMinutes: step.activeMinutes,
     inactiveMinutes: step.inactiveMinutes,
     restMinutes: step.restMinutes,
+    restMinMinutes: step.restMinMinutes,
+    restMaxMinutes: step.restMaxMinutes,
+    inactiveKind: step.inactiveKind,
     activeSpan: step.activeSpan,
     inactiveSpan: step.inactiveSpan,
     restSpan: step.restSpan,
