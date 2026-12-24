@@ -179,12 +179,3 @@ export interface MergeSummary {
   mealsMerged: number;
   imagesMerged: number;
 }
-
-export interface ImportedRecipeDraft {
-  name: string;
-  source: string;
-  yield: YieldSpec;
-  difficulty: Difficulty;
-  equipment: string[];
-  groups: RecipeGroup[];
-}

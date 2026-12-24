@@ -10,7 +10,9 @@ import * as ops from '$lib/db/operations';
 import {
   aggregateIngredients,
   formatTotalTime,
-  importRecipeText,
+  parseIngredientBlock,
+  parseProcedureTimes,
+  parseYieldString,
   scaleYield,
   sumRecipeTimes,
 } from '$lib/nlp';
@@ -31,42 +33,64 @@ import {
 } from '$lib/state/cookbook.svelte';
 import type { RecipeRecord } from '$lib/types';
 
-const DRESSING_MD = `# Brown Butter, Sage, and Wild Mushroom Dressing
-Yield: 6-8 portions
+interface RecipeSeed {
+  name: string;
+  yieldInput: string;
+  steps: Array<{ ingredients: string; procedure: string }>;
+}
 
-| Ingredient | Amount | Procedure |
-| --- | --- | --- |
-| Mushroom stock | 4 cups | Simmer stock and dried mushrooms for 15 minutes. |
-| Dried shiitake mushrooms | 5 | |
-| Unsalted butter | 2 tbsp | Sauté onion until translucent (about 4 minutes). |
-| Large yellow onion, finely chopped | 1 | |
-| Unsalted butter | 4 tbsp | Melt butter and swirl for 5 minutes until nutty brown. Bake for 50-60 minutes, then let cool for 10 minutes. |
-| Mixed wild mushrooms, sliced | 700g | |
-`;
+const DRESSING_SEED: RecipeSeed = {
+  name: 'Brown Butter, Sage, and Wild Mushroom Dressing',
+  yieldInput: '6-8 portions',
+  steps: [
+    {
+      ingredients: '4 cups Mushroom stock\n5 Dried shiitake mushrooms',
+      procedure: 'Simmer stock and dried mushrooms for 15 minutes.',
+    },
+    {
+      ingredients: '2 tbsp Unsalted butter\n1 Large yellow onion, finely chopped',
+      procedure: 'Sauté onion until translucent (about 4 minutes).',
+    },
+    {
+      ingredients: '4 tbsp Unsalted butter\n700g Mixed wild mushrooms, sliced',
+      procedure:
+        'Melt butter and swirl for 5 minutes until nutty brown. Bake for 50-60 minutes, then let cool for 10 minutes.',
+    },
+  ],
+};
 
-const MAC_MD = `# Lobster Mac & Cheese
-Yield: 4 portions
+const MAC_SEED: RecipeSeed = {
+  name: 'Lobster Mac & Cheese',
+  yieldInput: '4 portions',
+  steps: [
+    {
+      ingredients: '2 Live Maine lobster',
+      procedure: 'Boil lobsters for 8 minutes.',
+    },
+    {
+      ingredients: '2 tbsp Unsalted butter, melted\n4 cups Shredded Gruyère cheese',
+      procedure: 'Toss breadcrumbs with butter and bake for 15-20 minutes.',
+    },
+  ],
+};
 
-| Ingredient | Amount | Procedure |
-| --- | --- | --- |
-| Live Maine lobster | 2 | Boil lobsters for 8 minutes. |
-| Unsalted butter, melted | 2 tbsp | Toss breadcrumbs with butter and bake for 15-20 minutes. |
-| Shredded Gruyère cheese | 4 cups | |
-`;
-
-function toRecord(markdown: string): RecipeRecord {
-  const parsed = importRecipeText(markdown);
+function toRecord(seed: RecipeSeed): RecipeRecord {
   return {
     id: crypto.randomUUID(),
     updatedAt: Date.now(),
-    name: parsed.name,
-    source: parsed.source,
-    yield: parsed.yield,
-    difficulty: parsed.difficulty,
-    equipment: parsed.equipment,
+    name: seed.name,
+    source: '',
+    yield: parseYieldString(seed.yieldInput),
+    difficulty: 'medium',
+    equipment: [],
     rating: 0,
     favorite: false,
-    groups: parsed.groups,
+    groups: seed.steps.map((s) => ({
+      id: crypto.randomUUID(),
+      ingredients: parseIngredientBlock(s.ingredients),
+      procedure: s.procedure,
+      times: parseProcedureTimes(s.procedure),
+    })),
   };
 }
 
@@ -81,7 +105,7 @@ beforeEach(async () => {
 
 describe('cookbook CRUD and meal workflows (fake-indexeddb)', () => {
   it('saves imported recipes, updates rating/favorite, scales, aggregates, and deletes', async () => {
-    const dressing = toRecord(DRESSING_MD);
+    const dressing = toRecord(DRESSING_SEED);
     await saveRecipe(dressing);
     expect(cookbook.recipes).toHaveLength(1);
 
@@ -111,8 +135,8 @@ describe('cookbook CRUD and meal workflows (fake-indexeddb)', () => {
   });
 
   it('manages meals, renames inline via saveMeal, and combines meal groceries', async () => {
-    const dressing = toRecord(DRESSING_MD);
-    const mac = toRecord(MAC_MD);
+    const dressing = toRecord(DRESSING_SEED);
+    const mac = toRecord(MAC_SEED);
     await saveRecipe(dressing);
     await saveRecipe(mac);
 
@@ -152,7 +176,7 @@ describe('cookbook CRUD and meal workflows (fake-indexeddb)', () => {
   });
 
   it('keeps recipe scaling scoped per meal and isolated from standalone recipe sessions', async () => {
-    const dressing = toRecord(DRESSING_MD);
+    const dressing = toRecord(DRESSING_SEED);
     await saveRecipe(dressing);
 
     const dinner = await createMealWithRecipe('Dinner', dressing.id, 1);

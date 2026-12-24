@@ -21,15 +21,17 @@
   const popoverId = `eq-pop-${uid}`;
   const anchorName = `--eq-anchor-${uid}`;
   const selectedSet = $derived(new Set(selected));
+  let open = $state(false);
 </script>
 
 <div class="dd">
   <button
     type="button"
-    class="dd-btn"
+    class={['dd-btn', selected.length > 0 && 'has-selection']}
     style={`anchor-name: ${anchorName};`}
     popovertarget={popoverId}
     popovertargetaction="toggle"
+    aria-expanded={open}
   >
     <span>Equipment</span>
     {#if selected.length > 0}
@@ -43,6 +45,7 @@
     popover="auto"
     class="dd-panel"
     style={`position-anchor: ${anchorName};`}
+    ontoggle={(e) => (open = e.newState === 'open')}
   >
     <span class="panel-head">Equipment</span>
     <div class="panel-chips" role="group" aria-label="Filter by equipment">
@@ -72,9 +75,9 @@
     display: inline-flex;
     align-items: center;
     gap: 0.35rem;
-    block-size: var(--tb-height, 2.25rem);
-    padding: 0 0.75rem;
-    border: 1.5px solid var(--border-strong);
+    block-size: var(--tb-height, 2.15rem);
+    padding: 0 0.65rem;
+    border: 1px solid var(--border-strong);
     border-radius: var(--radius-md);
     background: var(--surface);
     color: var(--ink);
@@ -83,6 +86,14 @@
     line-height: 1;
     white-space: nowrap;
     transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
+  }
+
+  @container filter-bar (inline-size < 25rem) {
+    .dd-btn {
+      gap: 0.25rem;
+      padding: 0 0.45rem;
+      font-size: 0.8rem;
+    }
   }
 
   .dd-btn:hover {
@@ -94,39 +105,30 @@
   .caret {
     inline-size: 0;
     block-size: 0;
-    border-inline: 4px solid transparent;
-    border-block-start: 5px solid currentColor;
+    border-inline: 3.5px solid transparent;
+    border-block-start: 4.5px solid currentColor;
     transition: transform 150ms ease;
   }
 
   .dd-badge {
-    position: absolute;
-    inset-block-start: -0.45rem;
-    inset-inline-end: -0.45rem;
-    min-inline-size: 1.15rem;
-    block-size: 1.15rem;
-    padding: 0 0.25rem;
-    border-radius: 100vmax;
-    background: var(--accent);
-    color: var(--accent-ink);
-    font-size: 0.72rem;
-    font-weight: var(--font-body-bold-weight);
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    box-shadow: 0 0 0 2px var(--surface);
+    min-inline-size: 1.1rem;
+    block-size: 1.1rem;
+    padding: 0 0.25rem;
+    border-radius: 100vmax;
+    background: var(--spine-gold);
+    color: var(--spine-bg);
+    font-size: 0.72rem;
+    font-weight: var(--font-body-bold-weight);
   }
 
+  .dd-btn.has-selection,
   .dd:has(.dd-panel:popover-open) .dd-btn {
     background: var(--spine-bg);
     border-color: var(--spine-bg);
     color: var(--spine-ink);
-  }
-
-  .dd:has(.dd-panel:popover-open) .dd-badge {
-    background: var(--spine-gold);
-    color: var(--spine-bg);
-    box-shadow: 0 0 0 2px var(--spine-bg);
   }
 
   .dd:has(.dd-panel:popover-open) .caret {
@@ -134,18 +136,24 @@
   }
 
   .dd-panel {
-    position: fixed;
-    position-area: block-end span-inline-end;
-    position-try-fallbacks: flip-inline;
-    margin: 0.45rem 0 0;
     inline-size: max-content;
     max-inline-size: min(22rem, calc(100vw - 1.5rem));
     padding: 0.75rem;
-    border: 1px solid var(--border-strong);
+    border: 1.5px solid var(--border-strong);
     border-radius: var(--radius-md);
     background: var(--surface);
     color: var(--ink);
     box-shadow: var(--shadow-md);
+  }
+
+  @supports (position-area: block-end) {
+    .dd-panel {
+      position: fixed;
+      inset: auto;
+      margin: 0.35rem 0 0;
+      position-area: block-end span-inline-end;
+      position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline;
+    }
   }
 
   .panel-head {

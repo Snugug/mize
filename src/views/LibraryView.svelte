@@ -3,10 +3,8 @@
   import { navigate } from '$lib/state/router.svelte';
   import type { Difficulty, RecipeRecord } from '$lib/types';
   import Icon from '$components/ui/Icon.svelte';
-  import RecipeFilterBar, {
-    type SortDim,
-    type SortDir,
-  } from '$components/listing/RecipeFilterBar.svelte';
+  import RecipeFilterBar from '$components/listing/RecipeFilterBar.svelte';
+  import type { SortDim, SortDir } from '$components/listing/SortControl.svelte';
   import RecipeCard from '$components/recipe/RecipeCard.svelte';
 
   interface Props {

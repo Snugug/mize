@@ -17,7 +17,6 @@ import {
 } from '$lib/state/drafts.svelte';
 import type {
   Difficulty,
-  ImportedRecipeDraft,
   RecipeDraftRecord,
   RecipeGroup,
   RecipeRecord,
@@ -158,23 +157,6 @@ export class RecipeEditorController {
     } catch {
       // Ignore unreadable image files
     }
-  }
-
-  applyImport(draft: ImportedRecipeDraft): void {
-    if (draft.name) this.name = draft.name;
-    if (draft.source) this.source = draft.source;
-    this.yieldInput =
-      draft.yield.max !== undefined
-        ? `${draft.yield.min}–${draft.yield.max} ${draft.yield.unit}`
-        : `${draft.yield.min} ${draft.yield.unit}`;
-    if (draft.equipment.length > 0) {
-      this.equipmentInput = draft.equipment.join(', ');
-    }
-    if (draft.groups.length > 0) {
-      this.groups = draft.groups;
-      this.revision += 1;
-    }
-    this.markDirty();
   }
 
   updateGroup(idx: number, next: RecipeGroup): void {

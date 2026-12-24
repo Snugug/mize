@@ -1,6 +1,6 @@
 <script lang="ts">
   /**
-   * Always-visible compact Active / Inactive / Rest time inputs (zero toggle, zero layout shift).
+   * Subtle Polaroid dark espresso Active / Inactive / Rest timing footer strip.
    * Editing any field locks only that field; clearing it returns it to automatic prose parsing.
    */
   import { formatTimeSpanInput, parseTimeSpanInput } from '$lib/nlp';
@@ -10,18 +10,19 @@
 
   interface Props {
     times: GroupTimes;
+    stepIndex: number;
     onUpdate: (next: GroupTimes) => void;
   }
 
-  const { times, onUpdate }: Props = $props();
+  const { times, stepIndex, onUpdate }: Props = $props();
 
   let focused = $state<TimeKind | null>(null);
   let draftText = $state('');
 
-  const FIELDS: Array<{ kind: TimeKind; label: string; placeholder: string }> = [
-    { kind: 'active', label: 'Active', placeholder: '—' },
-    { kind: 'inactive', label: 'Inactive', placeholder: '—' },
-    { kind: 'rest', label: 'Rest', placeholder: '—' },
+  const FIELDS: ReadonlyArray<{ kind: TimeKind; label: string }> = [
+    { kind: 'active', label: 'Active' },
+    { kind: 'inactive', label: 'Inactive' },
+    { kind: 'rest', label: 'Rest' },
   ];
 
   function displayValue(kind: TimeKind): string {
@@ -76,14 +77,19 @@
   }
 </script>
 
-<div class="time-fields" role="group" aria-label="Step times">
+<fieldset class="step-spec-strip on-dark">
+  <legend class="sr-only">Step {stepIndex + 1} times</legend>
   {#each FIELDS as field (field.kind)}
-    <label class="time-cell">
-      <span class="time-label">{field.label}</span>
+    <label class="spec-cell">
+      <span class="spec-head">
+        <span class={['spec-dot', field.kind]} aria-hidden="true"></span>
+        <span class="spec-label">{field.label}</span>
+      </span>
       <input
         type="text"
-        class="time-input tabular"
-        placeholder={field.placeholder}
+        name={`step-${stepIndex + 1}-${field.kind}`}
+        class="spec-input tabular"
+        placeholder="—"
         value={displayValue(field.kind)}
         onfocus={() => handleFocus(field.kind)}
         oninput={(e) =>
@@ -92,68 +98,118 @@
       />
     </label>
   {/each}
-</div>
+</fieldset>
 
 <style>
-  .time-fields {
+  .step-spec-strip {
+    border: 0;
+    margin: 0;
+    padding: 0;
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 0.45rem;
+    gap: 1px;
+    background: color-mix(in srgb, var(--spine-muted) 48%, var(--spine-bg));
+    border-block-start: 1.5px solid var(--border-strong);
   }
 
-  .time-cell {
+  .spec-cell {
     display: flex;
     align-items: center;
-    gap: 0.4rem;
-    min-block-size: 2.25rem;
-    padding: 0 0.6rem;
-    border: 1px solid var(--border);
-    border-radius: var(--radius-md);
-    background: var(--surface);
+    gap: 0.5rem;
+    min-block-size: 2.5rem;
+    padding: 0.35rem var(--space-4);
+    background: var(--spine-bg);
+    color: var(--spine-ink);
+    cursor: text;
+    transition: background-color 120ms ease;
   }
 
-  .time-cell:focus-within {
-    border-color: var(--ink);
-    outline: 2px solid var(--ink);
-    outline-offset: 2px;
-    box-shadow: 0 0 0 4px var(--surface);
+  .spec-cell:hover {
+    background: var(--spine-surface);
   }
 
-  .time-label {
-    font-size: 0.74rem;
+  .spec-cell:focus-within {
+    background: var(--spine-surface);
+    outline: 2px solid var(--spine-gold-bright);
+    outline-offset: -2px;
+  }
+
+  .spec-head {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    flex-shrink: 0;
+  }
+
+  .spec-dot {
+    inline-size: 0.5rem;
+    block-size: 0.5rem;
+    border-radius: 1px;
+    flex-shrink: 0;
+  }
+
+  .spec-dot.active {
+    background: #7ab344;
+  }
+
+  .spec-dot.inactive {
+    background: var(--spine-gold-bright);
+  }
+
+  .spec-dot.rest {
+    background: #e86b58;
+  }
+
+  .spec-label {
+    font-size: 0.72rem;
     font-weight: var(--font-body-bold-weight);
     text-transform: uppercase;
-    letter-spacing: 0.03em;
-    color: var(--ink-muted);
+    letter-spacing: 0.08em;
+    color: var(--spine-muted);
     white-space: nowrap;
   }
 
-  .time-input {
+  .spec-input {
     flex: 1;
     min-inline-size: 0;
     border: 0;
+    border-block-end: 1.5px solid transparent;
+    padding-block: 0.1rem;
     background: transparent;
-    color: var(--ink);
-    font-size: 0.86rem;
+    color: var(--spine-gold-bright);
+    font-size: max(1rem, 0.94rem);
     font-weight: var(--font-body-bold-weight);
     text-align: right;
+    transition: border-color 120ms ease;
   }
 
-  .time-input:focus-visible {
+  .spec-input::placeholder {
+    color: var(--spine-muted);
+    opacity: 0.72;
+  }
+
+  .spec-cell:hover .spec-input {
+    border-block-end-color: var(--spine-border);
+  }
+
+  .spec-input:focus-visible {
     outline: none;
     box-shadow: none;
+    border-block-end-color: var(--spine-gold-bright);
   }
 
-  @media (max-width: 520px) {
-    .time-cell {
+  @media (max-width: 600px) {
+    .spec-cell {
       flex-direction: column;
       align-items: stretch;
-      gap: 0.1rem;
-      padding: 0.3rem 0.5rem;
+      gap: 0.15rem;
+      padding: 0.45rem 0.6rem;
+      min-block-size: 3.4rem;
     }
 
-    .time-input {
+    .spec-input {
       text-align: left;
+      min-block-size: 1.65rem;
     }
   }
 </style>

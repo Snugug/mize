@@ -5,7 +5,6 @@
   import { navigate } from '$lib/state/router.svelte';
   import Icon from '$components/ui/Icon.svelte';
   import GroupEditor from '$components/recipe/GroupEditor.svelte';
-  import QuickPasteDialog from '$components/recipe/QuickPasteDialog.svelte';
   import RecipeMetaForm from '$components/recipe/RecipeMetaForm.svelte';
 
   interface Props {
@@ -15,7 +14,6 @@
   const { recipeId }: Props = $props();
 
   const editor = new RecipeEditorController();
-  let pasteOpen = $state(false);
   let confirmingDelete = $state(false);
 
   $effect(() => {
@@ -45,6 +43,23 @@
     editor.imageHash ? cookbook.imageUrls[editor.imageHash] : undefined,
   );
 
+  const headingText = $derived(
+    editor.name.trim() || (recipeId ? 'Edit Recipe' : 'New Recipe'),
+  );
+
+  const canSave = $derived(
+    Boolean(editor.name.trim()) &&
+      !editor.saving &&
+      (editor.hasActiveDraft || !recipeId),
+  );
+
+  async function handleExit(): Promise<void> {
+    if (editor.hasActiveDraft) {
+      await editor.discardDraft();
+    }
+    navigate(recipeId ? `/recipe/${recipeId}` : '/');
+  }
+
   async function handleSubmit(e: SubmitEvent): Promise<void> {
     e.preventDefault();
     const id = await editor.commitSave();
@@ -60,47 +75,25 @@
 
 <form class="editor" onsubmit={handleSubmit}>
   <header class="ed-head">
-    <div class="title-slot">
-      <h1>{recipeId ? 'Edit Recipe' : 'New Recipe'}</h1>
-      <span
-        class={['draft-slot', !editor.hasActiveDraft && 'slot-hidden']}
-        aria-hidden={!editor.hasActiveDraft}
-      >
-        Draft
-      </span>
-    </div>
+    <h1 class="ed-title">{headingText}</h1>
 
     <div class="ed-actions">
       <button
         type="button"
-        class={['btn', 'btn-ghost', 'btn-sm', !editor.hasActiveDraft && 'slot-hidden']}
-        disabled={!editor.hasActiveDraft}
-        tabindex={editor.hasActiveDraft ? 0 : -1}
-        onclick={() => editor.discardDraft()}
+        class={['btn', 'btn-sm', editor.hasActiveDraft ? 'btn-discard' : 'btn-ghost']}
+        onclick={handleExit}
       >
-        Discard
-      </button>
-
-      <button type="button" class="btn btn-sm" onclick={() => (pasteOpen = true)}>
-        <Icon name="paste" size={15} />
-        <span>Quick Paste</span>
-      </button>
-
-      <button
-        type="button"
-        class="btn btn-ghost btn-sm"
-        onclick={() => {
-          editor.flush();
-          navigate(recipeId ? `/recipe/${recipeId}` : '/');
-        }}
-      >
-        Cancel
+        {#if editor.hasActiveDraft}
+          {recipeId ? 'Discard Changes' : 'Discard Draft'}
+        {:else}
+          Cancel
+        {/if}
       </button>
 
       <button
         type="submit"
         class="btn btn-primary btn-sm"
-        disabled={!editor.name.trim() || editor.saving}
+        disabled={!canSave}
       >
         Save
       </button>
@@ -159,7 +152,7 @@
 
   <div class="bottom-bar">
     <button type="button" class="btn" onclick={() => editor.addStep()}>
-      <Icon name="plus" size={16} />
+      <Icon name="plus" size={18} />
       <span>Add Step</span>
     </button>
 
@@ -179,10 +172,10 @@
         {:else}
           <button
             type="button"
-            class="btn btn-ghost btn-sm"
+            class="btn btn-discard btn-sm"
             onclick={() => (confirmingDelete = true)}
           >
-            <Icon name="trash" size={15} />
+            <Icon name="trash" size={16} />
             <span>Delete</span>
           </button>
         {/if}
@@ -191,50 +184,64 @@
   </div>
 </form>
 
-<QuickPasteDialog
-  open={pasteOpen}
-  onClose={() => (pasteOpen = false)}
-  onImport={(draft) => editor.applyImport(draft)}
-/>
-
 <style>
   .editor {
+    --ctrl-h: 2.5rem;
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: var(--space-4);
+  }
+
+  @media (max-width: 719px), (hover: none) and (pointer: coarse) {
+    .editor {
+      --ctrl-h: 2.75rem;
+    }
   }
 
   .ed-head {
     display: flex;
     flex-wrap: wrap;
-    align-items: center;
+    align-items: flex-end;
     justify-content: space-between;
-    gap: var(--space-3);
+    gap: 0.65rem var(--space-4);
+    padding-block-end: var(--space-3);
+    border-block-end: 2px solid var(--border-strong);
+    min-inline-size: 0;
   }
 
-  .title-slot {
-    display: flex;
-    align-items: baseline;
-    gap: 0.65rem;
-  }
-
-  .draft-slot {
-    font-size: 0.78rem;
-    font-weight: var(--font-body-bold-weight);
-    text-transform: uppercase;
-    letter-spacing: 0.06em;
-    color: var(--accent);
+  .ed-title {
+    flex: 1 1 16rem;
+    min-inline-size: 0;
+    font-size: clamp(1.55rem, 3vw, 2.25rem);
+    overflow-wrap: anywhere;
   }
 
   .ed-actions {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
+    justify-content: flex-end;
+    margin-inline-start: auto;
+    min-inline-size: 13.5rem;
     gap: 0.45rem;
+    flex-shrink: 0;
+  }
+
+  .btn-discard {
+    background: transparent;
+    border-color: transparent;
+    color: var(--danger);
+  }
+
+  .btn-discard:hover:not(:disabled) {
+    background: var(--surface-bright);
+    border-color: var(--danger);
+    color: var(--danger);
   }
 
   .groups-stack {
     display: grid;
-    gap: var(--space-3);
+    gap: var(--space-4);
   }
 
   .bottom-bar {
@@ -243,11 +250,6 @@
     align-items: center;
     justify-content: space-between;
     gap: var(--space-3);
-  }
-
-  .slot-hidden {
-    visibility: hidden;
-    pointer-events: none;
   }
 
   .danger-slot {

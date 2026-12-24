@@ -8,6 +8,7 @@ const TAN_COLORS = new Set([
 ]);
 
 async function assertHoverNoTanNoShift(locator: Locator): Promise<void> {
+  await locator.scrollIntoViewIfNeeded();
   const before = await locator.boundingBox();
   expect(before).not.toBeNull();
   await locator.hover();
@@ -22,34 +23,63 @@ async function assertHoverNoTanNoShift(locator: Locator): Promise<void> {
   expect(TAN_COLORS.has(bg)).toBe(false);
 }
 
-const SAMPLE_RECIPE_1 = `# Brown Butter, Sage, and Wild Mushroom Dressing
-Yield: 6 portions
+interface SeedRecipe {
+  name: string;
+  yieldInput: string;
+  steps: Array<{ title?: string; ingredients: string; procedure: string }>;
+}
 
-| Ingredient | Amount | Procedure |
-| --- | --- | --- |
-| Mushroom stock | 4 cups | Simmer mushroom stock and dried shiitake mushrooms gently over medium-low heat for 15 minutes until deeply aromatic and reduced slightly. |
-| Dried shiitake mushrooms, stems removed and thinly sliced lengthwise | 5 | |
-| Unsalted butter | 2 tbsp | Sauté yellow onion with a pinch of kosher salt until translucent and fragrant (about 4 minutes). |
-| Large yellow onion, finely chopped | 1 | |
-| Fresh sage leaves, finely minced | 3 tbsp | Fold fresh sage and toasted bread cubes into warm dressing and bake for 45 minutes until golden brown on top. |
-`;
+const SAMPLE_RECIPE_1: SeedRecipe = {
+  name: 'Brown Butter, Sage, and Wild Mushroom Dressing',
+  yieldInput: '6 portions',
+  steps: [
+    {
+      title: 'Infuse mushroom stock',
+      ingredients:
+        '4 cups mushroom stock\n5 dried shiitake mushrooms, stems removed and thinly sliced lengthwise',
+      procedure:
+        'Simmer mushroom stock and dried shiitake mushrooms gently over medium-low heat for 15 minutes until deeply aromatic and reduced slightly.',
+    },
+    {
+      title: 'Sauté aromatics',
+      ingredients: '2 tbsp unsalted butter\n1 large yellow onion, finely chopped',
+      procedure:
+        'Sauté yellow onion with a pinch of kosher salt until translucent and fragrant (about 4 minutes).',
+    },
+    {
+      title: 'Bake dressing',
+      ingredients: '3 tbsp fresh sage leaves, finely minced',
+      procedure:
+        'Fold fresh sage and toasted bread cubes into warm dressing and bake for 45 minutes until golden brown on top.',
+    },
+  ],
+};
 
-const SAMPLE_RECIPE_2 = `# Mashed Potatoes
-Yield: 4 portions
+const SAMPLE_RECIPE_2: SeedRecipe = {
+  name: 'Mashed Potatoes',
+  yieldInput: '4 portions',
+  steps: [
+    {
+      ingredients: '2 lb Yukon Gold potatoes, peeled and cubed',
+      procedure: 'Boil potatoes in salted water for 15 minutes.',
+    },
+    {
+      ingredients: '4 tbsp unsalted butter',
+      procedure: 'Mash potatoes with butter and warm cream until smooth.',
+    },
+  ],
+};
 
-| Ingredient | Amount | Procedure |
-| --- | --- | --- |
-| Yukon Gold potatoes, peeled and cubed | 2 lb | Boil potatoes in salted water for 15 minutes. |
-| Unsalted butter | 4 tbsp | Mash potatoes with butter and warm cream until smooth. |
-`;
-
-const SAMPLE_RECIPE_3 = `# Quick Green Salad
-Yield: 2 servings
-
-| Ingredient | Amount | Procedure |
-| --- | --- | --- |
-| Mixed baby greens | 4 cups | Toss greens lightly with olive oil and flaky sea salt. |
-`;
+const SAMPLE_RECIPE_3: SeedRecipe = {
+  name: 'Quick Green Salad',
+  yieldInput: '2 servings',
+  steps: [
+    {
+      ingredients: '4 cups mixed baby greens',
+      procedure: 'Toss greens lightly with olive oil and flaky sea salt.',
+    },
+  ],
+};
 
 test('verifies hover states, meals list, per-meal scaling, grocery list layout, and inset stacked divider', async ({
   page,
@@ -70,12 +100,84 @@ test('verifies hover states, meals list, per-meal scaling, grocery list layout, 
   expect(desktopCanvas.bodyBg).toBe('rgb(36, 21, 11)');
   expect(desktopCanvas.shellBg).toBe('rgb(239, 224, 198)');
 
-  // Seed three recipes through the real Quick Paste UI (varying title lengths & timings)
-  for (const md of [SAMPLE_RECIPE_1, SAMPLE_RECIPE_2, SAMPLE_RECIPE_3]) {
+  // Seed three recipes through the redesigned New Recipe editor (no Quick Paste)
+  for (let rIdx = 0; rIdx < 3; rIdx++) {
+    const seed = [SAMPLE_RECIPE_1, SAMPLE_RECIPE_2, SAMPLE_RECIPE_3][rIdx];
     await page.getByRole('button', { name: 'New Recipe' }).first().click();
-    await page.getByRole('button', { name: /Quick Paste/i }).click();
-    await page.locator('dialog[open] textarea').fill(md);
-    await page.locator('dialog[open]').getByRole('button', { name: /Import|Parse|Apply/i }).click();
+
+    // Quick Paste is completely removed
+    await expect(page.getByRole('button', { name: /Quick Paste/i })).toHaveCount(0);
+    await expect(page.getByRole('heading', { level: 1, name: 'New Recipe' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Cancel' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Save' })).toBeDisabled();
+
+    // On 1-step empty editor, step action bar is cleanly hidden
+    await expect(page.locator('.step-controls')).toHaveCount(0);
+
+    // Measure card top before typing to verify zero layout shift when Cancel -> Discard Draft
+    const cardTopBefore = (await page.locator('.index-meta-card').boundingBox())!.y;
+
+    await page.getByLabel('Recipe Name').fill(seed.name);
+    await expect(page.getByRole('heading', { level: 1, name: seed.name })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Discard Draft' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Save' })).toBeEnabled();
+
+    if (rIdx === 0) {
+      // Verify alignment & sizing invariants on redesigned editor
+      const editorMetrics = await page.evaluate(() => {
+        const b = (sel: string) => document.querySelector(sel)!.getBoundingClientRect();
+        const diff = b('.diff-seg');
+        const equip = b('input[name="equipment"]');
+        const title = b('.step-title-input');
+        const ing = b('textarea[name="step-1-ingredients"]');
+        return {
+          diffHeightDelta: Math.abs(diff.height - equip.height),
+          diffTopDelta: Math.abs(diff.top - equip.top),
+          stepLeftDelta: Math.abs(title.left - ing.left),
+        };
+      });
+      expect(editorMetrics.diffHeightDelta).toBeLessThanOrEqual(0.5);
+      expect(editorMetrics.diffTopDelta).toBeLessThanOrEqual(0.5);
+      expect(editorMetrics.stepLeftDelta).toBeLessThanOrEqual(0.5);
+
+      await assertHoverNoTanNoShift(page.locator('.diff-opt').first());
+      await assertHoverNoTanNoShift(page.getByRole('button', { name: 'Add Step' }));
+    }
+
+    if (rIdx === 2) {
+      // Short single-line title verifies 0px card shift between Clean and Draft
+      const cardTopAfter = (await page.locator('.index-meta-card').boundingBox())!.y;
+      expect(Math.abs(cardTopAfter - cardTopBefore)).toBeLessThanOrEqual(0.5);
+    }
+
+    await page.getByLabel('Yield').fill(seed.yieldInput);
+
+    for (let sIdx = 0; sIdx < seed.steps.length; sIdx++) {
+      if (sIdx > 0) {
+        await page.getByRole('button', { name: 'Add Step' }).click();
+      }
+      const step = seed.steps[sIdx];
+      const card = page.locator('section.step-card').nth(sIdx);
+      if (step.title) {
+        await card.getByLabel(`Step ${sIdx + 1} title`).fill(step.title);
+      }
+      await card.getByLabel('Ingredients').fill(step.ingredients);
+      await card.getByLabel('Procedure').fill(step.procedure);
+    }
+
+    if (rIdx === 0) {
+      // Multi-step: step controls appear, match title height, and pass non-tan hover check
+      const stepCtrlDelta = await page.evaluate(() => {
+        const title = document.querySelector('.step-title-input')!.getBoundingClientRect();
+        const ctrl = document.querySelector('.step-controls')!.getBoundingClientRect();
+        return Math.abs(title.height - ctrl.height);
+      });
+      expect(stepCtrlDelta).toBeLessThanOrEqual(0.5);
+      await assertHoverNoTanNoShift(
+        page.locator('.step-controls').first().getByRole('button', { name: 'Move step down' }),
+      );
+    }
+
     await page.getByRole('button', { name: 'Save' }).click();
     await expect(page.getByRole('tab', { name: 'Cook' })).toBeVisible();
     await page.getByRole('link', { name: 'Recipes', exact: true }).click();
@@ -128,6 +230,35 @@ test('verifies hover states, meals list, per-meal scaling, grocery list layout, 
   expect(card450.mediaAboveTop).toBe(true);
 
   await page.setViewportSize({ width: 1280, height: 860 });
+
+  // 1b. Filter bar: single-select facets collapsed into accessible anchored popovers
+  const diffTrigger = page.getByRole('button', { name: 'Difficulty' });
+  const ratingTrigger = page.getByRole('button', { name: 'Rating' });
+  const sortTrigger = page.getByRole('button', { name: 'Sort: Recent' });
+  await expect(diffTrigger).toBeVisible();
+  await expect(ratingTrigger).toBeVisible();
+  await expect(sortTrigger).toBeVisible();
+  await assertHoverNoTanNoShift(diffTrigger);
+  await assertHoverNoTanNoShift(sortTrigger);
+
+  // Keyboard open + ArrowDown + Enter selects option, updates trigger, and restores focus
+  await sortTrigger.focus();
+  await page.keyboard.press('ArrowDown');
+  const sortListbox = page.getByRole('listbox', { name: 'Sort' });
+  await expect(sortListbox).toBeVisible();
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  await expect(sortListbox).toBeHidden();
+  await expect(page.getByRole('button', { name: 'Sort: Name' })).toBeFocused();
+
+  // Difficulty filter popover selects Medium, marks active, and resets cleanly
+  await diffTrigger.click();
+  const diffListbox = page.getByRole('listbox', { name: 'Difficulty' });
+  await expect(diffListbox).toBeVisible();
+  await diffListbox.getByRole('option', { name: 'Medium' }).click();
+  await expect(page.getByRole('button', { name: 'Difficulty: Medium' })).toBeVisible();
+  await page.getByRole('button', { name: 'Reset filters' }).click();
+  await expect(page.getByRole('button', { name: 'Difficulty' })).toBeVisible();
 
   // Recipe card buttons: no tan hover, zero layout shift
   const firstCard = page.locator('article.card').first();

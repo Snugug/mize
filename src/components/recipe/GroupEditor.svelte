@@ -1,6 +1,6 @@
 <script lang="ts">
   /**
-   * Single step editor pairing ingredients and procedure with always-visible time inputs.
+   * Framed cookbook step card pairing optional title, ingredients, procedure, and Polaroid time strip.
    */
   import { mergeParsedTimes, parseIngredientBlock } from '$lib/nlp';
   import type { RecipeGroup } from '$lib/types';
@@ -54,13 +54,13 @@
   }
 </script>
 
-<section class="group-card" aria-label={`Step ${index + 1}`}>
-  <header class="group-head">
-    <span class="step-num tabular">{index + 1}</span>
+<section class="step-card" aria-label={`Step ${index + 1}`}>
+  <header class="step-card-head">
     <input
       type="text"
-      class="field title-input"
-      placeholder="Title"
+      name={`step-${index + 1}-title`}
+      class="step-title-input"
+      placeholder="Step title (optional)"
       aria-label={`Step ${index + 1} title`}
       value={group.title ?? ''}
       oninput={(e) =>
@@ -70,46 +70,48 @@
         })}
     />
 
-    <div class="group-actions">
-      <button
-        type="button"
-        class="btn btn-ghost btn-icon"
-        disabled={index === 0}
-        aria-label="Move step up"
-        title="Move up"
-        onclick={onMoveUp}
-      >
-        <Icon name="up" size={16} />
-      </button>
-      <button
-        type="button"
-        class="btn btn-ghost btn-icon"
-        disabled={index === total - 1}
-        aria-label="Move step down"
-        title="Move down"
-        onclick={onMoveDown}
-      >
-        <Icon name="down" size={16} />
-      </button>
-      <button
-        type="button"
-        class="btn btn-ghost btn-icon"
-        disabled={total <= 1}
-        aria-label="Remove step"
-        title="Remove step"
-        onclick={onRemove}
-      >
-        <Icon name="trash" size={16} />
-      </button>
-    </div>
+    {#if total > 1}
+      <div class="step-controls" role="group" aria-label="Step actions">
+        <button
+          type="button"
+          class="step-ctrl-btn"
+          disabled={index === 0}
+          aria-label="Move step up"
+          title="Move up"
+          onclick={onMoveUp}
+        >
+          <Icon name="arrow-up" size={18} />
+        </button>
+        <button
+          type="button"
+          class="step-ctrl-btn"
+          disabled={index === total - 1}
+          aria-label="Move step down"
+          title="Move down"
+          onclick={onMoveDown}
+        >
+          <Icon name="arrow-down" size={18} />
+        </button>
+        <button
+          type="button"
+          class="step-ctrl-btn ctrl-danger"
+          aria-label="Remove step"
+          title="Remove step"
+          onclick={onRemove}
+        >
+          <Icon name="trash" size={18} />
+        </button>
+      </div>
+    {/if}
   </header>
 
-  <div class="group-grid">
-    <div class="col">
+  <div class="step-card-body">
+    <div class="card-col card-col-ing">
       <label class="col-label" for={`ing-${group.id}`}>Ingredients</label>
       <textarea
         id={`ing-${group.id}`}
-        class="field area"
+        name={`step-${index + 1}-ingredients`}
+        class="step-area"
         rows="4"
         placeholder="2 tbsp butter, melted"
         value={ingredientText}
@@ -117,85 +119,204 @@
       ></textarea>
     </div>
 
-    <div class="col">
+    <div class="card-col">
       <label class="col-label" for={`proc-${group.id}`}>Procedure</label>
       <textarea
         id={`proc-${group.id}`}
-        class="field area"
+        name={`step-${index + 1}-procedure`}
+        class="step-area"
         rows="4"
-        placeholder="One step per line"
+        placeholder="One instruction per line"
         value={group.procedure}
         oninput={handleProcedureInput}
       ></textarea>
-
-      <GroupTimeControls
-        times={group.times}
-        onUpdate={(times) => onChange({ ...group, times })}
-      />
     </div>
   </div>
+
+  <GroupTimeControls
+    times={group.times}
+    stepIndex={index}
+    onUpdate={(times) => onChange({ ...group, times })}
+  />
 </section>
 
 <style>
-  .group-card {
-    border-block-start: 1px solid var(--border);
-    padding-block: var(--space-4) var(--space-2);
-    display: grid;
-    gap: var(--space-3);
+  .step-card {
+    border: 1.5px solid var(--border-strong);
+    border-radius: var(--radius-md);
+    background: var(--surface);
+    overflow: hidden;
   }
 
-  .group-head {
+  .step-card-head {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: 0.65rem;
+    gap: 0.5rem var(--space-3);
+    padding: 0.7rem var(--space-4);
+    background: var(--surface);
+    border-block-end: 1px solid var(--border);
   }
 
-  .step-num {
-    min-inline-size: 1.4rem;
-    color: var(--accent);
-    font-size: 0.9rem;
-    font-weight: var(--font-body-bold-weight);
+  .step-title-input {
+    flex: 1 1 12rem;
+    min-inline-size: 0;
+    block-size: var(--ctrl-h, 2.5rem);
+    padding: 0 0.7rem;
+    border: 1.5px solid var(--ink-faint);
+    border-radius: var(--radius-md);
+    background: var(--surface-bright);
+    color: var(--ink);
+    font-family: var(--font-title);
+    font-weight: var(--font-title-weight);
+    font-synthesis-weight: none;
+    font-size: 1rem;
+  }
+
+  .step-title-input::placeholder {
+    font-family: var(--font-body);
+    font-weight: var(--font-body-weight);
+    font-size: 0.94rem;
+    color: var(--ink-faint);
+  }
+
+  .step-title-input:focus-visible {
+    border-color: var(--border-strong);
+  }
+
+  .step-controls {
+    display: inline-flex;
+    align-items: stretch;
+    block-size: var(--ctrl-h, 2.5rem);
     flex-shrink: 0;
   }
 
-  .title-input {
-    flex: 1;
-    min-inline-size: 0;
-  }
-
-  .group-actions {
-    display: flex;
+  .step-ctrl-btn {
+    position: relative;
+    display: inline-flex;
     align-items: center;
+    justify-content: center;
+    inline-size: var(--ctrl-h, 2.5rem);
+    block-size: 100%;
+    padding: 0;
+    border: 1.5px solid var(--ink-faint);
+    border-radius: 0;
+    background: var(--surface);
+    color: var(--ink);
+    transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
   }
 
-  .group-grid {
+  .step-ctrl-btn + .step-ctrl-btn {
+    margin-inline-start: -1.5px;
+  }
+
+  .step-ctrl-btn:first-child {
+    border-start-start-radius: var(--radius-md);
+    border-end-start-radius: var(--radius-md);
+  }
+
+  .step-ctrl-btn:last-child {
+    border-start-end-radius: var(--radius-md);
+    border-end-end-radius: var(--radius-md);
+  }
+
+  .step-ctrl-btn:hover:not(:disabled) {
+    z-index: 1;
+    background: var(--surface-bright);
+    border-color: var(--accent);
+    color: var(--accent);
+  }
+
+  .step-ctrl-btn.ctrl-danger:hover:not(:disabled) {
+    z-index: 1;
+    background: var(--surface-bright);
+    border-color: var(--danger);
+    color: var(--danger);
+  }
+
+  .step-ctrl-btn:focus-visible {
+    z-index: 2;
+    outline: 2px solid var(--ink);
+    outline-offset: 2px;
+    box-shadow: 0 0 0 4px var(--surface);
+  }
+
+  .step-ctrl-btn:disabled {
+    background: var(--surface);
+    color: color-mix(in srgb, var(--ink-faint) 72%, var(--surface));
+    cursor: not-allowed;
+  }
+
+  @media (max-width: 520px) {
+    .step-title-input {
+      flex: 1 0 100%;
+    }
+
+    .step-controls {
+      margin-inline-start: auto;
+    }
+  }
+
+  .step-card-body {
     display: grid;
-    gap: var(--space-3);
+    grid-template-columns: minmax(0, 1fr);
   }
 
   @media (min-width: 720px) {
-    .group-grid {
+    .step-card-body {
       grid-template-columns: 2fr 3fr;
     }
   }
 
-  .col {
+  .card-col {
     display: grid;
-    gap: 0.45rem;
     align-content: start;
+    gap: 0.45rem;
+    padding: var(--space-4);
+    min-inline-size: 0;
+  }
+
+  .card-col-ing {
+    border-block-end: 1px dashed var(--border);
+  }
+
+  @media (min-width: 720px) {
+    .card-col-ing {
+      border-block-end: 0;
+      border-inline-end: 1px solid var(--border);
+    }
   }
 
   .col-label {
-    font-size: 0.8rem;
+    font-size: 0.72rem;
     font-weight: var(--font-body-bold-weight);
     text-transform: uppercase;
-    letter-spacing: 0.04em;
+    letter-spacing: 0.08em;
     color: var(--ink-muted);
   }
 
-  .area {
+  .step-area {
+    inline-size: 100%;
+    min-inline-size: 0;
+    block-size: auto;
+    field-sizing: content;
+    min-block-size: 5.5lh;
+    max-block-size: 18lh;
+    padding: 0.55rem 0.7rem;
+    border: 1.5px solid var(--ink-faint);
+    border-radius: var(--radius-md);
+    background: var(--surface-bright);
+    color: var(--ink);
+    font-size: max(1rem, 1em);
+    line-height: 1.5;
     resize: vertical;
-    min-block-size: 6.5rem;
-    line-height: 1.45;
+  }
+
+  .step-area::placeholder {
+    color: var(--ink-faint);
+  }
+
+  .step-area:focus-visible {
+    border-color: var(--border-strong);
   }
 </style>

@@ -22,9 +22,10 @@
   import restartAltSvg from '@material-symbols/svg-400/rounded/restart_alt.svg?raw';
   import arrowUpSvg from '@material-symbols/svg-400/rounded/keyboard_arrow_up.svg?raw';
   import arrowDownSvg from '@material-symbols/svg-400/rounded/keyboard_arrow_down.svg?raw';
+  import arrowUpwardSvg from '@material-symbols/svg-400/rounded/arrow_upward.svg?raw';
+  import arrowDownwardSvg from '@material-symbols/svg-400/rounded/arrow_downward.svg?raw';
   import chevronLeftSvg from '@material-symbols/svg-400/rounded/chevron_left.svg?raw';
   import chevronRightSvg from '@material-symbols/svg-400/rounded/chevron_right.svg?raw';
-  import contentPasteSvg from '@material-symbols/svg-400/rounded/content_paste.svg?raw';
   import uploadSvg from '@material-symbols/svg-400/rounded/upload.svg?raw';
   import downloadSvg from '@material-symbols/svg-400/rounded/download.svg?raw';
   import openInNewSvg from '@material-symbols/svg-400/rounded/open_in_new.svg?raw';
@@ -51,9 +52,10 @@ import starFillSvg from '@material-symbols/svg-400/rounded/star-fill.svg?raw';
     | 'reset'
     | 'up'
     | 'down'
+    | 'arrow-up'
+    | 'arrow-down'
     | 'left'
     | 'right'
-    | 'paste'
     | 'upload'
     | 'download'
     | 'link'
@@ -99,9 +101,10 @@ import starFillSvg from '@material-symbols/svg-400/rounded/star-fill.svg?raw';
     reset: restartAltSvg,
     up: arrowUpSvg,
     down: arrowDownSvg,
+    'arrow-up': arrowUpwardSvg,
+    'arrow-down': arrowDownwardSvg,
     left: chevronLeftSvg,
     right: chevronRightSvg,
-    paste: contentPasteSvg,
     upload: uploadSvg,
     download: downloadSvg,
     link: openInNewSvg,

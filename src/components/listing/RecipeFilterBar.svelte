@@ -1,18 +1,21 @@
 <script lang="ts">
   /**
-   * Unified recipe filter and sort bar inspired by magicmonster.fun/equipment.
-   * Uses semantic <search>, pill-height controls, clearable segmented radios,
-   * an anchored equipment popover, dynamic option availability, and zero-shift reset/count.
+   * Compact recipe filter and sort bar.
+   * Collapses single-select facets (Difficulty, Rating, Sort) into anchored popover
+   * pickers matching EquipmentPopover so controls stay light and stack cleanly at any width.
    */
   import type { Difficulty } from '$lib/types';
   import Icon from '$components/ui/Icon.svelte';
   import EquipmentPopover, {
     type EquipmentOption,
   } from './EquipmentPopover.svelte';
-  import RadioSegment, { type SegmentOption } from './RadioSegment.svelte';
-
-  export type SortDim = 'recent' | 'name' | 'rating';
-  export type SortDir = 'asc' | 'desc';
+  import FilterSelect, {
+    type FilterSelectOption,
+  } from './FilterSelect.svelte';
+  import SortControl, {
+    type SortDim,
+    type SortDir,
+  } from './SortControl.svelte';
 
   interface Props {
     query: string;
@@ -62,23 +65,17 @@
     onReset,
   }: Props = $props();
 
-  const difficultyOptions = $derived<SegmentOption[]>([
+  const difficultyOptions = $derived<FilterSelectOption[]>([
     { value: 'easy', label: 'Easy', disabled: difficultyDisabled.easy },
     { value: 'medium', label: 'Medium', disabled: difficultyDisabled.medium },
     { value: 'hard', label: 'Hard', disabled: difficultyDisabled.hard },
   ]);
 
-  const ratingOptions = $derived<SegmentOption[]>([
+  const ratingOptions = $derived<FilterSelectOption[]>([
     { value: '3', label: '3+', icon: 'star', disabled: ratingDisabled['3'] },
     { value: '4', label: '4+', icon: 'star', disabled: ratingDisabled['4'] },
     { value: '4.5', label: '4.5+', icon: 'star', disabled: ratingDisabled['4.5'] },
   ]);
-
-  const sortOptions: SegmentOption[] = [
-    { value: 'recent', label: 'Recent' },
-    { value: 'name', label: 'Name' },
-    { value: 'rating', label: 'Rating' },
-  ];
 
   let liveCount = $state('');
   $effect(() => {
@@ -89,9 +86,9 @@
 </script>
 
 <search class="list-toolbar">
-  <div class="tb-row">
+  <div class="tb-grid">
     <label class="search">
-      <Icon name="search" size={16} />
+      <Icon name="search" size={15} />
       <input
         type="search"
         value={query}
@@ -102,67 +99,41 @@
       />
     </label>
 
-    <label class="fav-chip">
-      <input
-        type="checkbox"
-        class="sr-only"
-        checked={onlyFavorites}
-        onchange={onToggleFavorites}
-      />
-      <Icon name={onlyFavorites ? 'heart-filled' : 'heart'} size={16} />
-      <span>Favorites</span>
-    </label>
+    <div class="tb-filters">
+      <label class="fav-chip" title="Favorites">
+        <input
+          type="checkbox"
+          class="sr-only"
+          checked={onlyFavorites}
+          onchange={onToggleFavorites}
+        />
+        <Icon name={onlyFavorites ? 'heart-filled' : 'heart'} size={15} />
+        <span class="fav-label">Favorites</span>
+      </label>
 
-    {#if equipmentOptions.length > 0}
-      <EquipmentPopover
-        options={equipmentOptions}
-        selected={selectedEquipment}
-        onToggle={onToggleEquipment}
-      />
-    {/if}
+      {#if equipmentOptions.length > 0}
+        <EquipmentPopover
+          options={equipmentOptions}
+          selected={selectedEquipment}
+          onToggle={onToggleEquipment}
+        />
+      {/if}
 
-    <RadioSegment
-      name="recipe-difficulty"
-      label="Filter by difficulty"
-      options={difficultyOptions}
-      value={difficulty}
-      onPick={(v) => onDifficulty(v as '' | Difficulty)}
-    />
-
-    <RadioSegment
-      name="recipe-rating"
-      label="Filter by minimum rating"
-      options={ratingOptions}
-      value={minRating}
-      onPick={(v) => onMinRating(v as '' | '3' | '4' | '4.5')}
-    />
-
-    <div class="sort-group">
-      <RadioSegment
-        name="recipe-sort"
-        label="Sort by"
-        options={sortOptions}
-        value={sortDim}
-        clearable={false}
-        onPick={(v) => onSortDim(v as SortDim)}
+      <FilterSelect
+        label="Difficulty"
+        options={difficultyOptions}
+        value={difficulty}
+        onPick={(v) => onDifficulty(v as '' | Difficulty)}
       />
 
-      <button
-        type="button"
-        class="dir-btn"
-        title={sortDir === 'asc' ? 'Ascending' : 'Descending'}
-        aria-label="Toggle sort direction"
-        onclick={onToggleSortDir}
-      >
-        <Icon name={sortDir === 'asc' ? 'up' : 'down'} size={17} />
-      </button>
-    </div>
+      <FilterSelect
+        label="Rating"
+        options={ratingOptions}
+        value={minRating}
+        onPick={(v) => onMinRating(v as '' | '3' | '4' | '4.5')}
+      />
 
-    <div class="tb-meta">
-      <span class="count tabular" aria-hidden="true">
-        <strong>{shownCount}</strong> / {totalCount}
-      </span>
-      <span class="sr-only" aria-live="polite">{liveCount}</span>
+      <SortControl {sortDim} {sortDir} {onSortDim} {onToggleSortDir} />
 
       <button
         type="button"
@@ -172,44 +143,51 @@
         aria-label="Reset filters"
         onclick={onReset}
       >
-        <Icon name="reset" size={16} />
+        <Icon name="reset" size={15} />
       </button>
     </div>
+
+    <span class="sr-only" aria-live="polite">{liveCount}</span>
   </div>
 </search>
 
 <style>
   .list-toolbar {
-    --tb-height: 2.25rem;
+    container: filter-bar / inline-size;
+    --tb-height: 2.15rem;
     border-block-end: 1px solid var(--border);
-    padding-block: 0 0.75rem;
+    padding-block: 0 0.7rem;
   }
 
-  @media (max-width: 719px), (pointer: coarse) {
+  @media (pointer: coarse) {
     .list-toolbar {
-      --tb-height: 2.65rem;
+      --tb-height: 2.5rem;
     }
   }
 
-  .tb-row {
-    display: flex;
-    flex-wrap: wrap;
+  .tb-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      'search'
+      'filters';
     align-items: center;
-    gap: 0.5rem;
+    gap: 0.45rem 0.5rem;
   }
 
   .search {
-    flex: 1 0 13rem;
+    grid-area: search;
     display: grid;
     grid-template-columns: auto 1fr;
     align-items: center;
-    gap: 0.45rem;
+    gap: 0.4rem;
     block-size: var(--tb-height);
-    padding-inline: 0.7rem;
-    border: 1.5px solid var(--border-strong);
+    padding-inline: 0.65rem;
+    border: 1px solid var(--border-strong);
     border-radius: var(--radius-md);
     background: var(--surface);
     color: var(--ink-muted);
+    min-inline-size: 0;
   }
 
   .search:focus-within {
@@ -226,7 +204,16 @@
     box-shadow: none;
     background: transparent;
     color: var(--ink);
-    font-size: 0.92rem;
+    font-size: 0.9rem;
+  }
+
+  .tb-filters {
+    grid-area: filters;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.4rem;
+    min-inline-size: 0;
   }
 
   .fav-chip {
@@ -234,13 +221,15 @@
     align-items: center;
     gap: 0.35rem;
     block-size: var(--tb-height);
-    padding: 0 0.75rem;
-    border: 1.5px solid var(--border-strong);
+    padding: 0 0.65rem;
+    border: 1px solid var(--border-strong);
     border-radius: var(--radius-md);
     background: var(--surface);
     color: var(--ink);
     font-size: 0.84rem;
     font-weight: var(--font-body-bold-weight);
+    line-height: 1;
+    white-space: nowrap;
     cursor: pointer;
     transition: background-color 120ms ease, color 120ms ease, border-color 120ms ease;
   }
@@ -267,26 +256,20 @@
     box-shadow: 0 0 0 4px var(--surface);
   }
 
-  .sort-group {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.3rem;
-  }
-
-  .dir-btn,
   .reset-btn {
     display: inline-grid;
     place-items: center;
+    margin-inline-start: auto;
     inline-size: var(--tb-height);
     block-size: var(--tb-height);
-    border: 1.5px solid var(--border-strong);
+    border: 1px solid var(--border-strong);
     border-radius: var(--radius-md);
     background: var(--surface);
     color: var(--ink);
-    transition: background-color 120ms ease, border-color 120ms ease, opacity 120ms ease;
+    transition: background-color 120ms ease, border-color 120ms ease,
+      color 120ms ease, opacity 120ms ease;
   }
 
-  .dir-btn:hover:not(:disabled),
   .reset-btn:hover:not(:disabled) {
     background: var(--surface-bright);
     border-color: var(--accent);
@@ -298,20 +281,32 @@
     cursor: not-allowed;
   }
 
-  .tb-meta {
-    margin-inline-start: auto;
-    display: inline-flex;
-    align-items: center;
-    gap: 0.5rem;
-    font-size: 0.82rem;
-    color: var(--ink-muted);
-    white-space: nowrap;
+  @container filter-bar (inline-size < 25rem) {
+    .tb-filters {
+      gap: 0.25rem;
+    }
+
+    .fav-label {
+      position: absolute;
+      inline-size: 1px;
+      block-size: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
+
+    .fav-chip {
+      padding: 0;
+      inline-size: var(--tb-height);
+      justify-content: center;
+    }
   }
 
-  .count strong {
-    display: inline-block;
-    min-inline-size: 2ch;
-    text-align: right;
-    color: var(--accent);
+  @container filter-bar (inline-size >= 48rem) {
+    .tb-grid {
+      grid-template-columns: minmax(11rem, 1fr) auto;
+      grid-template-areas: 'search filters';
+      gap: 0.5rem;
+    }
   }
 </style>
