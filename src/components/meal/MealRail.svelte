@@ -1,9 +1,9 @@
 <script lang="ts">
   /**
    * Band & Spine meal rail (wide) / collapsible <details> recipe menu (narrow).
-   * Top action row houses Plan, Shop, and Add in a single 3-column grid where each
+   * Top action row houses Prep, Shop, and Add in a single 3-column grid where each
    * button adapts via its own inline-size container query: icon only, icon + short
-   * label (Plan / Shop / Add), or icon + full label (Prep Plan / Grocery List / Add Recipe).
+   * label (Prep / Shop / Add), or icon + full label (Prep Plan / Grocery List / Add Recipe).
    */
   import { collapse } from '$lib/ui/collapse';
   import Icon from '$components/ui/Icon.svelte';
@@ -83,7 +83,7 @@
               name={mode === 'plan' ? 'checklist-filled' : 'checklist'}
               size={16}
             />
-            <span class="lbl lbl-short" aria-hidden="true">Plan</span>
+            <span class="lbl lbl-short" aria-hidden="true">Prep</span>
             <span class="lbl lbl-long" aria-hidden="true">Prep Plan</span>
           </span>
         </button>
@@ -210,7 +210,7 @@
     container: rail-btn / inline-size;
     display: block;
     min-inline-size: 0;
-    min-block-size: 2.75rem;
+    block-size: 2.75rem;
     inline-size: 100%;
     padding: 0;
     border: 1px solid var(--border);
@@ -265,15 +265,16 @@
   }
 
   .btn-inner {
-    display: inline-flex;
+    display: flex;
     align-items: center;
     justify-content: center;
     gap: 0.3rem;
     inline-size: 100%;
-    min-block-size: 2.75rem;
-    padding: 0.35rem 0.3rem;
+    block-size: 100%;
+    padding: 0 0.3rem;
     font-size: 0.76rem;
     font-weight: var(--font-body-bold-weight);
+    line-height: 1;
     letter-spacing: 0.03em;
     text-transform: uppercase;
     white-space: nowrap;
@@ -282,6 +283,8 @@
   /* Size-aware label tiers measured on each button's own inline size */
   .lbl {
     display: none;
+    line-height: 1;
+    text-box: trim-both cap alphabetic;
   }
 
   @container rail-btn (inline-size >= 4.25rem) and (inline-size < 9.25rem) {
