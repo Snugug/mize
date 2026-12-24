@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
   import { updateRecipeMeta } from '$lib/state/cookbook.svelte';
+  import { formatSourceDisplay } from '$lib/ui/source';
   import type { RecipeRecord } from '$lib/types';
   import Icon from '$components/ui/Icon.svelte';
   import StarRating from '$components/ui/StarRating.svelte';
@@ -15,10 +16,7 @@
 
   const { recipe, imageUrl, scale, actions }: Props = $props();
 
-  const sourceHref = $derived.by(() => {
-    const s = recipe.source.trim();
-    return /^https?:\/\//i.test(s) ? s : undefined;
-  });
+  const sourceDisplay = $derived(formatSourceDisplay(recipe.source));
 </script>
 
 <header class={['hero', 'on-dark', Boolean(imageUrl) && 'has-image']}>
@@ -29,6 +27,12 @@
   </div>
 
   <div class="hero-inner">
+    {#if imageUrl}
+      <div class="hero-img" aria-hidden="true">
+        <img src={imageUrl} alt="" />
+      </div>
+    {/if}
+
     <div class="hero-info">
       <div class="title-row">
         <h1>{recipe.name}</h1>
@@ -47,15 +51,20 @@
           onChange={(next) => updateRecipeMeta(recipe.id, { rating: next })}
         />
 
-        {#if recipe.source}
+        {#if sourceDisplay.label}
           <span class="source">
-            {#if sourceHref}
-              <a href={sourceHref} target="_blank" rel="noopener noreferrer">
+            {#if sourceDisplay.href}
+              <a
+                href={sourceDisplay.href}
+                target="_blank"
+                rel="noopener noreferrer"
+                title={sourceDisplay.href}
+              >
                 <Icon name="link" size={14} />
-                <span class="source-text">{recipe.source.replace(/^https?:\/\//i, '')}</span>
+                <span class="source-text">{sourceDisplay.label}</span>
               </a>
             {:else}
-              <span class="source-text">{recipe.source}</span>
+              <span class="source-text">{sourceDisplay.label}</span>
             {/if}
           </span>
         {/if}
@@ -65,12 +74,6 @@
         <RecipeMetadata {recipe} {scale} showEquipment />
       </div>
     </div>
-
-    {#if imageUrl}
-      <div class="hero-img">
-        <img src={imageUrl} alt={recipe.name} />
-      </div>
-    {/if}
   </div>
 </header>
 
@@ -89,6 +92,8 @@
   }
 
   .hero-stripe {
+    position: relative;
+    z-index: 2;
     display: grid;
     grid-template-columns: 30% 42% 28%;
     block-size: 10px;
@@ -107,24 +112,24 @@
   }
 
   .hero-inner {
+    position: relative;
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     gap: var(--space-4);
     padding: 1.25rem var(--space-4);
   }
 
-  @media (min-width: 720px) {
-    .hero.has-image .hero-inner {
-      grid-template-columns: minmax(0, 1fr) minmax(10rem, 14.5rem);
-      align-items: start;
-    }
+  .hero.has-image .hero-inner {
+    min-block-size: clamp(16rem, 42vw, 22rem);
+    align-content: end;
+    padding: clamp(5rem, 15vw, 7.5rem) var(--space-4) 1.35rem;
   }
 
   .hero-img {
-    border-radius: var(--radius-md);
-    border: 1.5px solid var(--spine-muted);
+    position: absolute;
+    inset: 0;
+    z-index: 0;
     overflow: hidden;
-    aspect-ratio: 4 / 3;
     background: var(--spine-surface);
   }
 
@@ -135,7 +140,30 @@
     display: block;
   }
 
+  .hero-img::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background:
+      linear-gradient(
+        to top,
+        var(--spine-bg) 0%,
+        color-mix(in srgb, var(--spine-bg) 94%, transparent) 38%,
+        color-mix(in srgb, var(--spine-bg) 52%, transparent) 72%,
+        color-mix(in srgb, var(--spine-bg) 14%, transparent) 100%
+      ),
+      linear-gradient(
+        to right,
+        color-mix(in srgb, var(--spine-bg) 62%, transparent) 0%,
+        color-mix(in srgb, var(--spine-bg) 22%, transparent) 58%,
+        transparent 100%
+      );
+  }
+
   .hero-info {
+    position: relative;
+    z-index: 1;
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     gap: 0.5rem;
@@ -213,5 +241,9 @@
     padding-block-start: 0.6rem;
     margin-block-start: 0.15rem;
     border-block-start: 1px solid var(--spine-border);
+  }
+
+  .hero.has-image .hero-meta {
+    border-block-start-color: rgb(250 244 232 / 0.24);
   }
 </style>

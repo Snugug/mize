@@ -193,6 +193,9 @@ test('guides Gemini API key onboarding, encrypts at rest, imports URL into edito
   await page.getByRole('button', { name: 'Save' }).click();
   await expect(page).toHaveURL(/\/recipe\//);
   await expect(page.getByRole('heading', { name: 'Crisp Herb Roast Chicken' })).toBeVisible();
+  const sourceLink = page.getByRole('link', { name: 'example.com' });
+  await expect(sourceLink).toBeVisible();
+  await expect(sourceLink).toHaveAttribute('href', 'https://example.com/herb-roast-chicken');
   await expect(page.getByText('Inactive 55 min').first()).toBeVisible();
   await expect(page.getByText('Rest 15 min').first()).toBeVisible();
 
@@ -338,6 +341,33 @@ test('handles paywalled URL recovery, photo attachment, and compact mobile heade
   await dialog.getByRole('button', { name: 'Import Recipe' }).click();
   await expect(dialog).toBeHidden();
   await expect(page.locator('.photo-preview-img')).toBeVisible();
+
+  // Save recipe with photo and verify full-bleed hero scrim on BOTH mobile and widescreen
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect(page).toHaveURL(/\/recipe\/(?!new)/);
+  await expect(page.locator('.hero.has-image .hero-img')).toBeVisible();
+
+  for (const vp of [
+    { width: 375, height: 812 },
+    { width: 1280, height: 860 },
+  ]) {
+    await page.setViewportSize(vp);
+    const heroMetrics = await page.evaluate(() => {
+      const inner = document.querySelector('.hero-inner')!.getBoundingClientRect();
+      const img = document.querySelector('.hero-img')!.getBoundingClientRect();
+      const info = document.querySelector('.hero-info')!.getBoundingClientRect();
+      return {
+        innerWidth: inner.width,
+        imgWidth: img.width,
+        infoWidth: info.width,
+        innerHeight: inner.height,
+        imgHeight: img.height,
+      };
+    });
+    expect(Math.abs(heroMetrics.imgWidth - heroMetrics.innerWidth)).toBeLessThanOrEqual(1);
+    expect(Math.abs(heroMetrics.imgHeight - heroMetrics.innerHeight)).toBeLessThanOrEqual(1);
+    expect(heroMetrics.infoWidth).toBeGreaterThan(heroMetrics.innerWidth - 64);
+  }
 
   expect(errors).toEqual([]);
 });
