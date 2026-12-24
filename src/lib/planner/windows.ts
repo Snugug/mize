@@ -1,5 +1,5 @@
 /**
- * Stage 3: Work-window bucketing, earlier-day grouping, and PrepDay assembly.
+ * Stage 3: Dynamic bounded work-window bucketing, earlier-day grouping, and PrepDay assembly.
  */
 import {
   formatClockWindow,
@@ -9,66 +9,109 @@ import {
 import type { PrepDay, PrepTask, PrepWindow } from './types';
 
 export const WINDOW_PIN_MINUTES = {
-  earlier: 300,
-  mid: 180,
+  hr5: 330,
+  hr4: 270,
+  hr3: 210,
+  hr2: 150,
   prep: 90,
   final: 45,
   finish: 15,
 } as const;
 
-export type DayZeroWindowKey = keyof typeof WINDOW_PIN_MINUTES;
-
-interface WindowSpec {
-  key: DayZeroWindowKey;
-  relativeLabel: string;
+export interface DayZeroWindowChoice {
+  key: string;
   chipLabel: string;
-  startBound?: number;
-  endBound: number;
+  pinMinutes: number;
   matches: (startMin: number) => boolean;
 }
 
-export const DAY_ZERO_WINDOWS: readonly WindowSpec[] = [
-  {
-    key: 'earlier',
-    relativeLabel: '4+ hr before',
-    chipLabel: '4+ hr',
-    startBound: undefined,
-    endBound: 240,
-    matches: (m) => m > 240,
-  },
-  {
-    key: 'mid',
-    relativeLabel: '2–4 hr before',
-    chipLabel: '2–4 hr',
-    startBound: 240,
-    endBound: 120,
-    matches: (m) => m > 120 && m <= 240,
-  },
-  {
-    key: 'prep',
-    relativeLabel: '1–2 hr before',
-    chipLabel: '1–2 hr',
-    startBound: 120,
-    endBound: 60,
-    matches: (m) => m > 60 && m <= 120,
-  },
-  {
-    key: 'final',
-    relativeLabel: 'Final hour',
-    chipLabel: 'Final hr',
-    startBound: 60,
-    endBound: 15,
-    matches: (m) => m > 15 && m <= 60,
-  },
-  {
-    key: 'finish',
-    relativeLabel: 'Finish & serve',
-    chipLabel: 'Serve',
-    startBound: 15,
-    endBound: 0,
-    matches: (m) => m <= 15,
-  },
-];
+interface BoundedWindowSpec {
+  id: string;
+  relativeLabel: string;
+  startBound: number;
+  endBound: number;
+}
+
+function windowSpecForStart(startMin: number): BoundedWindowSpec {
+  if (startMin <= 15) {
+    return {
+      id: 'day0:finish',
+      relativeLabel: 'Finish & serve',
+      startBound: 15,
+      endBound: 0,
+    };
+  }
+  if (startMin <= 60) {
+    return {
+      id: 'day0:final',
+      relativeLabel: 'Final hour',
+      startBound: 60,
+      endBound: 15,
+    };
+  }
+  if (startMin <= 120) {
+    return {
+      id: 'day0:prep',
+      relativeLabel: '1–2 hr before',
+      startBound: 120,
+      endBound: 60,
+    };
+  }
+  // Dynamic 1-hour bounded windows for anything > 2 hours before serve (2–3 hr, 3–4 hr, 4–5 hr, ...)
+  const lowHour = Math.floor((startMin - 1) / 60);
+  const highHour = lowHour + 1;
+  return {
+    id: `day0:hr${lowHour}`,
+    relativeLabel: `${lowHour}–${highHour} hr before`,
+    startBound: highHour * 60,
+    endBound: lowHour * 60,
+  };
+}
+
+/**
+ * Bounded Day-of window chips for the timing override popover.
+ * Always includes 5–6 hr down to Finish & serve, plus an earlier hour chip if the task starts earlier.
+ */
+export function dayZeroWindowChoices(
+  currentStartMin = 0,
+): DayZeroWindowChoice[] {
+  const maxLowHour = Math.min(
+    12,
+    Math.max(5, currentStartMin > 120 ? Math.floor((currentStartMin - 1) / 60) : 5),
+  );
+  const choices: DayZeroWindowChoice[] = [];
+  for (let h = maxLowHour; h >= 2; h -= 1) {
+    const low = h * 60;
+    const high = (h + 1) * 60;
+    choices.push({
+      key: `hr${h}`,
+      chipLabel: `${h}–${h + 1} hr`,
+      pinMinutes: low + 30,
+      matches: (m) => m > low && m <= high,
+    });
+  }
+  choices.push(
+    {
+      key: 'prep',
+      chipLabel: '1–2 hr',
+      pinMinutes: WINDOW_PIN_MINUTES.prep,
+      matches: (m) => m > 60 && m <= 120,
+    },
+    {
+      key: 'final',
+      chipLabel: 'Final hr',
+      pinMinutes: WINDOW_PIN_MINUTES.final,
+      matches: (m) => m > 15 && m <= 60,
+    },
+    {
+      key: 'finish',
+      chipLabel: 'Serve',
+      pinMinutes: WINDOW_PIN_MINUTES.finish,
+      matches: (m) => m <= 15,
+    },
+  );
+  return choices;
+}
 
 function sortDayZeroTasks(tasks: PrepTask[]): PrepTask[] {
   return [...tasks].sort((a, b) => {
@@ -102,29 +145,36 @@ function sortEarlierDayTasks(tasks: PrepTask[]): PrepTask[] {
 
 function buildDayZeroWindows(tasks: PrepTask[], serveTime?: string): PrepWindow[] {
   const hasClock = isValidTime24(serveTime);
-  const windows: PrepWindow[] = [];
+  const grouped = new Map<
+    string,
+    { spec: BoundedWindowSpec; tasks: PrepTask[] }
+  >();
 
-  for (const spec of DAY_ZERO_WINDOWS) {
-    const bucket = sortDayZeroTasks(
-      tasks.filter((t) => spec.matches(t.startMinutesBeforeServe ?? 0)),
-    );
-    if (bucket.length === 0) continue;
-
-    const clockLabel = hasClock
-      ? formatClockWindow(serveTime!, spec.startBound, spec.endBound)
-      : undefined;
-
-    windows.push({
-      id: `day0:${spec.key}`,
-      label: clockLabel ?? spec.relativeLabel,
-      sublabel: clockLabel ? spec.relativeLabel : undefined,
-      startMinutesBeforeServe: spec.startBound,
-      endMinutesBeforeServe: spec.endBound,
-      tasks: bucket,
-    });
+  for (const task of tasks) {
+    const spec = windowSpecForStart(task.startMinutesBeforeServe ?? 0);
+    const entry = grouped.get(spec.id);
+    if (entry) {
+      entry.tasks.push(task);
+    } else {
+      grouped.set(spec.id, { spec, tasks: [task] });
+    }
   }
 
-  return windows;
+  return [...grouped.values()]
+    .sort((a, b) => b.spec.startBound - a.spec.startBound)
+    .map(({ spec, tasks: bucket }) => {
+      const clockLabel = hasClock
+        ? formatClockWindow(serveTime!, spec.startBound, spec.endBound)
+        : undefined;
+      return {
+        id: spec.id,
+        label: clockLabel ?? spec.relativeLabel,
+        sublabel: clockLabel ? spec.relativeLabel : undefined,
+        startMinutesBeforeServe: spec.startBound,
+        endMinutesBeforeServe: spec.endBound,
+        tasks: sortDayZeroTasks(bucket),
+      };
+    });
 }
 
 function buildEarlierDayWindows(dayOffset: number, tasks: PrepTask[]): PrepWindow[] {
@@ -136,7 +186,6 @@ function buildEarlierDayWindows(dayOffset: number, tasks: PrepTask[]): PrepWindo
     }
   }
 
-  // Keep prerequisites (groupIndex <= lastLongWaitIdx) with their overnight wait step
   const longWaits = sortEarlierDayTasks(
     tasks.filter((t) => {
       const maxIdx = lastLongWaitIdxByRecipe.get(t.recipeId);

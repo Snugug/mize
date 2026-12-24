@@ -5,7 +5,7 @@
    */
   import { formatShortDayChip } from '$lib/planner/datetime';
   import type { PrepTask } from '$lib/planner/types';
-  import { DAY_ZERO_WINDOWS, WINDOW_PIN_MINUTES } from '$lib/planner/windows';
+  import { dayZeroWindowChoices } from '$lib/planner/windows';
   import type { MealStepOverride } from '$lib/types';
   import Icon from '$components/ui/Icon.svelte';
 
@@ -29,6 +29,10 @@
     for (let d = earliest; d <= 0; d += 1) list.push(d);
     return list;
   });
+
+  const windowChoices = $derived(
+    dayZeroWindowChoices(task.startMinutesBeforeServe ?? 0),
+  );
 
   function closeAndRun(fn: () => void): void {
     popoverEl?.hidePopover?.();
@@ -88,12 +92,12 @@
     <div class="pop-section">
       <span class="pop-head">Window</span>
       <div class="chip-grid" role="group" aria-label="Move to time window">
-        {#each DAY_ZERO_WINDOWS as win (win.key)}
+        {#each windowChoices as win (win.key)}
           <button
             type="button"
             class="pop-chip tabular"
             aria-pressed={win.matches(task.startMinutesBeforeServe ?? 0)}
-            onclick={() => moveToWindow(WINDOW_PIN_MINUTES[win.key])}
+            onclick={() => moveToWindow(win.pinMinutes)}
           >
             {win.chipLabel}
           </button>

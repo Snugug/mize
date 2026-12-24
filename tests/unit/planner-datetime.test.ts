@@ -5,6 +5,7 @@ import {
   formatDayHeader,
   formatMealDateTimeSummary,
   formatShortDayChip,
+  formatTaskStartCue,
   isValidIsoDate,
   isValidTime24,
   shiftIsoDate,
@@ -99,5 +100,12 @@ describe('planner datetime utilities', () => {
 
     expect(formatMealDateTimeSummary(undefined, undefined)).toBeUndefined();
     expect(formatMealDateTimeSummary('bad', 'bad')).toBeUndefined();
+  });
+
+  it('formats rounded task start cues with and without serveTime', () => {
+    expect(formatTaskStartCue(294, '19:00')).toMatch(/^~2:05\s*PM$/i);
+    expect(formatTaskStartCue(294)).toBe('~4 hr 55 min before');
+    expect(formatTaskStartCue(120)).toBe('~2 hr before');
+    expect(formatTaskStartCue(10, '19:00')).toBeUndefined();
   });
 });

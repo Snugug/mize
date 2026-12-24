@@ -143,6 +143,22 @@ export function formatClockWindow(
   return undefined;
 }
 
+export function formatTaskStartCue(
+  startMinBefore?: number,
+  serveTime?: string,
+): string | undefined {
+  if (startMinBefore === undefined || startMinBefore <= 15) return undefined;
+  const rounded = Math.max(15, Math.round(startMinBefore / 5) * 5);
+  if (isValidTime24(serveTime) && rounded < 1440) {
+    return `~${formatClockTime(serveTime, rounded)}`;
+  }
+  const hrs = Math.floor(rounded / 60);
+  const mins = rounded % 60;
+  if (hrs === 0) return `~${mins} min before`;
+  if (mins === 0) return `~${hrs} hr before`;
+  return `~${hrs} hr ${mins} min before`;
+}
+
 export function formatMealDateTimeSummary(
   serveDate?: string,
   serveTime?: string,

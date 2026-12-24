@@ -158,6 +158,35 @@ describe('meal prep planner schedule & mutations', () => {
     expect(gratinBake?.conflict?.kind).toBe('oven-temp');
   });
 
+  it('places a 3–4 hr cook + 30–75 min rest Prime Rib in a bounded 1-hour window using p80 instead of a vague "Before X" bucket', () => {
+    const primeRib = makeRecipe(
+      'r-rib',
+      'Prime Rib Roast',
+      [
+        makeGroup(
+          'g-roast',
+          'Slow Roast & Rest',
+          'Roast at 200°F for 3 to 4 hours. Tent and rest 30 to 75 minutes.',
+        ),
+      ],
+      ['oven'],
+    );
+    const plan = buildPrepPlan({
+      items: [{ recipe: primeRib, scale: 1 }],
+      serveDate: '2026-12-25',
+      serveTime: '19:00',
+    });
+    const day0 = plan.days.find((d) => d.dayOffset === 0)!;
+    expect(day0.windows).toHaveLength(1);
+    const win = day0.windows[0];
+    // p80(180..240)=228 + p80(30..75)=66 -> 294 min before 7:00 PM = 2:06 PM -> bounded 2:00 PM–3:00 PM (4–5 hr before)
+    expect(win.id).toBe('day0:hr4');
+    expect(win.label).toMatch(/2:00\s*PM–3:00\s*PM/i);
+    expect(win.label).not.toMatch(/Before/i);
+    expect(win.sublabel).toBe('4–5 hr before');
+    expect(win.tasks[0].startMinutesBeforeServe).toBe(294);
+  });
+
   it('never moves a Prime Rib roast to the day before or fabricates a reheat step', () => {
     const primeRib = makeRecipe(
       'r-rib',
@@ -330,10 +359,10 @@ describe('meal prep planner schedule & mutations', () => {
     expect(bakeTask.reasons.some((r) => /pin|mov/i.test(r.label))).toBe(false);
     expect(sliceTask.dayOffset).toBeLessThanOrEqual(-2);
 
-    // Move a Day-0 step into the 2–4 hr window using WINDOW_PIN_MINUTES
+    // Move a Day-0 step into the 2–3 hr window using WINDOW_PIN_MINUTES
     meal = setMealOverride(meal, sprouts, 'r-sprouts:g-roast', {
       dayOffset: 0,
-      minutesBeforeServe: WINDOW_PIN_MINUTES.mid,
+      minutesBeforeServe: WINDOW_PIN_MINUTES.hr2,
     });
     const movedPlan = buildPrepPlan({
       items: [
@@ -343,8 +372,8 @@ describe('meal prep planner schedule & mutations', () => {
       plan: meal.plan,
     });
     const day0 = movedPlan.days.find((d) => d.dayOffset === 0)!;
-    const midWindow = day0.windows.find((w) => w.id === 'day0:mid');
-    expect(midWindow?.tasks.some((t) => t.id === 'r-sprouts:g-roast')).toBe(true);
+    const hr2Window = day0.windows.find((w) => w.id === 'day0:hr2');
+    expect(hr2Window?.tasks.some((t) => t.id === 'r-sprouts:g-roast')).toBe(true);
   });
 
   it('does not aggressively move simple 1-recipe dinners off Day 0 and handles untimed recipes cleanly', () => {

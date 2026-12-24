@@ -18,6 +18,7 @@
     recipeMap: Map<string, RecipeRecord>;
     sessionsByRecipe: Record<string, CookSessionRecord>;
     serveDate?: string;
+    serveTime?: string;
     onSetOverride: (taskId: string, next: MealStepOverride | null) => void;
     onToggleStepAll: (recipeId: string, group: RecipeGroup, scale: number) => void;
     onToggleIngredient: (recipeId: string, ingredientId: string, scale: number) => void;
@@ -30,6 +31,7 @@
     recipeMap,
     sessionsByRecipe,
     serveDate,
+    serveTime,
     onSetOverride,
     onToggleStepAll,
     onToggleIngredient,
@@ -67,6 +69,7 @@
           {recipeMap}
           {sessionsByRecipe}
           {serveDate}
+          {serveTime}
           onSetOverride={handleSetOverride}
           {onToggleStepAll}
           {onToggleIngredient}

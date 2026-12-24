@@ -12,7 +12,7 @@ async function seedHolidayMeal(page: Page): Promise<void> {
   await page.evaluate(
     async ({ mealId, rTurkey, rGratin, rSprouts }) => {
       const db = await new Promise<IDBDatabase>((resolve, reject) => {
-        const req = indexedDB.open('mize-recipes', 2);
+        const req = indexedDB.open('mize-recipes');
         req.onsuccess = () => resolve(req.result);
         req.onerror = () => reject(req.error);
       });
@@ -212,6 +212,7 @@ test('automatic Prep Plan groups by day & windows, upgrades with optional meal d
   await expect(page.getByRole('heading', { name: /Mon, Nov 23/ })).toBeVisible();
   await expect(page.getByRole('heading', { name: /Thu, Nov 26/ })).toBeVisible();
   await expect(page.locator('.win-title', { hasText: /PM/ }).first()).toBeVisible();
+  await expect(page.locator('.start-cue', { hasText: /~.*PM/ }).first()).toBeVisible();
 
   await page.reload();
   await expect(page.getByLabel('Serve date')).toHaveValue('2026-11-26');
