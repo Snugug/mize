@@ -96,6 +96,8 @@ function toPrepTask(step: ScheduledStep): PrepTask {
       step.endMinutesBeforeServe !== undefined
         ? Math.max(0, step.endMinutesBeforeServe)
         : undefined,
+    startRangeMinBefore: step.startRangeMinBefore,
+    startRangeMaxBefore: step.startRangeMaxBefore,
     activeMinutes: step.activeMinutes,
     inactiveMinutes: step.inactiveMinutes,
     restMinutes: step.restMinutes,

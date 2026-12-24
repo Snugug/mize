@@ -185,6 +185,8 @@ describe('meal prep planner schedule & mutations', () => {
     expect(win.label).not.toMatch(/Before/i);
     expect(win.sublabel).toBe('4–5 hr before');
     expect(win.tasks[0].startMinutesBeforeServe).toBe(294);
+    expect(win.tasks[0].startRangeMinBefore).toBe(210);
+    expect(win.tasks[0].startRangeMaxBefore).toBe(315);
   });
 
   it('never moves a Prime Rib roast to the day before or fabricates a reheat step', () => {

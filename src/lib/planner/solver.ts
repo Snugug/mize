@@ -13,13 +13,43 @@ import type { ScheduledStep } from './types';
 
 const MAX_DAY0_SHIFT_MIN = 720;
 
+function spanMin(span?: { minMinutes: number }, fallback = 0): number {
+  return span ? Math.max(0, Math.round(span.minMinutes)) : fallback;
+}
+
+function spanMax(
+  span?: { minMinutes: number; maxMinutes?: number },
+  fallback = 0,
+): number {
+  return span
+    ? Math.max(0, Math.round(span.maxMinutes ?? span.minMinutes))
+    : fallback;
+}
+
+function stepMinTotal(step: ScheduledStep): number {
+  return (
+    spanMin(step.activeSpan, step.activeMinutes) +
+    spanMin(step.inactiveSpan, step.inactiveMinutes) +
+    spanMin(step.restSpan, step.restMinutes)
+  );
+}
+
+function stepMaxTotal(step: ScheduledStep): number {
+  return (
+    spanMax(step.activeSpan, step.activeMinutes) +
+    spanMax(step.inactiveSpan, step.inactiveMinutes) +
+    spanMax(step.restSpan, step.restMinutes)
+  );
+}
+
 export function solveDayZeroSchedule(
   recipesSteps: ScheduledStep[][],
   overrides: Record<string, MealStepOverride>,
 ): ScheduledStep[] {
   const recipeStepMap = new Map<string, ScheduledStep[]>();
+  const initialStartById = new Map<string, number>();
 
-  // 1. Initial backward critical path for Day-0 steps
+  // 1. Initial backward critical path for Day-0 steps (p80 + min/max start range)
   for (const steps of recipesSteps) {
     if (steps.length === 0) continue;
     recipeStepMap.set(steps[0].recipeId, steps);
@@ -32,13 +62,21 @@ export function solveDayZeroSchedule(
       if (ov?.minutesBeforeServe !== undefined) {
         step.startMinutesBeforeServe = Math.max(0, Math.round(ov.minutesBeforeServe));
         step.endMinutesBeforeServe = step.startMinutesBeforeServe - dur;
+        step.startRangeMinBefore = step.startMinutesBeforeServe;
+        step.startRangeMaxBefore = step.startMinutesBeforeServe;
       } else {
-        const nextStart =
-          i + 1 < day0.length ? (day0[i + 1].startMinutesBeforeServe ?? 0) : 0;
+        const next = i + 1 < day0.length ? day0[i + 1] : undefined;
+        const nextStart = next?.startMinutesBeforeServe ?? 0;
         const end = Math.max(0, nextStart);
         step.endMinutesBeforeServe = end;
         step.startMinutesBeforeServe = end + dur;
+
+        const nextMin = Math.max(0, next?.startRangeMinBefore ?? 0);
+        const nextMax = Math.max(0, next?.startRangeMaxBefore ?? 0);
+        step.startRangeMinBefore = nextMin + stepMinTotal(step);
+        step.startRangeMaxBefore = nextMax + stepMaxTotal(step);
       }
+      initialStartById.set(step.id, step.startMinutesBeforeServe);
     }
   }
 
@@ -114,6 +152,24 @@ export function solveDayZeroSchedule(
 
   // 4. Post-serialization oven verification pass so active shifts never hide a clash
   resolveOvenConflicts(day0Steps, recipeStepMap);
+
+  // Preserve any oven/active shift deltas on the step's min/max start range
+  for (const step of day0Steps) {
+    if (step.pinnedTime) continue;
+    const init = initialStartById.get(step.id);
+    if (
+      init !== undefined &&
+      step.startMinutesBeforeServe !== undefined &&
+      step.startRangeMinBefore !== undefined &&
+      step.startRangeMaxBefore !== undefined
+    ) {
+      const shiftDelta = Math.max(0, step.startMinutesBeforeServe - init);
+      if (shiftDelta > 0) {
+        step.startRangeMinBefore += shiftDelta;
+        step.startRangeMaxBefore += shiftDelta;
+      }
+    }
+  }
 
   return recipesSteps.flat();
 }

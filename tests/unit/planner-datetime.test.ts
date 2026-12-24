@@ -102,10 +102,20 @@ describe('planner datetime utilities', () => {
     expect(formatMealDateTimeSummary('bad', 'bad')).toBeUndefined();
   });
 
-  it('formats rounded task start cues with and without serveTime', () => {
+  it('formats rounded task start cues and "Between X and Y" ranges with and without serveTime', () => {
     expect(formatTaskStartCue(294, '19:00')).toMatch(/^~2:05\s*PM$/i);
     expect(formatTaskStartCue(294)).toBe('~4 hr 55 min before');
     expect(formatTaskStartCue(120)).toBe('~2 hr before');
     expect(formatTaskStartCue(10, '19:00')).toBeUndefined();
+
+    // Range >= 10 min renders "Between X and Y"
+    expect(formatTaskStartCue(294, '19:00', 210, 315)).toMatch(
+      /^Between 1:45\s*PM and 3:30\s*PM$/i,
+    );
+    expect(formatTaskStartCue(294, undefined, 210, 315)).toBe(
+      'Between 3 hr 30 min and 5 hr 15 min before',
+    );
+    // Tiny spread (< 10 min) stays a single rounded cue
+    expect(formatTaskStartCue(60, '19:00', 58, 62)).toMatch(/^~6:00\s*PM$/i);
   });
 });

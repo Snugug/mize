@@ -68,7 +68,12 @@
 
   const startCue = $derived(
     task.dayOffset === 0
-      ? formatTaskStartCue(task.startMinutesBeforeServe, serveTime)
+      ? formatTaskStartCue(
+          task.startMinutesBeforeServe,
+          serveTime,
+          task.startRangeMinBefore,
+          task.startRangeMaxBefore,
+        )
       : undefined,
   );
 </script>

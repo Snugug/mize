@@ -48,6 +48,8 @@ export interface PrepTask {
   dayOffset: number;
   startMinutesBeforeServe?: number;
   endMinutesBeforeServe?: number;
+  startRangeMinBefore?: number;
+  startRangeMaxBefore?: number;
   activeMinutes: number;
   inactiveMinutes: number;
   restMinutes: number;
@@ -138,6 +140,8 @@ export interface ScheduledStep extends AnalyzedStep {
   allowedDayRange: [number, number];
   startMinutesBeforeServe?: number;
   endMinutesBeforeServe?: number;
+  startRangeMinBefore?: number;
+  startRangeMaxBefore?: number;
   reasons: TaskReason[];
   conflict?: ConflictNotice;
 }
