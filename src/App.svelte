@@ -1,11 +1,17 @@
 <script lang="ts">
   import { onDestroy, onMount } from 'svelte';
-  import { initServiceWorker } from '$lib/pwa/sw.svelte';
+  import {
+    applyUpdate,
+    dismissUpdate,
+    initServiceWorker,
+    swState,
+  } from '$lib/pwa/sw.svelte';
   import { initStorageProtection } from '$lib/pwa/storage.svelte';
   import { attachWakeLockVisibility } from '$lib/pwa/wakelock.svelte';
   import { loadCookbook } from '$lib/state/cookbook.svelte';
   import { initRouter, navigate, router } from '$lib/state/router.svelte';
   import AppNav from '$components/ui/AppNav.svelte';
+  import UpdatePrompt from '$components/ui/UpdatePrompt.svelte';
   import SyncDialog from '$components/sync/SyncDialog.svelte';
   import LibraryView from '$views/LibraryView.svelte';
   import RecipeView from '$views/RecipeView.svelte';
@@ -18,12 +24,13 @@
   let cleanupRouter: (() => void) | undefined;
   let cleanupWakeLock: (() => void) | undefined;
   let cleanupStorage: (() => void) | undefined;
+  let cleanupSw: (() => void) | undefined;
 
   onMount(() => {
     cleanupRouter = initRouter();
     cleanupWakeLock = attachWakeLockVisibility();
     cleanupStorage = initStorageProtection();
-    initServiceWorker();
+    cleanupSw = initServiceWorker();
     void loadCookbook();
   });
 
@@ -31,6 +38,7 @@
     cleanupRouter?.();
     cleanupWakeLock?.();
     cleanupStorage?.();
+    cleanupSw?.();
   });
 
   $effect(() => {
@@ -58,6 +66,12 @@
 
 <div class="app-shell">
   <AppNav onOpenSync={openSync} />
+
+  <UpdatePrompt
+    open={swState.needRefresh && !syncOpen}
+    onReload={applyUpdate}
+    onDismiss={dismissUpdate}
+  />
 
   <main id="main-content" class="main-shell">
     {#if router.route.name === 'library' || router.route.name === 'sync'}
@@ -122,6 +136,12 @@
       padding: calc(var(--mobile-nav-height) + var(--space-4))
         var(--space-3)
         var(--space-5);
+    }
+
+    .app-shell:has(:global(.update-prompt:popover-open)) .main-shell {
+      padding-block-start: calc(
+        var(--mobile-nav-height) + var(--update-strip-height) + var(--space-4)
+      );
     }
   }
 </style>

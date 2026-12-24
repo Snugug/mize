@@ -31,6 +31,7 @@
   import openInNewSvg from '@material-symbols/svg-400/rounded/open_in_new.svg?raw';
 import photoCameraSvg from '@material-symbols/svg-400/rounded/photo_camera.svg?raw';
 import starFillSvg from '@material-symbols/svg-400/rounded/star-fill.svg?raw';
+import refreshSvg from '@material-symbols/svg-400/rounded/refresh.svg?raw';
 
   export type IconName =
     | 'book'
@@ -61,7 +62,8 @@ import starFillSvg from '@material-symbols/svg-400/rounded/star-fill.svg?raw';
     | 'link'
     | 'flame'
     | 'camera'
-    | 'star';
+    | 'star'
+    | 'refresh';
 
   interface Props {
     name: IconName;
@@ -110,6 +112,7 @@ import starFillSvg from '@material-symbols/svg-400/rounded/star-fill.svg?raw';
     link: openInNewSvg,
     camera: photoCameraSvg,
     star: starFillSvg,
+    refresh: refreshSvg,
   };
 </script>
 

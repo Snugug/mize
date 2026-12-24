@@ -90,6 +90,7 @@
 
   --spine-width: 6.5rem;
   --mobile-nav-height: 4.45rem;
+  --update-strip-height: 2.625rem;
   --shadow-sm: 0 1px 2px rgb(36 21 11 / 0.14);
   --shadow-md: 0 10px 28px rgb(36 21 11 / 0.26);
 }
