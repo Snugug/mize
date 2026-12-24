@@ -1,6 +1,6 @@
 /**
- * Stage 2: Day-of backward critical path, oven-conflict resolution,
- * single-cook active-work serialization + inactive interleaving, and synthetic reheat generation.
+ * Stage 2: Day-of backward critical path, safe oven-conflict resolution,
+ * and single-cook active-work serialization + inactive interleaving.
  */
 import type { MealStepOverride, PrepStrategy } from '$lib/types';
 import {
@@ -9,67 +9,22 @@ import {
   resolveOvenConflicts,
   stepTotalMinutes,
 } from './oven';
-import type { PrepTask, ScheduledStep } from './types';
+import type { ScheduledStep } from './types';
 
 const MAX_DAY0_SHIFT_MIN = 720;
-
-function createReheatTask(
-  step: ScheduledStep,
-  reasonDetail: string,
-  startMin = 20,
-): PrepTask {
-  return {
-    id: `reheat:${step.recipeId}:${step.groupId}`,
-    kind: 'synthetic',
-    recipeId: step.recipeId,
-    recipeName: step.recipeName,
-    groupId: step.groupId,
-    groupIndex: step.groupIndex,
-    scale: step.scale,
-    title: 'Warm / reheat before serving',
-    syntheticInstruction: `Warm ${step.recipeName} through before serving.`,
-    dayOffset: 0,
-    startMinutesBeforeServe: startMin,
-    endMinutesBeforeServe: 0,
-    activeMinutes: 5,
-    inactiveMinutes: Math.max(0, startMin - 5),
-    restMinutes: 0,
-    estimated: true,
-    resources: [],
-    makeAheadSource: 'none',
-    allowedDayRange: [0, 0],
-    reasons: [{ kind: 'reheat', label: 'Reheat', detail: reasonDetail }],
-    overridden: false,
-  };
-}
 
 export function solveDayZeroSchedule(
   recipesSteps: ScheduledStep[][],
   strategy: PrepStrategy,
   overrides: Record<string, MealStepOverride>,
-): {
-  steps: ScheduledStep[];
-  synthetics: PrepTask[];
-  dismissedSyntheticIds: string[];
-} {
+): ScheduledStep[] {
   const recipeStepMap = new Map<string, ScheduledStep[]>();
-  const reheatCandidates = new Map<string, { step: ScheduledStep; detail: string }>();
 
-  // 1. Check recipes whose last hot-cooking step moved ahead (< 0) with no Day-0 heat step
+  // 1. Initial backward critical path for Day-0 steps
   for (const steps of recipesSteps) {
     if (steps.length === 0) continue;
     recipeStepMap.set(steps[0].recipeId, steps);
 
-    const hasDay0Heat = steps.some((s) => s.dayOffset === 0 && s.hasHeatVerb);
-    const lastHot = [...steps].reverse().find((s) => s.isHotCookStep);
-    if (lastHot && lastHot.dayOffset < 0 && !hasDay0Heat) {
-      reheatCandidates.set(lastHot.id, {
-        step: lastHot,
-        detail: 'Prepared ahead; warm through before serving',
-      });
-    }
-
-    // 2. Initial backward critical path for Day-0 steps
     const day0 = steps.filter((s) => s.dayOffset === 0);
     for (let i = day0.length - 1; i >= 0; i -= 1) {
       const step = day0[i];
@@ -90,10 +45,10 @@ export function solveDayZeroSchedule(
 
   const day0Steps = recipesSteps.flat().filter((s) => s.dayOffset === 0);
 
-  // 3. Initial oven conflict pass
-  resolveOvenConflicts(day0Steps, recipeStepMap, strategy, true, reheatCandidates);
+  // 2. Initial oven conflict pass
+  resolveOvenConflicts(day0Steps, recipeStepMap, strategy, true);
 
-  // 4. Single-cook active-work serialization & inactive-window interleaving
+  // 3. Single-cook active-work serialization & inactive-window interleaving
   const activeSteps = day0Steps
     .filter((s) => s.activeMinutes > 0)
     .sort((a, b) => {
@@ -158,30 +113,8 @@ export function solveDayZeroSchedule(
     bookedActive.push({ start: aStart, end: aEnd, step });
   }
 
-  // 5. Post-serialization oven verification pass so active shifts never hide a clash
-  resolveOvenConflicts(
-    day0Steps,
-    recipeStepMap,
-    strategy,
-    strategy === 'auto',
-    reheatCandidates,
-  );
+  // 4. Post-serialization oven verification pass so active shifts never hide a clash
+  resolveOvenConflicts(day0Steps, recipeStepMap, strategy, strategy === 'auto');
 
-  // 6. Emit non-dismissed synthetic reheat tasks
-  const synthetics: PrepTask[] = [];
-  const dismissedSyntheticIds: string[] = [];
-  for (const { step, detail } of reheatCandidates.values()) {
-    const task = createReheatTask(step, detail);
-    if (overrides[task.id]?.dismissed) {
-      dismissedSyntheticIds.push(task.id);
-    } else {
-      synthetics.push(task);
-    }
-  }
-
-  return {
-    steps: recipesSteps.flat(),
-    synthetics,
-    dismissedSyntheticIds,
-  };
+  return recipesSteps.flat();
 }

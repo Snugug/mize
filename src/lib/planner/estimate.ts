@@ -2,7 +2,7 @@
  * Deterministic step duration resolution, mandatory overnight detection,
  * and untimed prep estimation for the meal prep planner.
  */
-import { splitProcedureLines } from '$lib/nlp';
+import { mergeParsedTimes, splitProcedureLines } from '$lib/nlp';
 import type { PrepStrategy, RecipeGroup, TimeSpan } from '$lib/types';
 
 export interface ResolvedDurations {
@@ -84,9 +84,24 @@ export function resolveStepDurations(
   scale: number,
   strategy: PrepStrategy,
 ): ResolvedDurations {
-  let activeMinutes = pickSameDayMinutes(group.times.active);
-  const inactivePicked = pickWaitMinutes(group.times.inactive);
-  const restPicked = pickWaitMinutes(group.times.rest);
+  // Re-evaluate non-manual fields from prose when prose has durations so previously saved
+  // recipes automatically benefit from parser improvements (e.g. ignoring leftover storage notes).
+  const hasAnyTimes = Boolean(
+    group.times.active || group.times.inactive || group.times.rest,
+  );
+  const effectiveTimes =
+    group.procedure.trim() && !group.times.manual
+      ? (() => {
+          const merged = mergeParsedTimes(group.times, group.procedure);
+          return merged.active || merged.inactive || merged.rest || !hasAnyTimes
+            ? merged
+            : group.times;
+        })()
+      : group.times;
+
+  let activeMinutes = pickSameDayMinutes(effectiveTimes.active);
+  const inactivePicked = pickWaitMinutes(effectiveTimes.inactive);
+  const restPicked = pickWaitMinutes(effectiveTimes.rest);
 
   let inactiveMinutes = inactivePicked.schedule;
   const restMinutes = restPicked.schedule;

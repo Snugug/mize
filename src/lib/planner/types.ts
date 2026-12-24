@@ -21,9 +21,7 @@ export type TaskReasonKind =
   | 'estimated-time'
   | 'oven-shifted'
   | 'oven-shared'
-  | 'interleaved'
-  | 'pinned'
-  | 'reheat';
+  | 'interleaved';
 
 export interface TaskReason {
   kind: TaskReasonKind;
@@ -41,14 +39,12 @@ export interface ConflictNotice {
 
 export interface PrepTask {
   id: string;
-  kind: 'step' | 'synthetic';
   recipeId: string;
   recipeName: string;
   groupId: string;
   groupIndex: number;
   scale: number;
   title: string;
-  syntheticInstruction?: string;
   dayOffset: number;
   startMinutesBeforeServe?: number;
   endMinutesBeforeServe?: number;
@@ -88,8 +84,6 @@ export interface PrepPlan {
   strategy: PrepStrategy;
   days: PrepDay[];
   totalTasks: number;
-  overrideCount: number;
-  dismissedSyntheticIds: string[];
   conflictCount: number;
 }
 

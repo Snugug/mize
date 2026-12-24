@@ -137,6 +137,8 @@ describe('planner culinary signal extraction & estimation', () => {
     const pieSteps = analyzeRecipeSteps(pie, 1, 'auto');
     expect(pieSteps[0].makeAheadSource).toBe('inferred');
     expect(pieSteps[0].maxMakeAheadDays).toBe(2);
+    // Final baked step is NOT inferred make-ahead without explicit store/ahead wording
+    expect(pieSteps[1].makeAheadSource).toBe('none');
     expect(pieSteps[1].ovenTempF).toBe(350);
     expect(pieSteps[1].holdMinutes).toBe(240);
 
@@ -144,6 +146,32 @@ describe('planner culinary signal extraction & estimation', () => {
     expect(saladSteps[0].makeAheadSource).toBe('none');
     expect(saladSteps[0].holdMinutes).toBe(0);
     expect(saladSteps[0].serveImmediately).toBe(true);
+  });
+
+  it('never infers make-ahead for a Prime Rib roast or leftover storage notes, but honors explicit store-and-reheat', () => {
+    const primeRib = makeRecipe('r-rib', 'Herb-Crusted Prime Rib', [
+      makeGroup('g1', {
+        title: 'Herb Butter & Roast',
+        ingredients: '6 lb prime rib\n4 tbsp butter\n2 tbsp rosemary',
+        procedure:
+          'Rub prime rib with herb butter to form a crust. Roast at 250°F for 3 hours. Rest 30 minutes. Leftovers keep in the refrigerator for up to 4 days.',
+      }),
+    ]);
+    const ribSteps = analyzeRecipeSteps(primeRib, 1, 'auto');
+    expect(ribSteps[0].makeAheadSource).toBe('none');
+    expect(ribSteps[0].requiredDaysBefore).toBe(0);
+    expect(ribSteps[0].holdMinutes).toBe(30);
+
+    const braiseAhead = makeRecipe('r-braise', 'Braised Short Ribs', [
+      makeGroup('g1', {
+        title: 'Braise',
+        procedure:
+          'Braise at 325°F for 2 hours 30 minutes. Can be stored in the refrigerator for up to 3 days and reheated before serving.',
+      }),
+    ]);
+    const braiseSteps = analyzeRecipeSteps(braiseAhead, 1, 'auto');
+    expect(braiseSteps[0].makeAheadSource).toBe('explicit');
+    expect(braiseSteps[0].maxMakeAheadDays).toBe(3);
   });
 
   it('estimates untimed prep steps in auto mode, skips empty groups, and stays 0 in conservative mode', () => {

@@ -20,13 +20,10 @@
     group?: RecipeGroup;
     session?: CookSessionRecord;
     serveDate?: string;
-    checkedSynthetic: boolean;
     onToggleStepAll: () => void;
     onToggleIngredient: (ingredientId: string) => void;
     onToggleProcedureLine: (lineKey: string) => void;
-    onToggleSynthetic: () => void;
     onSetOverride: (taskId: string, next: MealStepOverride | null) => void;
-    onDismissSynthetic: (taskId: string) => void;
     onOpenRecipe: (recipeId: string) => void;
   }
 
@@ -35,13 +32,10 @@
     group,
     session,
     serveDate,
-    checkedSynthetic,
     onToggleStepAll,
     onToggleIngredient,
     onToggleProcedureLine,
-    onToggleSynthetic,
     onSetOverride,
-    onDismissSynthetic,
     onOpenRecipe,
   }: Props = $props();
 
@@ -51,14 +45,6 @@
   let checkEl = $state<HTMLInputElement>();
 
   const progress = $derived.by(() => {
-    if (task.kind === 'synthetic') {
-      return {
-        done: checkedSynthetic ? 1 : 0,
-        total: 1,
-        allDone: checkedSynthetic,
-        partial: false,
-      };
-    }
     if (!group) {
       return { done: 0, total: 1, allDone: false, partial: false };
     }
@@ -78,7 +64,7 @@
   );
 </script>
 
-<article class={['task-card', progress.allDone && 'is-done', task.kind === 'synthetic' && 'is-synthetic']}>
+<article class={['task-card', progress.allDone && 'is-done']}>
   <div class="task-head">
     <label class="task-check-wrap">
       <input
@@ -87,8 +73,7 @@
         name={`task-done-${task.id}`}
         checked={progress.allDone}
         aria-label={`Mark ${task.recipeName} — ${task.title} complete`}
-        onchange={() =>
-          task.kind === 'synthetic' ? onToggleSynthetic() : onToggleStepAll()}
+        onchange={onToggleStepAll}
       />
     </label>
 
@@ -119,24 +104,17 @@
     </button>
 
     <div class="task-actions">
-      <PrepTaskOverridePopover
-        {task}
-        {serveDate}
-        {onSetOverride}
-        {onDismissSynthetic}
-      />
+      <PrepTaskOverridePopover {task} {serveDate} {onSetOverride} />
 
-      {#if task.kind === 'step'}
-        <button
-          type="button"
-          class="btn btn-ghost btn-icon open-btn"
-          aria-label={`Open ${task.recipeName} in Cook view`}
-          title={`Open ${task.recipeName}`}
-          onclick={() => onOpenRecipe(task.recipeId)}
-        >
-          <Icon name="link" size={17} />
-        </button>
-      {/if}
+      <button
+        type="button"
+        class="btn btn-ghost btn-icon open-btn"
+        aria-label={`Open ${task.recipeName} in Cook view`}
+        title={`Open ${task.recipeName}`}
+        onclick={() => onOpenRecipe(task.recipeId)}
+      >
+        <Icon name="link" size={17} />
+      </button>
     </div>
   </div>
 
@@ -149,7 +127,6 @@
         checkedGroupIds={session?.checkedGroupIds ?? []}
         {onToggleIngredient}
         {onToggleProcedureLine}
-        {onDismissSynthetic}
       />
     {/if}
   </div>
@@ -163,10 +140,6 @@
 
   .task-card:first-child {
     border-block-start: 0;
-  }
-
-  .task-card.is-synthetic {
-    background: color-mix(in srgb, var(--surface-subtle) 35%, var(--surface));
   }
 
   .task-head {

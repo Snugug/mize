@@ -72,11 +72,17 @@ export function setMealOverride(
           const sib = overrides[siblingKey];
           if (!sib || sib.dayOffset === undefined) continue;
           if (i < targetIdx && sib.dayOffset > override.dayOffset) {
-            const nextSib: MealStepOverride = { ...sib, dayOffset: override.dayOffset };
+            const nextSib: MealStepOverride = {
+              ...sib,
+              dayOffset: override.dayOffset,
+            };
             if (override.dayOffset < 0) delete nextSib.minutesBeforeServe;
             overrides[siblingKey] = nextSib;
           } else if (i > targetIdx && sib.dayOffset < override.dayOffset) {
-            const nextSib: MealStepOverride = { ...sib, dayOffset: override.dayOffset };
+            const nextSib: MealStepOverride = {
+              ...sib,
+              dayOffset: override.dayOffset,
+            };
             if (override.dayOffset < 0) delete nextSib.minutesBeforeServe;
             overrides[siblingKey] = nextSib;
           }
@@ -90,47 +96,6 @@ export function setMealOverride(
     nextPlan.overrides = overrides;
   } else {
     delete nextPlan.overrides;
-  }
-  return withPlan(meal, nextPlan);
-}
-
-export function dismissMealSynthetic(
-  meal: MealRecord,
-  taskId: string,
-): MealRecord {
-  const plan = normalizeMealPlan(meal.plan);
-  const overrides: Record<string, MealStepOverride> = {
-    ...(plan.overrides ?? {}),
-    [taskId]: { dismissed: true },
-  };
-  const checked = (plan.checkedSyntheticIds ?? []).filter((id) => id !== taskId);
-  const nextPlan: MealPlanConfig = { ...plan, overrides };
-  if (checked.length > 0) nextPlan.checkedSyntheticIds = checked;
-  else delete nextPlan.checkedSyntheticIds;
-  return withPlan(meal, nextPlan);
-}
-
-export function toggleMealSynthetic(
-  meal: MealRecord,
-  taskId: string,
-): MealRecord {
-  const plan = normalizeMealPlan(meal.plan);
-  const current = plan.checkedSyntheticIds ?? [];
-  const nextChecked = current.includes(taskId)
-    ? current.filter((id) => id !== taskId)
-    : [...current, taskId];
-  const nextPlan: MealPlanConfig = { ...plan };
-  if (nextChecked.length > 0) nextPlan.checkedSyntheticIds = nextChecked;
-  else delete nextPlan.checkedSyntheticIds;
-  return withPlan(meal, nextPlan);
-}
-
-export function resetMealPlan(meal: MealRecord): MealRecord {
-  const plan = normalizeMealPlan(meal.plan);
-  const nextPlan: MealPlanConfig = {};
-  if (plan.strategy) nextPlan.strategy = plan.strategy;
-  if (plan.checkedSyntheticIds && plan.checkedSyntheticIds.length > 0) {
-    nextPlan.checkedSyntheticIds = plan.checkedSyntheticIds;
   }
   return withPlan(meal, nextPlan);
 }

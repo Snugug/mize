@@ -1,8 +1,7 @@
 <script lang="ts">
   /**
    * Expanded body for a PrepTaskCard: scaled ingredients + procedure checklist
-   * mirroring CookTableRow, or synthetic reminder instruction + dismiss control.
-   * Owns container-type: inline-size so parent anchor positioning is unaffected.
+   * mirroring CookTableRow. Owns container-type: inline-size so parent anchor positioning is unaffected.
    */
   import {
     formatProcedureText,
@@ -19,7 +18,6 @@
     checkedGroupIds: string[];
     onToggleIngredient: (ingredientId: string) => void;
     onToggleProcedureLine: (lineKey: string) => void;
-    onDismissSynthetic: (taskId: string) => void;
   }
 
   const {
@@ -29,7 +27,6 @@
     checkedGroupIds,
     onToggleIngredient,
     onToggleProcedureLine,
-    onDismissSynthetic,
   }: Props = $props();
 
   const ingSet = $derived(new Set(checkedIngredientIds));
@@ -58,68 +55,55 @@
 </script>
 
 <div class="body-wrap">
-  {#if task.kind === 'synthetic'}
-    <div class="synthetic-body">
-      <p class="synthetic-text">{task.syntheticInstruction ?? task.title}</p>
-      <button
-        type="button"
-        class="btn btn-sm btn-danger"
-        onclick={() => onDismissSynthetic(task.id)}
-      >
-        Dismiss
-      </button>
+  <div class="body-grid">
+    <div class="col col-ing">
+      <span class="col-label">Ingredients</span>
+      {#if ingredients.length > 0}
+        <ul class="check-list">
+          {#each ingredients as row (row.id)}
+            <li class={['check-item', row.checked && 'checked']}>
+              <label class="check-row">
+                <input
+                  type="checkbox"
+                  name={`prep-ing-${row.id}`}
+                  checked={row.checked}
+                  onchange={() => onToggleIngredient(row.id)}
+                />
+                <span class="row-text">
+                  {#if row.scaled.quantityText}<strong class="qty tabular">{row.scaled.quantityText}</strong>{' '}{/if}<span>{row.scaled.nameText}</span>{#if row.scaled.prepText}<span class="prep">, {row.scaled.prepText}</span>{/if}{#if row.scaled.alternatives}{#each row.scaled.alternatives as alt}{' '}<em class="or-sep">or</em>{' '}{#if alt.quantityText}<strong class="qty tabular">{alt.quantityText}</strong>{' '}{/if}<span>{alt.nameText}</span>{#if alt.prepText}<span class="prep">, {alt.prepText}</span>{/if}{/each}{/if}
+                </span>
+              </label>
+            </li>
+          {/each}
+        </ul>
+      {:else}
+        <span class="none">—</span>
+      {/if}
     </div>
-  {:else}
-    <div class="body-grid">
-      <div class="col col-ing">
-        <span class="col-label">Ingredients</span>
-        {#if ingredients.length > 0}
-          <ul class="check-list">
-            {#each ingredients as row (row.id)}
-              <li class={['check-item', row.checked && 'checked']}>
-                <label class="check-row">
-                  <input
-                    type="checkbox"
-                    name={`prep-ing-${row.id}`}
-                    checked={row.checked}
-                    onchange={() => onToggleIngredient(row.id)}
-                  />
-                  <span class="row-text">
-                    {#if row.scaled.quantityText}<strong class="qty tabular">{row.scaled.quantityText}</strong>{' '}{/if}<span>{row.scaled.nameText}</span>{#if row.scaled.prepText}<span class="prep">, {row.scaled.prepText}</span>{/if}{#if row.scaled.alternatives}{#each row.scaled.alternatives as alt}{' '}<em class="or-sep">or</em>{' '}{#if alt.quantityText}<strong class="qty tabular">{alt.quantityText}</strong>{' '}{/if}<span>{alt.nameText}</span>{#if alt.prepText}<span class="prep">, {alt.prepText}</span>{/if}{/each}{/if}
-                  </span>
-                </label>
-              </li>
-            {/each}
-          </ul>
-        {:else}
-          <span class="none">—</span>
-        {/if}
-      </div>
 
-      <div class="col col-proc">
-        <span class="col-label">Procedure</span>
-        {#if lines.length > 0}
-          <ul class="check-list">
-            {#each lines as step (step.key)}
-              <li class={['check-item', step.checked && 'checked']}>
-                <label class="check-row">
-                  <input
-                    type="checkbox"
-                    name={`prep-step-${step.key}`}
-                    checked={step.checked}
-                    onchange={() => onToggleProcedureLine(step.key)}
-                  />
-                  <span class="row-text proc-line">{step.text}</span>
-                </label>
-              </li>
-            {/each}
-          </ul>
-        {:else}
-          <span class="none">—</span>
-        {/if}
-      </div>
+    <div class="col col-proc">
+      <span class="col-label">Procedure</span>
+      {#if lines.length > 0}
+        <ul class="check-list">
+          {#each lines as step (step.key)}
+            <li class={['check-item', step.checked && 'checked']}>
+              <label class="check-row">
+                <input
+                  type="checkbox"
+                  name={`prep-step-${step.key}`}
+                  checked={step.checked}
+                  onchange={() => onToggleProcedureLine(step.key)}
+                />
+                <span class="row-text proc-line">{step.text}</span>
+              </label>
+            </li>
+          {/each}
+        </ul>
+      {:else}
+        <span class="none">—</span>
+      {/if}
     </div>
-  {/if}
+  </div>
 </div>
 
 <style>
@@ -127,21 +111,6 @@
     container-type: inline-size;
     border-block-start: 1px solid var(--border);
     background: var(--surface);
-  }
-
-  .synthetic-body {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: 0.75rem;
-    padding: var(--space-3) var(--space-4);
-  }
-
-  .synthetic-text {
-    color: var(--ink);
-    font-size: 0.94rem;
-    line-height: 1.5;
   }
 
   .body-grid {

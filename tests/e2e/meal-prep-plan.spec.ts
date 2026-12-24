@@ -252,12 +252,14 @@ test('automatic Prep Plan groups by day & windows, upgrades with optional meal d
     .locator('.task-check-wrap input[type="checkbox"]');
   await expect(brineCheckAfter).toBeChecked();
 
-  // Override popover: move Bake Gratin to Day -2 -> verify persistence + focus restoration
+  // Override popover: move Bake Gratin to Day -2 -> verify persistence, focus restoration, no Pinned/Moved chip, and no Reset button
   const gratinBakeCard = page.locator('.task-card', { hasText: 'Bake Gratin' });
   const tuneBtn = gratinBakeCard.locator('[data-task-tune]');
   await tuneBtn.click();
   await page.locator('.tune-pop:popover-open button', { hasText: /24/ }).click();
   await expect(page.getByRole('heading', { name: /Tue, Nov 24/ })).toBeVisible();
+  await expect(page.locator('.meta-chip', { hasText: /Pinned|Moved/i })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /Reset/i })).toHaveCount(0);
   const focusedAttr = await page.evaluate(() =>
     document.activeElement?.getAttribute('data-task-tune'),
   );
@@ -266,8 +268,12 @@ test('automatic Prep Plan groups by day & windows, upgrades with optional meal d
   await page.reload();
   await expect(page.getByRole('heading', { name: /Tue, Nov 24/ })).toBeVisible();
 
-  // Reset overrides restores auto schedule
-  await page.getByRole('button', { name: 'Reset schedule adjustments' }).click();
+  // Move Bake Gratin back to Day of (Thu 26)
+  await page
+    .locator('.task-card', { hasText: 'Bake Gratin' })
+    .locator('[data-task-tune]')
+    .click();
+  await page.locator('.tune-pop:popover-open button', { hasText: /26/ }).click();
   await expect(page.getByRole('heading', { name: /Tue, Nov 24/ })).toHaveCount(0);
 
   // Switch to Simple (conservative) mode -> surfaces explicit Oven clash notice

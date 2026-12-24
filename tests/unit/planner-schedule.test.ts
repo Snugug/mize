@@ -2,12 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { parseIngredientBlock, parseProcedureTimes } from '$lib/nlp';
 import { buildPrepPlan, normalizeMealPlan, pruneMealPlan } from '$lib/planner';
 import {
-  dismissMealSynthetic,
-  resetMealPlan,
   setMealDateTime,
   setMealOverride,
   setMealStrategy,
-  toggleMealSynthetic,
 } from '$lib/planner/mutations';
 import { WINDOW_PIN_MINUTES } from '$lib/planner/windows';
 import type { MealRecord, RecipeGroup, RecipeRecord } from '$lib/types';
@@ -119,7 +116,7 @@ describe('meal prep planner schedule & mutations', () => {
     ['oven'],
   );
 
-  it('schedules multi-day waits, explicit/inferred make-ahead, oven conflict shifting, and synthetic reheat in auto mode', () => {
+  it('schedules multi-day waits, explicit make-ahead, and safe oven shifts without inventing fake reheat steps', () => {
     const plan = buildPrepPlan({
       items: [
         { recipe: turkey, scale: 1 },
@@ -134,13 +131,23 @@ describe('meal prep planner schedule & mutations', () => {
     const allTasks = plan.days.flatMap((d) => d.windows.flatMap((w) => w.tasks));
     const brineTask = allTasks.find((t) => t.id === 'r-turkey:g-brine');
     const pieDough = allTasks.find((t) => t.id === 'r-pie:g-dough');
+    const pieBake = allTasks.find((t) => t.id === 'r-pie:g-bake');
+    const gratinSlice = allTasks.find((t) => t.id === 'r-gratin:g-slice');
+    const gratinBake = allTasks.find((t) => t.id === 'r-gratin:g-bake');
     const roastTask = allTasks.find((t) => t.id === 'r-turkey:g-roast');
     const sproutsTask = allTasks.find((t) => t.id === 'r-sprouts:g-roast');
 
     expect(brineTask?.dayOffset).toBeLessThanOrEqual(-1);
     expect(pieDough?.dayOffset).toBeLessThanOrEqual(-1);
+    // Final cooked dishes and raw sliced potatoes stay on Day of
+    expect(pieBake?.dayOffset).toBe(0);
+    expect(gratinSlice?.dayOffset).toBe(0);
+    expect(gratinBake?.dayOffset).toBe(0);
     expect(roastTask?.dayOffset).toBe(0);
     expect(sproutsTask?.dayOffset).toBe(0);
+
+    // No fabricated synthetic reheat tasks
+    expect(allTasks.some((t) => t.id.startsWith('reheat:'))).toBe(false);
 
     // Date & time formatting upgraded
     const dayZero = plan.days.find((d) => d.dayOffset === 0)!;
@@ -148,11 +155,40 @@ describe('meal prep planner schedule & mutations', () => {
     expect(dayZero.relativeLabel).toBe('Day of');
     expect(dayZero.windows.some((w) => /PM|AM/i.test(w.label))).toBe(true);
 
-    // Oven clash between 325/350/425 resolved in auto mode with oven-shifted reason
-    const shiftedOven = allTasks.filter((t) =>
-      t.reasons.some((r) => r.kind === 'oven-shifted'),
+    // Cool-completely Apple Pie shifts safely on Day 0 to clear 425°F Brussels Sprouts
+    expect(pieBake?.reasons.some((r) => r.kind === 'oven-shifted')).toBe(true);
+    // Hot Potato Gratin (no rest/cool headroom) flags an honest Oven clash instead of shifting early
+    expect(gratinBake?.conflict?.kind).toBe('oven-temp');
+  });
+
+  it('never moves a Prime Rib roast to the day before or fabricates a reheat step', () => {
+    const primeRib = makeRecipe(
+      'r-rib',
+      'Prime Rib Roast',
+      [
+        makeGroup(
+          'g-roast',
+          'Roast Prime Rib',
+          'Rub prime rib with herb butter and roast at 250°F for 3 hours. Rest 30 minutes before slicing. Leftovers keep in the fridge for 4 days.',
+          '6 lb prime rib\n4 tbsp herb butter',
+        ),
+      ],
+      ['oven'],
     );
-    expect(shiftedOven.length).toBeGreaterThanOrEqual(1);
+
+    const plan = buildPrepPlan({
+      items: [
+        { recipe: primeRib, scale: 1 },
+        { recipe: sprouts, scale: 1 },
+      ],
+      serveDate: '2026-12-25',
+      serveTime: '18:00',
+    });
+
+    const allTasks = plan.days.flatMap((d) => d.windows.flatMap((w) => w.tasks));
+    expect(allTasks).toHaveLength(2);
+    expect(allTasks.every((t) => t.dayOffset === 0)).toBe(true);
+    expect(allTasks.some((t) => t.id.startsWith('reheat:'))).toBe(false);
   });
 
   it('flags oven clash without auto-shifting in conservative mode and exposes suggested offset', () => {
@@ -250,12 +286,12 @@ describe('meal prep planner schedule & mutations', () => {
     expect(task.dayOffset).toBe(-1);
   });
 
-  it('emits synthetic Day-0 reheat when last hot-cooking step moves ahead and Day-0 step has no heat', () => {
+  it('moves explicitly make-ahead storable-and-reheatable dishes ahead without fabricating a reheat step', () => {
     const braise = makeRecipe('r-braise', 'Braised Short Ribs', [
       makeGroup(
         'g1',
         'Braise Ribs',
-        'Braise at 325°F for 2 hours 30 minutes. Can be made 2 days ahead.',
+        'Braise at 325°F for 2 hours 30 minutes. Can be stored up to 2 days ahead and reheated before serving.',
       ),
       makeGroup('g2', 'Garnish', 'Top with chopped parsley.', '2 tbsp parsley, chopped'),
     ]);
@@ -266,13 +302,11 @@ describe('meal prep planner schedule & mutations', () => {
       ],
     });
     const allTasks = plan.days.flatMap((d) => d.windows.flatMap((w) => w.tasks));
-    const reheat = allTasks.find((t) => t.kind === 'synthetic');
-    expect(reheat).toBeDefined();
-    expect(reheat?.id).toBe('reheat:r-braise:g1');
-    expect(reheat?.dayOffset).toBe(0);
+    expect(allTasks.find((t) => t.id === 'r-braise:g1')?.dayOffset).toBe(-1);
+    expect(allTasks.some((t) => t.id.startsWith('reheat:'))).toBe(false);
   });
 
-  it('enforces hard day & window overrides, dependency clamping, and synthetic dismissal', () => {
+  it('enforces user day & window overrides and dependency clamping without adding Pinned or Moved tags', () => {
     let meal: MealRecord = {
       id: 'm1',
       updatedAt: 1,
@@ -297,39 +331,24 @@ describe('meal prep planner schedule & mutations', () => {
     const bakeTask = tasks.find((t) => t.id === 'r-gratin:g-bake')!;
     expect(bakeTask.dayOffset).toBe(-2);
     expect(bakeTask.overridden).toBe(true);
+    expect(bakeTask.reasons.some((r) => /pin|mov/i.test(r.label))).toBe(false);
     expect(sliceTask.dayOffset).toBeLessThanOrEqual(-2);
 
-    // Pin Day-0 window using WINDOW_PIN_MINUTES
+    // Move a Day-0 step into the 2–4 hr window using WINDOW_PIN_MINUTES
     meal = setMealOverride(meal, sprouts, 'r-sprouts:g-roast', {
       dayOffset: 0,
       minutesBeforeServe: WINDOW_PIN_MINUTES.mid,
     });
-    const pinnedPlan = buildPrepPlan({
+    const movedPlan = buildPrepPlan({
       items: [
         { recipe: gratin, scale: 1 },
         { recipe: sprouts, scale: 1 },
       ],
       plan: meal.plan,
     });
-    const day0 = pinnedPlan.days.find((d) => d.dayOffset === 0)!;
+    const day0 = movedPlan.days.find((d) => d.dayOffset === 0)!;
     const midWindow = day0.windows.find((w) => w.id === 'day0:mid');
     expect(midWindow?.tasks.some((t) => t.id === 'r-sprouts:g-roast')).toBe(true);
-
-    // Dismiss synthetic reheat and verify overrideCount reflects it
-    meal = dismissMealSynthetic(meal, 'reheat:r-gratin:g-bake');
-    const dismissedPlan = buildPrepPlan({
-      items: [
-        { recipe: gratin, scale: 1 },
-        { recipe: sprouts, scale: 1 },
-      ],
-      plan: meal.plan,
-    });
-    expect(dismissedPlan.dismissedSyntheticIds).toContain('reheat:r-gratin:g-bake');
-    expect(dismissedPlan.overrideCount).toBeGreaterThanOrEqual(3);
-
-    // Reset clears overrides and dismissals
-    meal = resetMealPlan(meal);
-    expect(meal.plan?.overrides).toBeUndefined();
   });
 
   it('does not aggressively move simple 1-recipe dinners off Day 0 and handles untimed recipes cleanly', () => {
@@ -386,8 +405,6 @@ describe('meal prep planner schedule & mutations', () => {
     expect(meal.serveTime).toBe('19:00');
     meal = setMealStrategy(meal, 'conservative');
     expect(meal.plan?.strategy).toBe('conservative');
-    meal = toggleMealSynthetic(meal, 'reheat:r-gratin:g-bake');
-    expect(meal.plan?.checkedSyntheticIds).not.toContain('reheat:r-gratin:g-bake');
 
     // Malformed imported plan does not crash
     expect(normalizeMealPlan('corrupt')).toEqual({});

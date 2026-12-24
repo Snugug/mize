@@ -1,6 +1,6 @@
 <script lang="ts">
   /**
-   * Anchored native popover for 1-tap day/window pinning, conflict shifting, reset, and dismiss.
+   * Anchored native popover for 1-tap day/window overrides, conflict shifting, and reset.
    * Follows modern-web-guidance viewport-aware-dropdowns (plain button group, no role="menu").
    */
   import { formatShortDayChip } from '$lib/planner/datetime';
@@ -13,10 +13,9 @@
     task: PrepTask;
     serveDate?: string;
     onSetOverride: (taskId: string, next: MealStepOverride | null) => void;
-    onDismissSynthetic?: (taskId: string) => void;
   }
 
-  const { task, serveDate, onSetOverride, onDismissSynthetic }: Props = $props();
+  const { task, serveDate, onSetOverride }: Props = $props();
 
   const uid = $props.id();
   const popoverId = `task-pop-${uid}`;
@@ -36,11 +35,11 @@
     fn();
   }
 
-  function pinDay(dayOffset: number): void {
+  function moveToDay(dayOffset: number): void {
     closeAndRun(() => onSetOverride(task.id, { dayOffset }));
   }
 
-  function pinWindow(minutesBeforeServe: number): void {
+  function moveToWindow(minutesBeforeServe: number): void {
     closeAndRun(() =>
       onSetOverride(task.id, { dayOffset: 0, minutesBeforeServe }),
     );
@@ -49,7 +48,7 @@
 
 <button
   type="button"
-  class={['btn', 'btn-ghost', 'btn-icon', 'tune-btn', task.overridden && 'pinned']}
+  class="btn btn-ghost btn-icon tune-btn"
   style={`anchor-name: ${anchorName};`}
   popovertarget={popoverId}
   popovertargetaction="toggle"
@@ -69,75 +68,50 @@
   style={`position-anchor: ${anchorName};`}
   ontoggle={(e) => (open = e.newState === 'open')}
 >
-  {#if task.kind === 'synthetic'}
-    <div class="pop-section">
-      <span class="pop-head">Reminder</span>
-      <button
-        type="button"
-        class="btn btn-sm btn-danger pop-full"
-        onclick={() => closeAndRun(() => onDismissSynthetic?.(task.id))}
-      >
-        Dismiss
-      </button>
+  <div class="pop-section">
+    <span class="pop-head">Day</span>
+    <div class="chip-grid" role="group" aria-label="Move to day">
+      {#each dayChoices as d (d)}
+        <button
+          type="button"
+          class="pop-chip tabular"
+          aria-pressed={task.dayOffset === d}
+          onclick={() => moveToDay(d)}
+        >
+          {formatShortDayChip(d, serveDate)}
+        </button>
+      {/each}
     </div>
-  {:else}
+  </div>
+
+  {#if task.dayOffset === 0}
     <div class="pop-section">
-      <span class="pop-head">Day</span>
-      <div class="chip-grid" role="group" aria-label="Move to day">
-        {#each dayChoices as d (d)}
+      <span class="pop-head">Window</span>
+      <div class="chip-grid" role="group" aria-label="Move to time window">
+        {#each DAY_ZERO_WINDOWS as win (win.key)}
           <button
             type="button"
             class="pop-chip tabular"
-            aria-pressed={task.dayOffset === d}
-            onclick={() => pinDay(d)}
+            aria-pressed={win.matches(task.startMinutesBeforeServe ?? 0)}
+            onclick={() => moveToWindow(WINDOW_PIN_MINUTES[win.key])}
           >
-            {formatShortDayChip(d, serveDate)}
+            {win.chipLabel}
           </button>
         {/each}
       </div>
     </div>
+  {/if}
 
-    {#if task.dayOffset === 0}
-      <div class="pop-section">
-        <span class="pop-head">Window</span>
-        <div class="chip-grid" role="group" aria-label="Pin time window">
-          {#each DAY_ZERO_WINDOWS as win (win.key)}
-            <button
-              type="button"
-              class="pop-chip tabular"
-              aria-pressed={win.matches(task.startMinutesBeforeServe ?? 0)}
-              onclick={() => pinWindow(WINDOW_PIN_MINUTES[win.key])}
-            >
-              {win.chipLabel}
-            </button>
-          {/each}
-        </div>
-      </div>
-    {/if}
-
-    {#if task.conflict?.suggestedMinutesBeforeServe !== undefined}
-      <div class="pop-section">
-        <button
-          type="button"
-          class="btn btn-sm btn-accent-soft pop-full"
-          onclick={() => pinWindow(task.conflict!.suggestedMinutesBeforeServe!)}
-        >
-          Shift earlier
-        </button>
-      </div>
-    {/if}
-
-    {#if task.overridden}
-      <div class="pop-section pop-footer">
-        <button
-          type="button"
-          class="btn btn-sm pop-full"
-          onclick={() => closeAndRun(() => onSetOverride(task.id, null))}
-        >
-          Reset step
-        </button>
-      </div>
-    {/if}
+  {#if task.conflict?.suggestedMinutesBeforeServe !== undefined}
+    <div class="pop-section">
+      <button
+        type="button"
+        class="btn btn-sm btn-accent-soft pop-full"
+        onclick={() => moveToWindow(task.conflict!.suggestedMinutesBeforeServe!)}
+      >
+        Shift earlier
+      </button>
+    </div>
   {/if}
 </div>
 
@@ -146,10 +120,6 @@
     min-inline-size: 2.35rem;
     min-block-size: 2.35rem;
     color: var(--ink-muted);
-  }
-
-  .tune-btn.pinned {
-    color: var(--accent);
   }
 
   .tune-pop {
@@ -182,10 +152,6 @@
 
   .pop-section + .pop-section {
     border-block-start: 1px solid var(--border);
-  }
-
-  .pop-footer {
-    background: var(--surface-subtle);
   }
 
   .pop-head {

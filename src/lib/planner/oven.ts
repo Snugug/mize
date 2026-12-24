@@ -95,14 +95,16 @@ export function resolveOvenConflicts(
   recipeStepMap: Map<string, ScheduledStep[]>,
   strategy: PrepStrategy,
   allowAutoShift: boolean,
-  reheatCandidates: Map<string, { step: ScheduledStep; detail: string }>,
 ): void {
   const ovenSteps = day0Steps.filter(usesOven);
   if (ovenSteps.length < 2) return;
 
-  // Place pinned and lowest-holdability dishes first so holdable dishes yield cleanly
+  // Place pinned, serve-immediately, and lowest-holdability dishes first
   const ordered = [...ovenSteps].sort((a, b) => {
     if (a.pinnedTime !== b.pinnedTime) return a.pinnedTime ? -1 : 1;
+    if (a.serveImmediately !== b.serveImmediately) {
+      return a.serveImmediately ? -1 : 1;
+    }
     if (a.holdMinutes !== b.holdMinutes) return a.holdMinutes - b.holdMinutes;
     return a.id.localeCompare(b.id);
   });
@@ -131,11 +133,17 @@ export function resolveOvenConflicts(
         b.tempF ? `${b.tempF}°F ${b.step.recipeName}` : b.step.recipeName,
       );
 
+      const newEnd = (step.endMinutesBeforeServe ?? 0) + delta;
+      // Only auto-shift when the dish cools to room temp or fits within its own explicit rest window
+      const canShiftSafely =
+        step.isRoomTempOrCold ||
+        (step.restMinutes > 0 && newEnd <= step.restMinutes);
+
       if (
         strategy === 'auto' &&
         allowAutoShift &&
         !step.pinnedTime &&
-        step.holdMinutes >= 20 &&
+        canShiftSafely &&
         (step.startMinutesBeforeServe ?? 0) + delta <= MAX_DAY0_SHIFT_MIN
       ) {
         step.startMinutesBeforeServe = (step.startMinutesBeforeServe ?? 0) + delta;
@@ -151,16 +159,6 @@ export function resolveOvenConflicts(
             kind: 'oven-shifted',
             label: 'Oven shift',
             detail: `Shifted earlier to avoid ${blockerNames.join(', ')}`,
-          });
-        }
-        if (
-          !step.isRoomTempOrCold &&
-          step.isHotCookStep &&
-          (step.endMinutesBeforeServe ?? 0) > 30
-        ) {
-          reheatCandidates.set(step.id, {
-            step,
-            detail: 'Warm before serving after early oven bake',
           });
         }
         interval = ovenIntervalFor(step)!;

@@ -35,6 +35,9 @@ const BETWEEN_PREFIX_RE = /\bbetween\s+(?:about\s+)?$/i;
 const SUBWINDOW_PREFIX_RE =
   /\b(?:final|last|remaining|first|next|another\s+final)\s+(?:about\s+)?$/i;
 
+const STORAGE_OR_AHEAD_CLAUSE_RE =
+  /\b(?:leftovers?|(?:will\s+)?keeps?\s+(?:covered\s+)?(?:in|at|for)|stores?\s+(?:covered\s+)?(?:in|at|for)|can\s+be\s+(?:made|prepared|stored|kept|refrigerated|frozen)|may\s+be\s+(?:made|prepared|stored|kept|refrigerated|frozen)|days?\s+(?:ahead|in\s+advance))\b/i;
+
 const REST_CUES =
   /\b(rest|resting|cool|cooling|let\s+sit|let\s+stand|stand\s+for|stand\s+before|set\s+aside\s+to\s+cool)\b/i;
 const INACTIVE_CUES =
@@ -181,6 +184,7 @@ export function parseProcedureTimes(procedure: string): GroupTimes {
   );
 
   for (const clause of clauses) {
+    if (STORAGE_OR_AHEAD_CLAUSE_RE.test(clause)) continue;
     for (const item of extractSpans(clause, false)) {
       const preceding = clause.slice(Math.max(0, item.start - 96), item.start);
       const bucket = classifyClause(preceding.trim() ? preceding : clause);

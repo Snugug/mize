@@ -195,16 +195,9 @@ export function assignStepDays(
     enforceMonotonicity(steps);
   }
 
-  // Tag pinned steps and estimated durations concisely
+  // Tag estimated durations concisely
   for (const steps of scheduled) {
     for (const step of steps) {
-      if (step.pinnedDay || step.pinnedTime) {
-        step.reasons.unshift({
-          kind: 'pinned',
-          label: 'Pinned',
-          detail: 'Manually adjusted for this meal',
-        });
-      }
       if (step.estimated) {
         step.reasons.push({
           kind: 'estimated-time',

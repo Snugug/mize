@@ -85,7 +85,6 @@ export function normalizeMealPlan(raw: unknown): MealPlanConfig {
 function toPrepTask(step: ScheduledStep): PrepTask {
   return {
     id: step.id,
-    kind: 'step',
     recipeId: step.recipeId,
     recipeName: step.recipeName,
     groupId: step.groupId,
@@ -122,8 +121,6 @@ export function buildPrepPlan(input: PlannerInput): PrepPlan {
       strategy,
       days: [],
       totalTasks: 0,
-      overrideCount: 0,
-      dismissedSyntheticIds: [],
       conflictCount: 0,
     };
   }
@@ -132,34 +129,16 @@ export function buildPrepPlan(input: PlannerInput): PrepPlan {
     analyzeRecipeSteps(recipe, scale, strategy),
   );
   const dayAssigned = assignStepDays(analyzedByRecipe, strategy, overrides);
-  const { steps, synthetics, dismissedSyntheticIds } = solveDayZeroSchedule(
-    dayAssigned,
-    strategy,
-    overrides,
-  );
+  const steps = solveDayZeroSchedule(dayAssigned, strategy, overrides);
 
-  const allTasks: PrepTask[] = [...steps.map(toPrepTask), ...synthetics];
+  const allTasks: PrepTask[] = steps.map(toPrepTask);
   const days = groupIntoDaysAndWindows(allTasks, input.serveDate, input.serveTime);
-
-  const validTaskIds = new Set(allTasks.map((t) => t.id));
-  const dismissedSet = new Set(dismissedSyntheticIds);
-  let overrideCount = 0;
-  for (const [key, ov] of Object.entries(overrides)) {
-    if (validTaskIds.has(key) && (ov.dayOffset !== undefined || ov.minutesBeforeServe !== undefined)) {
-      overrideCount += 1;
-    } else if (dismissedSet.has(key) && ov.dismissed) {
-      overrideCount += 1;
-    }
-  }
-
   const conflictCount = allTasks.filter((t) => t.conflict !== undefined).length;
 
   return {
     strategy,
     days,
     totalTasks: allTasks.length,
-    overrideCount,
-    dismissedSyntheticIds,
     conflictCount,
   };
 }

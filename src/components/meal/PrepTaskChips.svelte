@@ -43,10 +43,7 @@
     </span>
   {/if}
   {#each visibleReasons as reason (reason.kind)}
-    <span
-      class={['meta-chip', reason.kind === 'pinned' && 'pin-chip']}
-      title={reason.detail}
-    >
+    <span class="meta-chip" title={reason.detail}>
       {reason.label}
     </span>
   {/each}
@@ -85,12 +82,6 @@
   .oven-chip {
     background: var(--surface-bright);
     border-color: var(--border-strong);
-  }
-
-  .pin-chip {
-    background: var(--accent-soft);
-    border-color: var(--accent);
-    color: var(--accent);
   }
 
   .conflict-chip {

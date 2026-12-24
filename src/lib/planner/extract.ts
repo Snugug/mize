@@ -13,8 +13,13 @@ const MINUTES_PER_DAY = 1440;
 const EXPLICIT_DAYS_AHEAD_RE =
   /(?:up\s+to|for\s+up\s+to)?\s*(\d+)\s*(?:to|–|-)?\s*(\d+)?\s*days?\s*(?:ahead|in\s+advance)\b/i;
 
-const EXPLICIT_FRIDGE_DAYS_RE =
-  /(?:keeps?|stores?|refrigerat\w*|chill\w*)\s+(?:covered\s+)?(?:in\s+the\s+(?:fridge|refrigerator)\s+)?(?:for\s+)?(?:up\s+to\s+)?(\d+)\s*(?:to|–|-)?\s*(\d+)?\s*days?\b/i;
+const EXPLICIT_STORE_REHEAT_RE =
+  /(?:keeps?|stores?|refrigerat\w*|chill\w*|can\s+be\s+(?:stored|kept|refrigerated|chilled))\s+(?:covered\s+)?(?:in\s+the\s+(?:fridge|refrigerator)\s+)?(?:for\s+)?(?:up\s+to\s+)?(\d+)\s*(?:to|–|-)?\s*(\d+)?\s*days?\b/i;
+
+const REHEAT_OR_AHEAD_CONTEXT_RE =
+  /\b(make[\s-]ahead|made\s+ahead|in\s+advance|ahead\s+of\s+time|before\s+(?:serving|baking|roasting|cooking)|reheat\w*|warm\w*\s+(?:before|prior|when\s+ready)|until\s+ready\s+to)\b/i;
+
+const LEFTOVER_CLAUSE_RE = /\bleftovers?\b/i;
 
 const EXPLICIT_GENERIC_AHEAD_RE =
   /\b(make[\s-]ahead|made\s+ahead|day\s+ahead|(?:can|may|could)\s+be\s+(?:made|prepared|done|baked|assembled)\s+(?:the\s+)?night\s+before|made\s+the\s+night\s+before|ahead\s+of\s+time)\b/i;
@@ -24,23 +29,20 @@ const FREEZE_AHEAD_RE = /\bfreez\w*\s+(?:for\s+)?up\s+to\b/i;
 const SERVE_IMMEDIATELY_RE =
   /\b(serve\s+immediately|right\s+away|while\s+hot|just\s+before\s+serving|pan[\s-]fry|deep[\s-]fry|stir[\s-]fry|poach\s+eggs|souffl[eé]|toss\s+(?:the\s+)?(?:salad|greens)|drizzle\s+just\s+before|whip\s+cream\s+just\s+before)\b/i;
 
-const SEAR_ONLY_RE = /\b(sear\w*|fry\w*)\b/i;
+const COLD_COMPONENT_TIER2_RE =
+  /\b(dough|pastry|pie\s+crust|crust|tart\s+shell|brine|marinade|dry[\s-]rub|spice\s+rub|pickl\w*)\b/i;
 
-const INFERRED_TIER2_RE =
-  /\b(dough|pastry|pie\s+crust|crust|tart\s+shell|stock|broth|brine|marinade|dry[\s-]rub|spice\s+rub|pickl\w*|curd|custard|ice\s+cream|sorbet|braise|stew|chili|rag[uù]|bolognese)\b/i;
+const COLD_COMPONENT_TIER1_RE =
+  /\b(vinaigrette|dressing|compound\s+butter|herb\s+butter)\b/i;
 
-const INFERRED_TIER1_RE =
-  /\b(sauce|gravy|glaze|vinaigrette|dressing|compound\s+butter|herb\s+butter|filling|pie|tart|cake|brownie|cookie|cheesecake|mousse|panna\s+cotta|soup|dip|hummus|salsa|chutney|compote|cranberry|stuffing\s+base|mirepoix)\b/i;
-
-const PURE_PREP_RE = /\b(chop\w*|dic\w*|minc\w*|slic\w*|peel\w*|julienn\w*|prep)\b/i;
 const HEAT_VERB_RE =
   /\b(reheat|warm|bake|baking|roast|roasting|simmer|simmering|boil|boiling|broil|broiling|sear|searing|saut[eé]\w*|fry|frying|grill|grilling|braise|braising|steam|steaming|poach|poaching|brown|browning|cook|cooking)\b/i;
 
 const ROOM_TEMP_HOLD_RE =
-  /\b(cool\s+completely|let\s+cool|chill|refrigerat\w*|room\s+temperature|pie|tart|cake|cookie|brownie|rolls?|bread|salad|dip|hummus|salsa|cheesecake|mousse)\b/i;
+  /\b(cool\s+completely|let\s+cool|chill\s+(?:until\s+set|completely|thoroughly)|room\s+temperature)\b/i;
 
-const HOT_HOLDABLE_RE =
-  /\b(braise|stew|casserole|gratin|lasagna|bake|roast|sauce|gravy|soup|mash\w*|stuffing|dressing|chili|rag[uù]|bolognese)\b/i;
+const ROOM_TEMP_DISH_RE =
+  /\b(pie|tart|cake|cookie|brownie|cheesecake|mousse|panna\s+cotta)\b/i;
 
 const OVEN_CLAUSE_RE = /\b(oven|preheat|bake|baking|roast|roasting|convection)\b/i;
 const NON_OVEN_TEMP_RE =
@@ -134,50 +136,52 @@ function extractExplicitMakeAhead(group: RecipeGroup): number {
     days = Math.max(days, Math.round(group.makeAhead.daysAhead));
   }
   const text = `${group.title ?? ''} ${group.procedure}`;
-  for (const re of [EXPLICIT_DAYS_AHEAD_RE, EXPLICIT_FRIDGE_DAYS_RE]) {
-    const m = text.match(re);
-    if (m) {
-      const val = Number(m[2] ?? m[1]);
+  const clauses = text.split(/(?<=[.!?;\n])\s+/);
+
+  for (const clause of clauses) {
+    if (LEFTOVER_CLAUSE_RE.test(clause)) continue;
+
+    const aheadMatch = clause.match(EXPLICIT_DAYS_AHEAD_RE);
+    if (aheadMatch) {
+      const val = Number(aheadMatch[2] ?? aheadMatch[1]);
       if (Number.isFinite(val) && val > 0) days = Math.max(days, val);
     }
-  }
-  if (EXPLICIT_GENERIC_AHEAD_RE.test(text)) {
-    days = Math.max(days, 1);
-  }
-  if (FREEZE_AHEAD_RE.test(text)) {
-    days = Math.max(days, 3);
+
+    const storeMatch = clause.match(EXPLICIT_STORE_REHEAT_RE);
+    if (storeMatch && REHEAT_OR_AHEAD_CONTEXT_RE.test(text)) {
+      const val = Number(storeMatch[2] ?? storeMatch[1]);
+      if (Number.isFinite(val) && val > 0) days = Math.max(days, val);
+    }
+
+    if (EXPLICIT_GENERIC_AHEAD_RE.test(clause)) {
+      days = Math.max(days, 1);
+    }
+
+    if (FREEZE_AHEAD_RE.test(clause) && REHEAT_OR_AHEAD_CONTEXT_RE.test(text)) {
+      days = Math.max(days, 3);
+    }
   }
   return Math.min(5, days);
 }
 
+/**
+ * Only infer make-ahead for non-final, zero-heat cold-storable component steps
+ * (e.g. pie dough, brine, marinade, rub, vinaigrette, compound butter).
+ * Never assume a final step or any cooked/heated dish can be made ahead and reheated.
+ */
 function inferMakeAheadDays(
   group: RecipeGroup,
-  recipeName: string,
   groupIndex: number,
   groupCount: number,
   serveImmediately: boolean,
   hasHeatVerb: boolean,
 ): number {
-  if (serveImmediately) return 0;
+  if (serveImmediately || hasHeatVerb) return 0;
+  if (groupIndex >= groupCount - 1) return 0;
+
   const stepText = `${group.title ?? ''} ${group.procedure}`;
-  const fullText = `${recipeName} ${stepText}`;
-  if (SEAR_ONLY_RE.test(stepText) && !HOT_HOLDABLE_RE.test(stepText)) return 0;
-
-  if (groupCount > 1) {
-    if (INFERRED_TIER2_RE.test(stepText)) return 2;
-    if (INFERRED_TIER1_RE.test(stepText)) return 1;
-    if (groupIndex < groupCount - 1 && PURE_PREP_RE.test(stepText) && !hasHeatVerb) {
-      return 1;
-    }
-    if (ROOM_TEMP_HOLD_RE.test(stepText) && INFERRED_TIER1_RE.test(fullText)) {
-      return 1;
-    }
-    return 0;
-  }
-
-  // Single-group recipe: only infer for clear make-ahead dish types (pies, sauces, soups, braises, doughs)
-  if (INFERRED_TIER2_RE.test(fullText)) return 2;
-  if (INFERRED_TIER1_RE.test(fullText)) return 1;
+  if (COLD_COMPONENT_TIER2_RE.test(stepText)) return 2;
+  if (COLD_COMPONENT_TIER1_RE.test(stepText)) return 1;
   return 0;
 }
 
@@ -190,16 +194,13 @@ function computeHoldMinutes(
   if (serveImmediately) {
     return { holdMinutes: 0, isRoomTempOrCold: false };
   }
-  if (ROOM_TEMP_HOLD_RE.test(stepText) || /\b(pie|tart|cake|cookie|cheesecake|salad|dip)\b/i.test(fullText)) {
+  if (ROOM_TEMP_HOLD_RE.test(stepText) || ROOM_TEMP_DISH_RE.test(fullText)) {
     return { holdMinutes: 240, isRoomTempOrCold: true };
   }
   if (restMinutes > 0) {
-    return { holdMinutes: Math.max(restMinutes, 20), isRoomTempOrCold: false };
+    return { holdMinutes: restMinutes, isRoomTempOrCold: false };
   }
-  if (HOT_HOLDABLE_RE.test(fullText)) {
-    return { holdMinutes: 60, isRoomTempOrCold: false };
-  }
-  return { holdMinutes: 15, isRoomTempOrCold: false };
+  return { holdMinutes: 0, isRoomTempOrCold: false };
 }
 
 export function analyzeRecipeSteps(
@@ -234,7 +235,6 @@ export function analyzeRecipeSteps(
       strategy === 'auto'
         ? inferMakeAheadDays(
             group,
-            recipe.name,
             groupIndex,
             count,
             serveImmediately,

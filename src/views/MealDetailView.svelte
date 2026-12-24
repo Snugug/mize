@@ -1,13 +1,10 @@
 <script lang="ts">
   import { aggregateIngredients, splitProcedureLines } from '$lib/nlp';
-  import { buildPrepPlan, normalizeMealPlan, pruneMealPlan } from '$lib/planner';
+  import { buildPrepPlan, pruneMealPlan } from '$lib/planner';
   import {
-    dismissMealSynthetic,
-    resetMealPlan,
     setMealDateTime,
     setMealOverride,
     setMealStrategy,
-    toggleMealSynthetic,
   } from '$lib/planner/mutations';
   import { cookbook, saveMeal } from '$lib/state/cookbook.svelte';
   import {
@@ -132,10 +129,6 @@
     }),
   );
 
-  const checkedSyntheticIds = $derived(
-    normalizeMealPlan(meal?.plan).checkedSyntheticIds ?? [],
-  );
-
   async function mutateMeal(
     updater: (copy: MealRecord) => MealRecord | void,
   ): Promise<void> {
@@ -207,24 +200,18 @@
             plan={prepPlan}
             {recipeMap}
             sessionsByRecipe={sessions.sessionsByRecipe}
-            {checkedSyntheticIds}
             serveDate={meal.serveDate}
             onStrategyChange={(s) => mutateMeal((c) => setMealStrategy(c, s))}
             onSetOverride={(taskId, ov) =>
               mutateMeal((c) =>
                 setMealOverride(c, recipeMap.get(taskId.split(':')[0]), taskId, ov),
               )}
-            onDismissSynthetic={(id) =>
-              mutateMeal((c) => dismissMealSynthetic(c, id))}
-            onResetPlan={() => mutateMeal((c) => resetMealPlan(c))}
             onToggleStepAll={(rid, grp, sc) =>
               sessions.toggleStepAll(meal.id, rid, grp, sc)}
             onToggleIngredient={(rid, ingId, sc) =>
               sessions.toggleIngredient(meal.id, rid, ingId, sc)}
             onToggleProcedureLine={(rid, key, sc) =>
               sessions.toggleProcedureLine(meal.id, rid, key, sc)}
-            onToggleSynthetic={(id) =>
-              mutateMeal((c) => toggleMealSynthetic(c, id))}
             onOpenRecipe={selectRecipe}
           />
         {:else if mode === 'shop'}

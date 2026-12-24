@@ -17,14 +17,11 @@
     day: PrepDay;
     recipeMap: Map<string, RecipeRecord>;
     sessionsByRecipe: Record<string, CookSessionRecord>;
-    checkedSynSet: Set<string>;
     serveDate?: string;
     onSetOverride: (taskId: string, next: MealStepOverride | null) => void;
-    onDismissSynthetic: (taskId: string) => void;
     onToggleStepAll: (recipeId: string, group: RecipeGroup, scale: number) => void;
     onToggleIngredient: (recipeId: string, ingredientId: string, scale: number) => void;
     onToggleProcedureLine: (recipeId: string, lineKey: string, scale: number) => void;
-    onToggleSynthetic: (taskId: string) => void;
     onOpenRecipe: (recipeId: string) => void;
   }
 
@@ -32,14 +29,11 @@
     day,
     recipeMap,
     sessionsByRecipe,
-    checkedSynSet,
     serveDate,
     onSetOverride,
-    onDismissSynthetic,
     onToggleStepAll,
     onToggleIngredient,
     onToggleProcedureLine,
-    onToggleSynthetic,
     onOpenRecipe,
   }: Props = $props();
 
@@ -51,13 +45,9 @@
     let done = 0;
     for (const win of day.windows) {
       for (const task of win.tasks) {
-        if (task.kind === 'synthetic') {
-          if (checkedSynSet.has(task.id)) done += 1;
-        } else {
-          const group = lookupGroup(task);
-          if (group && isGroupComplete(group, sessionsByRecipe[task.recipeId]).allDone) {
-            done += 1;
-          }
+        const group = lookupGroup(task);
+        if (group && isGroupComplete(group, sessionsByRecipe[task.recipeId]).allDone) {
+          done += 1;
         }
       }
     }
@@ -109,7 +99,6 @@
             group={lookupGroup(task)}
             session={sessionsByRecipe[task.recipeId]}
             {serveDate}
-            checkedSynthetic={checkedSynSet.has(task.id)}
             onToggleStepAll={() => {
               const g = lookupGroup(task);
               if (g) onToggleStepAll(task.recipeId, g, task.scale);
@@ -118,9 +107,7 @@
               onToggleIngredient(task.recipeId, ingId, task.scale)}
             onToggleProcedureLine={(lineKey) =>
               onToggleProcedureLine(task.recipeId, lineKey, task.scale)}
-            onToggleSynthetic={() => onToggleSynthetic(task.id)}
             {onSetOverride}
-            {onDismissSynthetic}
             {onOpenRecipe}
           />
         {/each}

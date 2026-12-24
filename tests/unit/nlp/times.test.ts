@@ -246,4 +246,18 @@ describe('parseProcedureTimes', () => {
     ];
     expect(formatTotalTime(cureOnly)).toBe('2 days–4 days');
   });
+
+  it('ignores leftover storage and optional make-ahead duration notes', () => {
+    const t = parseProcedureTimes(
+      'Roast at 250°F for 3 hours. Rest 30 minutes. Leftovers keep in the refrigerator for up to 4 days.',
+    );
+    expect(t.inactive).toEqual({ minMinutes: 180 });
+    expect(t.rest).toEqual({ minMinutes: 30 });
+
+    const ahead = parseProcedureTimes(
+      'Mix dough for 15 minutes. Can be made up to 3 days ahead.',
+    );
+    expect(ahead.active).toEqual({ minMinutes: 15 });
+    expect(ahead.inactive).toBeUndefined();
+  });
 });
