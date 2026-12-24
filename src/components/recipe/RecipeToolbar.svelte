@@ -11,11 +11,9 @@
     scale: number;
     yieldSpec: YieldSpec;
     hasCookProgress: boolean;
-    hasShopProgress?: boolean;
     onModeChange: (next: 'cook' | 'shop') => void;
     onScaleChange: (next: number) => void;
     onResetProgress: () => void;
-    onResetShop?: () => void;
   }
 
   const {
@@ -25,22 +23,10 @@
     scale,
     yieldSpec,
     hasCookProgress,
-    hasShopProgress = false,
     onModeChange,
     onScaleChange,
     onResetProgress,
-    onResetShop,
   }: Props = $props();
-
-  const canReset = $derived(mode === 'cook' ? hasCookProgress : hasShopProgress);
-  const resetLabel = $derived(
-    mode === 'cook' ? 'Reset checked steps' : 'Reset purchased items',
-  );
-
-  function handleReset(): void {
-    if (mode === 'cook') onResetProgress();
-    else onResetShop?.();
-  }
 </script>
 
 <div class={['toolbar', embedded && 'embedded']}>
@@ -78,16 +64,18 @@
   {/if}
 
   <div class="toolbar-controls">
-    <button
-      type="button"
-      class="btn btn-ghost btn-icon reset-btn"
-      aria-label={resetLabel}
-      title={resetLabel}
-      disabled={!canReset}
-      onclick={handleReset}
-    >
-      <Icon name="reset" size={17} />
-    </button>
+    {#if mode === 'cook'}
+      <button
+        type="button"
+        class="btn btn-ghost btn-icon reset-btn"
+        aria-label="Reset checked steps"
+        title="Reset checked steps"
+        disabled={!hasCookProgress}
+        onclick={onResetProgress}
+      >
+        <Icon name="reset" size={17} />
+      </button>
+    {/if}
 
     <ScaleBar {scale} {yieldSpec} onChange={onScaleChange} />
   </div>

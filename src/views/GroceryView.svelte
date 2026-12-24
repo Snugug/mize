@@ -1,7 +1,8 @@
 <script lang="ts">
   /**
    * Top-level Global Grocery List page (/grocery): collects included meals, standalone recipes,
-   * and parsed open-list extra ingredients with Meal + Recipe filtering, Hide purchased, and Clear list.
+   * and parsed open-list extra ingredients with sticky Meal + Recipe + text filtering,
+   * global Hide purchased, Reset purchased items, and Clear list.
    */
   import {
     buildGlobalContributions,
@@ -10,13 +11,19 @@
     buildRecipeFilterOptions,
     filterContributions,
     filterShopItemsByQuery,
-    resolveExtraIngredients,
   } from '$lib/grocery';
   import { cookbook } from '$lib/state/cookbook.svelte';
   import {
+    clearGroceryScopeFilters,
+    groceryFilters,
+    readGroceryScopeFilters,
+    setHidePurchased,
+    writeGroceryScopeFilters,
+  } from '$lib/state/grocery-filters.svelte';
+  import {
+    addExtraGroceryIngredients,
     clearGlobalGroceryList,
     resetGlobalGroceryChecks,
-    setExtraGroceryIngredients,
     toggleLinkedShopItem,
   } from '$lib/state/grocery.svelte';
   import ActiveFilterChips, {
@@ -28,12 +35,14 @@
   import Dialog from '$components/ui/Dialog.svelte';
   import Icon from '$components/ui/Icon.svelte';
 
+  const SCOPE_KEY = 'global';
+  const initialFilters = readGroceryScopeFilters(SCOPE_KEY);
+
   let addDialogOpen = $state(false);
   let clearDialogOpen = $state(false);
-  let hidePurchased = $state(false);
-  let searchQuery = $state('');
-  let selectedMealIds = $state<string[]>([]);
-  let selectedRecipeIds = $state<string[]>([]);
+  let searchQuery = $state(initialFilters.query);
+  let selectedMealIds = $state<string[]>(initialFilters.mealIds);
+  let selectedRecipeIds = $state<string[]>(initialFilters.recipeIds);
 
   const recipeMap = $derived(new Map(cookbook.recipes.map((r) => [r.id, r])));
   const allContributions = $derived(
@@ -44,19 +53,44 @@
     buildRecipeFilterOptions(allContributions),
   );
 
+  function persistFilters(
+    query: string,
+    mealIds: string[],
+    recipeIds: string[],
+  ): void {
+    writeGroceryScopeFilters(SCOPE_KEY, { query, mealIds, recipeIds });
+  }
+
+  function updateQuery(next: string): void {
+    searchQuery = next;
+    persistFilters(next, selectedMealIds, selectedRecipeIds);
+  }
+
+  function updateMeals(next: string[]): void {
+    selectedMealIds = next;
+    persistFilters(searchQuery, next, selectedRecipeIds);
+  }
+
+  function updateRecipes(next: string[]): void {
+    selectedRecipeIds = next;
+    persistFilters(searchQuery, selectedMealIds, next);
+  }
+
   $effect(() => {
+    if (!cookbook.ready) return;
     const validMeals = new Set(mealFilterOptions.map((o) => o.value));
     const nextMeals = selectedMealIds.filter((id) => validMeals.has(id));
     if (nextMeals.length !== selectedMealIds.length) {
-      selectedMealIds = nextMeals;
+      updateMeals(nextMeals);
     }
   });
 
   $effect(() => {
+    if (!cookbook.ready) return;
     const validRecipes = new Set(recipeFilterOptions.map((o) => o.value));
     const nextRecipes = selectedRecipeIds.filter((id) => validRecipes.has(id));
     if (nextRecipes.length !== selectedRecipeIds.length) {
-      selectedRecipeIds = nextRecipes;
+      updateRecipes(nextRecipes);
     }
   });
 
@@ -71,16 +105,15 @@
   const linkedItems = $derived(buildLinkedShopItems(filteredContributions));
   const queryItems = $derived(filterShopItemsByQuery(linkedItems, searchQuery));
   const visibleItems = $derived(
-    hidePurchased ? queryItems.filter((i) => !i.checked) : queryItems,
+    groceryFilters.hidePurchased
+      ? queryItems.filter((i) => !i.checked)
+      : queryItems,
   );
   const checkedKeys = $derived(
     visibleItems.filter((i) => i.checked).map((i) => i.canonicalKey),
   );
-
-  const extraInitialText = $derived(
-    resolveExtraIngredients(cookbook.grocery)
-      .ingredients.map((i) => i.raw)
-      .join('\n'),
+  const canResetPurchased = $derived(
+    linkedItems.some((i) => i.checked || i.partial),
   );
 
   const activeChips = $derived.by(() => {
@@ -91,9 +124,8 @@
         chips.push({
           key: `meal:${id}`,
           label: opt.label,
-          onRemove: () => {
-            selectedMealIds = selectedMealIds.filter((v) => v !== id);
-          },
+          onRemove: () =>
+            updateMeals(selectedMealIds.filter((v) => v !== id)),
         });
       }
     }
@@ -103,9 +135,8 @@
         chips.push({
           key: `recipe:${id}`,
           label: opt.label,
-          onRemove: () => {
-            selectedRecipeIds = selectedRecipeIds.filter((v) => v !== id);
-          },
+          onRemove: () =>
+            updateRecipes(selectedRecipeIds.filter((v) => v !== id)),
         });
       }
     }
@@ -126,7 +157,7 @@
     searchQuery = '';
     selectedMealIds = [];
     selectedRecipeIds = [];
-    hidePurchased = false;
+    clearGroceryScopeFilters(SCOPE_KEY);
     await clearGlobalGroceryList();
   }
 </script>
@@ -154,14 +185,15 @@
         recipeOptions={recipeFilterOptions}
         {selectedMealIds}
         {selectedRecipeIds}
-        {hidePurchased}
-        onQuery={(next) => (searchQuery = next)}
-        onToggleMeal={(id) => (selectedMealIds = toggleId(selectedMealIds, id))}
-        onClearMeals={() => (selectedMealIds = [])}
-        onToggleRecipe={(id) =>
-          (selectedRecipeIds = toggleId(selectedRecipeIds, id))}
-        onClearRecipes={() => (selectedRecipeIds = [])}
-        onToggleHidePurchased={(next) => (hidePurchased = next)}
+        hidePurchased={groceryFilters.hidePurchased}
+        {canResetPurchased}
+        onQuery={updateQuery}
+        onToggleMeal={(id) => updateMeals(toggleId(selectedMealIds, id))}
+        onClearMeals={() => updateMeals([])}
+        onToggleRecipe={(id) => updateRecipes(toggleId(selectedRecipeIds, id))}
+        onClearRecipes={() => updateRecipes([])}
+        onToggleHidePurchased={setHidePurchased}
+        onResetPurchased={() => void resetGlobalGroceryChecks(activeCriteria)}
         onRequestClear={() => (clearDialogOpen = true)}
       />
 
@@ -195,9 +227,8 @@
 
 <AddIngredientsDialog
   open={addDialogOpen}
-  initialText={extraInitialText}
   onClose={() => (addDialogOpen = false)}
-  onSave={(text) => void setExtraGroceryIngredients(text)}
+  onAdd={(text) => void addExtraGroceryIngredients(text)}
 />
 
 <Dialog

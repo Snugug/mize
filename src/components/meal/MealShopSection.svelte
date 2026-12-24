@@ -1,21 +1,31 @@
 <script lang="ts">
   /**
-   * Meal Grocery List with header "Include in Groceries" toggle, shared multi-select
-   * recipe filter, active filter chips, and per-recipe partial-check support.
+   * Meal Grocery List with shared GroceryToolbar (text filter, Recipes multi-select,
+   * Include in groceries icon toggle, global Hide purchased, Reset purchased items),
+   * sticky per-meal filters, active filter chips, and per-recipe partial-check support.
    */
   import {
     buildLinkedShopItems,
     buildMealContributions,
     buildRecipeFilterOptions,
     filterContributions,
+    filterShopItemsByQuery,
     type LinkedShopItem,
   } from '$lib/grocery';
+  import { cookbook } from '$lib/state/cookbook.svelte';
+  import {
+    groceryFilters,
+    readGroceryScopeFilters,
+    setHidePurchased,
+    writeGroceryScopeFilters,
+  } from '$lib/state/grocery-filters.svelte';
   import type { MealRecord, RecipeRecord } from '$lib/types';
   import ActiveFilterChips, {
     type ActiveChip,
   } from '$components/grocery/ActiveFilterChips.svelte';
-  import RecipeFilterPopover from '$components/grocery/RecipeFilterPopover.svelte';
+  import GroceryToolbar from '$components/grocery/GroceryToolbar.svelte';
   import ShopList from '$components/recipe/ShopList.svelte';
+  import Icon from '$components/ui/Icon.svelte';
 
   interface Props {
     meal: MealRecord;
@@ -33,16 +43,40 @@
     onReset,
   }: Props = $props();
 
+  const scopeKey = $derived(`meal:${meal.id}`);
+
+  let searchQuery = $state('');
   let selectedRecipeIds = $state<string[]>([]);
+
+  $effect(() => {
+    const saved = readGroceryScopeFilters(scopeKey);
+    searchQuery = saved.query;
+    selectedRecipeIds = saved.recipeIds;
+  });
 
   const contributions = $derived(buildMealContributions(meal, recipeMap));
   const filterOptions = $derived(buildRecipeFilterOptions(contributions));
 
+  function persistFilters(query: string, recipeIds: string[]): void {
+    writeGroceryScopeFilters(scopeKey, { query, mealIds: [], recipeIds });
+  }
+
+  function updateQuery(next: string): void {
+    searchQuery = next;
+    persistFilters(next, selectedRecipeIds);
+  }
+
+  function updateSelectedRecipes(next: string[]): void {
+    selectedRecipeIds = next;
+    persistFilters(searchQuery, next);
+  }
+
   $effect(() => {
+    if (!cookbook.ready) return;
     const valid = new Set(filterOptions.map((o) => o.value));
     const pruned = selectedRecipeIds.filter((id) => valid.has(id));
     if (pruned.length !== selectedRecipeIds.length) {
-      selectedRecipeIds = pruned;
+      updateSelectedRecipes(pruned);
     }
   });
 
@@ -61,14 +95,24 @@
     filterContributions(contributions, { recipeIds: selectedRecipeIds }),
   );
   const linkedItems = $derived(buildLinkedShopItems(filteredContributions));
+  const queryItems = $derived(filterShopItemsByQuery(linkedItems, searchQuery));
+  const visibleItems = $derived(
+    groceryFilters.hidePurchased
+      ? queryItems.filter((i) => !i.checked)
+      : queryItems,
+  );
   const checkedKeys = $derived(
-    linkedItems.filter((i) => i.checked).map((i) => i.canonicalKey),
+    visibleItems.filter((i) => i.checked).map((i) => i.canonicalKey),
+  );
+  const canResetPurchased = $derived(
+    linkedItems.some((i) => i.checked || i.partial),
   );
 
   function handleToggleFilter(id: string): void {
-    selectedRecipeIds = selectedRecipeIds.includes(id)
+    const next = selectedRecipeIds.includes(id)
       ? selectedRecipeIds.filter((v) => v !== id)
       : [...selectedRecipeIds, id];
+    updateSelectedRecipes(next);
   }
 
   function handleToggleRow(key: string): void {
@@ -77,71 +121,106 @@
   }
 </script>
 
-<ShopList
-  title="Grocery List"
-  items={linkedItems}
-  {checkedKeys}
-  showSources
-  onToggle={handleToggleRow}
-  onReset={() => onReset(selectedRecipeIds)}
->
-  {#snippet barControls()}
-    {#if filterOptions.length > 0}
-      <RecipeFilterPopover
-        label="Recipes"
-        options={filterOptions}
-        selected={selectedRecipeIds}
-        onToggle={handleToggleFilter}
-        onClear={() => (selectedRecipeIds = [])}
-      />
-    {/if}
+<section class="meal-shop" aria-label="Meal grocery list">
+  <header class="shop-head">
+    <h2 class="shop-title">Grocery List</h2>
 
-    <label class="include-toggle">
-      <input
-        type="checkbox"
-        checked={Boolean(meal.includeInGroceryList)}
-        onchange={onToggleIncludeInGroceryList}
-      />
-      <span>Include in Groceries</span>
-    </label>
-  {/snippet}
+    <button
+      type="button"
+      class="btn btn-ghost btn-icon include-btn"
+      aria-pressed={Boolean(meal.includeInGroceryList)}
+      aria-label="Include in groceries"
+      title="Include in groceries"
+      onclick={onToggleIncludeInGroceryList}
+    >
+      <Icon name={meal.includeInGroceryList ? 'cart-checkout' : 'cart-off'} size={19} />
+    </button>
+  </header>
 
-  {#snippet belowBar()}
+  {#if contributions.length > 0}
+    <GroceryToolbar
+      query={searchQuery}
+      recipeOptions={filterOptions}
+      {selectedRecipeIds}
+      hidePurchased={groceryFilters.hidePurchased}
+      {canResetPurchased}
+      onQuery={updateQuery}
+      onToggleRecipe={handleToggleFilter}
+      onClearRecipes={() => updateSelectedRecipes([])}
+      onToggleHidePurchased={setHidePurchased}
+      onResetPurchased={() => onReset(selectedRecipeIds)}
+    />
+
     <ActiveFilterChips
       chips={activeFilterChips}
       ariaLabel="Active recipe filters"
     />
-  {/snippet}
-</ShopList>
+
+    {#if queryItems.length === 0}
+      <p class="empty">No matching ingredients.</p>
+    {:else if visibleItems.length === 0}
+      <p class="empty">All items purchased.</p>
+    {:else}
+      <ShopList
+        items={visibleItems}
+        {checkedKeys}
+        showBar={false}
+        showSources
+        onToggle={handleToggleRow}
+        onReset={() => onReset(selectedRecipeIds)}
+      />
+    {/if}
+  {:else}
+    <p class="empty">No ingredients.</p>
+  {/if}
+</section>
 
 <style>
-  .include-toggle {
-    display: inline-flex;
+  .meal-shop {
+    display: grid;
+    gap: var(--space-3);
+    min-inline-size: 0;
+  }
+
+  .shop-head {
+    display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: 0.45rem;
-    min-block-size: 2.2rem;
-    padding: 0 0.25rem;
-    border-radius: var(--radius-md);
+    gap: 0.4rem;
+  }
+
+  .shop-title {
+    font-family: var(--font-title);
+    font-weight: var(--font-title-weight);
+    font-synthesis-weight: none;
+    font-size: clamp(1.35rem, 2.3vw, 1.65rem);
+  }
+
+  .include-btn {
     color: var(--ink-muted);
-    font-size: 0.86rem;
-    font-weight: var(--font-body-bold-weight);
-    white-space: nowrap;
-    cursor: pointer;
-    transition: color 120ms ease;
   }
 
-  .include-toggle:hover,
-  .include-toggle:has(input:checked) {
-    color: var(--ink);
+  .include-btn[aria-pressed='true'] {
+    color: var(--active-time-soft);
   }
 
-  .include-toggle:hover input[type='checkbox']:not(:checked) {
-    border-color: var(--accent);
-  }
-
-  @media (max-width: 719px), (pointer: coarse) {
-    .include-toggle {
-      min-block-size: 2.75rem;
+  @media (hover: hover) {
+    .include-btn:hover:not(:disabled) {
+      border-color: var(--active-time-soft);
+      color: var(--active-time-soft);
     }
+  }
+
+  @media (forced-colors: active) {
+    .include-btn[aria-pressed='true'] {
+      color: Highlight;
+    }
+  }
+
+  .empty {
+    padding: var(--space-5) 0;
+    text-align: center;
+    color: var(--ink-muted);
+    border-block: 1px solid var(--border);
   }
 </style>

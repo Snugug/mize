@@ -25,6 +25,7 @@ import {
   toggleRecipeInMeal,
 } from '$lib/state/cookbook.svelte';
 import {
+  addExtraGroceryIngredients,
   addRecipeToGroceryList,
   clearGlobalGroceryList,
   getRecipeShopCheckedKeys,
@@ -33,7 +34,6 @@ import {
   removeRecipeFromGroceryList,
   resetGlobalGroceryChecks,
   resetRecipeShopKeys,
-  setExtraGroceryIngredients,
   setGroceryRecipeScale,
   setMealIncludedInGroceryList,
   toggleLinkedShopItem,
@@ -131,7 +131,7 @@ describe('global grocery list store, parsed extra ingredients, and linked checkm
     // Pre-load write guard: cold boot state does not wipe persisted soup entry
     cookbook.ready = false;
     cookbook.grocery = structuredClone(EMPTY_GROCERY_LIST);
-    await setExtraGroceryIngredients('Paper towels\n2 tbsp unsalted butter');
+    await addExtraGroceryIngredients('Paper towels\n2 tbsp unsalted butter');
     expect(cookbook.grocery.recipes.map((r) => r.recipeId)).toEqual([soup.id]);
     expect(cookbook.grocery.extraIngredients?.map((i) => i.raw)).toEqual([
       'Paper towels',
@@ -139,12 +139,12 @@ describe('global grocery list store, parsed extra ingredients, and linked checkm
     ]);
   });
 
-  it('parses open-list extra ingredients, merges them with recipes, and preserves checked state on edit', async () => {
+  it('appends parsed extra ingredients, merges them with recipes, preserves unrelated checks, and unchecks re-added keys', async () => {
     const pasta = makeRecipe('Pasta', '4 tbsp unsalted butter\n1 lb pasta');
     await saveRecipe(pasta);
     await addRecipeToGroceryList(pasta.id, 1);
 
-    await setExtraGroceryIngredients('2 tbsp unsalted butter\nPaper towels');
+    await addExtraGroceryIngredients('2 tbsp unsalted butter\nPaper towels');
     const recipeMap = new Map(cookbook.recipes.map((r) => [r.id, r]));
     const items = buildLinkedShopItems(
       buildGlobalContributions(cookbook.meals, cookbook.grocery, recipeMap),
@@ -153,20 +153,41 @@ describe('global grocery list store, parsed extra ingredients, and linked checkm
     expect(butter.amountSummary).toBe('6 tbsp');
     expect(butter.sources).toEqual(['Pasta', 'Added']);
 
-    // Check aggregated butter -> checks both Pasta and Added
+    // Check aggregated butter & paper towels
     await toggleLinkedShopItem(butter);
-    expect(cookbook.grocery.extraCheckedShopKeys).toEqual(['unsalted butter']);
+    await toggleLinkedShopItem(
+      items.find((i) => i.canonicalKey === 'paper towel')!,
+    );
+    expect(cookbook.grocery.extraCheckedShopKeys).toEqual([
+      'unsalted butter',
+      'paper towel',
+    ]);
     expect(
       cookbook.grocery.recipes.find((r) => r.recipeId === pasta.id)
         ?.checkedShopKeys,
     ).toEqual(['unsalted butter']);
 
-    // Editing open list keeps butter checked and adds milk
-    await setExtraGroceryIngredients('2 tbsp unsalted butter\n1 gallon milk');
-    expect(cookbook.grocery.extraCheckedShopKeys).toEqual(['unsalted butter']);
+    // Appending a second batch preserves prior items & paper towel check, unchecks re-added butter, and adds milk
+    await addExtraGroceryIngredients('2 tbsp unsalted butter\n1 gallon milk');
+    expect(cookbook.grocery.extraCheckedShopKeys).toEqual(['paper towel']);
     expect(cookbook.grocery.extraIngredients?.map((i) => i.canonicalKey)).toEqual(
-      ['unsalted butter', 'milk'],
+      ['unsalted butter', 'paper towel', 'unsalted butter', 'milk'],
     );
+
+    const afterAppend = buildLinkedShopItems(
+      buildGlobalContributions(cookbook.meals, cookbook.grocery, recipeMap),
+    );
+    const butterAfter = afterAppend.find(
+      (i) => i.canonicalKey === 'unsalted butter',
+    )!;
+    // Pasta (4 tbsp) stays checked, Added (2 + 2 = 4 tbsp = 1/4 cup) is now unchecked
+    expect(butterAfter.partial).toBe(true);
+    expect(butterAfter.amountSummary).toBe('¼ cup');
+
+    // Blank submission is a no-op
+    const updatedAtBefore = cookbook.grocery.updatedAt;
+    await addExtraGroceryIngredients('   \n  ');
+    expect(cookbook.grocery.updatedAt).toBe(updatedAtBefore);
   });
 
   it('uses monotonic updatedAt and auto-updates global list when recipes are added to an included meal', async () => {
@@ -248,7 +269,7 @@ describe('global grocery list store, parsed extra ingredients, and linked checkm
     const meal = await createMealWithRecipe('Dinner', pasta.id, 1);
     await setMealIncludedInGroceryList(meal.id, true);
     await addRecipeToGroceryList(soup.id, 2, ['broth']);
-    await setExtraGroceryIngredients('Sponges');
+    await addExtraGroceryIngredients('Sponges');
 
     const recipeMap = new Map(cookbook.recipes.map((r) => [r.id, r]));
     const allItems = buildLinkedShopItems(

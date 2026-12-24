@@ -9,6 +9,8 @@
   import shoppingCartSvg from '@material-symbols/svg-400/rounded/shopping_cart.svg?raw';
   import shoppingCartFillSvg from '@material-symbols/svg-400/rounded/shopping_cart-fill.svg?raw';
   import addShoppingCartSvg from '@material-symbols/svg-400/rounded/add_shopping_cart.svg?raw';
+  import shoppingCartCheckoutSvg from '@material-symbols/svg-400/rounded/shopping_cart_checkout.svg?raw';
+  import shoppingCartOffSvg from '@material-symbols/svg-400/rounded/shopping_cart_off.svg?raw';
   import filterListSvg from '@material-symbols/svg-400/rounded/filter_list.svg?raw';
   import syncSvg from '@material-symbols/svg-400/rounded/sync.svg?raw';
   import addSvg from '@material-symbols/svg-400/rounded/add.svg?raw';
@@ -63,6 +65,8 @@ import menuSvg from '@material-symbols/svg-400/rounded/menu.svg?raw';
     | 'cart'
     | 'cart-filled'
     | 'cart-add'
+    | 'cart-checkout'
+    | 'cart-off'
     | 'filter'
     | 'sync'
     | 'plus'
@@ -136,6 +140,8 @@ import menuSvg from '@material-symbols/svg-400/rounded/menu.svg?raw';
     cart: shoppingCartSvg,
     'cart-filled': shoppingCartFillSvg,
     'cart-add': addShoppingCartSvg,
+    'cart-checkout': shoppingCartCheckoutSvg,
+    'cart-off': shoppingCartOffSvg,
     filter: filterListSvg,
     sync: syncSvg,
     plus: addSvg,

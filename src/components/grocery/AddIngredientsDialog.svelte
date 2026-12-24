@@ -1,31 +1,33 @@
 <script lang="ts">
   /**
-   * Open multi-line ingredient list dialog for Global Groceries.
-   * Lines are parsed identically to recipe ingredients via parseIngredientBlock
-   * and aggregated alongside recipe & meal groceries.
+   * Ephemeral multi-line ingredient entry dialog for Global Groceries.
+   * Starts empty each time it opens and resets after submitting so users can
+   * quickly append one or more items without editing a persistent list.
    */
   import Dialog from '$components/ui/Dialog.svelte';
 
   interface Props {
     open: boolean;
-    initialText: string;
     onClose: () => void;
-    onSave: (text: string) => void;
+    onAdd: (text: string) => void;
   }
 
-  const { open, initialText, onClose, onSave }: Props = $props();
+  const { open, onClose, onAdd }: Props = $props();
 
   let draft = $state('');
 
   $effect(() => {
     if (open) {
-      draft = initialText;
+      draft = '';
     }
   });
 
   function handleSubmit(e: SubmitEvent): void {
     e.preventDefault();
-    onSave(draft);
+    if (!draft.trim()) return;
+    const text = draft;
+    draft = '';
+    onAdd(text);
     onClose();
   }
 </script>
@@ -45,7 +47,13 @@
 
       <div class="extra-actions">
         <button type="button" class="btn" onclick={onClose}>Cancel</button>
-        <button type="submit" class="btn btn-primary">Save</button>
+        <button
+          type="submit"
+          class="btn btn-primary"
+          disabled={!draft.trim()}
+        >
+          Add
+        </button>
       </div>
     </form>
   {/snippet}

@@ -196,12 +196,20 @@ test('global grocery list links recipes, meal-header toggle, open-list parsed in
   await page.goto('/meals');
   await expect(page.getByRole('button', { name: /Include .* Groceries/i })).toHaveCount(0);
 
-  // 2. Toggle Sunday Dinner into Global Groceries from the Meal Grocery List header!
+  // 2. Toggle Sunday Dinner into Global Groceries via the header icon toggle next to Grocery List (zero shift, non-red espresso/gold)!
   await page.goto(`/meal/${MEAL_DINNER}?mode=shop`);
-  const includeToggle = page.getByLabel('Include in Groceries');
-  await expect(includeToggle).not.toBeChecked();
-  await includeToggle.check();
-  await expect(includeToggle).toBeChecked();
+  const includeBtn = page.locator('.shop-head').getByRole('button', { name: 'Include in groceries' });
+  await expect(page.locator('.list-bar').getByRole('button', { name: 'Include in groceries' })).toHaveCount(0);
+  await expect(includeBtn).toHaveAttribute('aria-pressed', 'false');
+  const includeBoxBefore = await includeBtn.boundingBox();
+  await includeBtn.click();
+  await expect(includeBtn).toHaveAttribute('aria-pressed', 'true');
+  const includeBoxAfter = await includeBtn.boundingBox();
+  expect(Math.abs(includeBoxAfter!.width - includeBoxBefore!.width)).toBeLessThanOrEqual(0.5);
+  expect(Math.abs(includeBoxAfter!.height - includeBoxBefore!.height)).toBeLessThanOrEqual(0.5);
+  await page.mouse.move(0, 0);
+  await expect(includeBtn).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+  await expect(includeBtn).toHaveCSS('color', 'rgb(63, 93, 34)');
 
   // Add Tomato Soup to Sunday Dinner -> /grocery automatically updates
   await page.getByRole('button', { name: 'Add Recipe' }).click();
@@ -209,7 +217,12 @@ test('global grocery list links recipes, meal-header toggle, open-list parsed in
   await page.getByRole('dialog').getByRole('button', { name: 'Close' }).click();
   await expect(page.locator('.shop-row', { hasText: 'crushed tomatoes' })).toBeVisible();
 
-  // 3. Meal Grocery List recipe filter + visible active chip + partial indeterminate check
+  // Meal Grocery List text filter + recipe filter + visible active chip + sticky reload persistence
+  const mealSearch = page.getByLabel('Filter groceries');
+  await mealSearch.fill('tomato');
+  await expect(page.locator('.shop-row')).toHaveCount(1);
+  await expect(page.locator('.shop-row', { hasText: 'crushed tomatoes' })).toBeVisible();
+
   const mealFilterBtn = page.getByRole('button', { name: /Filter Recipes/ });
   const filterBefore = await mealFilterBtn.boundingBox();
   await mealFilterBtn.click();
@@ -219,8 +232,14 @@ test('global grocery list links recipes, meal-header toggle, open-list parsed in
   expect(Math.abs(filterAfter!.width - filterBefore!.width)).toBeLessThanOrEqual(0.5);
   expect(Math.abs(filterAfter!.height - filterBefore!.height)).toBeLessThanOrEqual(0.5);
 
-  // Active filter chip is visible and removable
+  // Reload meal page: text filter and recipe filter stick!
+  await page.reload();
+  await expect(page.getByLabel('Filter groceries')).toHaveValue('tomato');
   await expect(page.getByRole('button', { name: 'Remove Garlic Bread filter' })).toBeVisible();
+  await expect(page.getByText('No matching ingredients.')).toBeVisible();
+
+  // Clear text filter; Garlic Bread filter remains active
+  await page.getByLabel('Filter groceries').fill('');
   await expect(page.locator('.shop-row', { hasText: 'unsalted butter' })).toContainText('2 tbsp');
   await expect(page.locator('.shop-row', { hasText: 'crushed tomatoes' })).toHaveCount(0);
 
@@ -240,7 +259,8 @@ test('global grocery list links recipes, meal-header toggle, open-list parsed in
 
   // Also include Weekend Brunch so Global has 2 meals to filter by!
   await page.goto(`/meal/${MEAL_BRUNCH}?mode=shop`);
-  await page.getByLabel('Include in Groceries').check();
+  await page.getByRole('button', { name: 'Include in groceries' }).click();
+  await expect(page.getByRole('button', { name: 'Include in groceries' })).toHaveAttribute('aria-pressed', 'true');
 
   // 4. Open /grocery: verify no + Add Recipes / no meal picker panel; open-list + Add parses & groups ingredients!
   await page.getByRole('link', { name: 'Groceries' }).click();
@@ -255,25 +275,35 @@ test('global grocery list links recipes, meal-header toggle, open-list parsed in
     .evaluate((el) => (el as HTMLInputElement).indeterminate);
   expect(globalIndeterminate).toBe(true);
 
-  // Click + Add -> enter open multi-line ingredient list -> 2 tbsp butter merges with existing butter (10 tbsp = 10 tbsp)!
+  // Click + Add -> enter multi-line ingredients -> 2 tbsp butter merges with existing butter (10 tbsp = 5/8 cup)!
   await page.getByRole('button', { name: 'Add' }).click();
-  await page
-    .getByRole('dialog', { name: 'Add Ingredients' })
-    .getByLabel('Ingredients')
-    .fill('2 tbsp unsalted butter\nPaper towels');
-  await page.getByRole('dialog').getByRole('button', { name: 'Save' }).click();
+  const addDialog = page.getByRole('dialog', { name: 'Add Ingredients' });
+  const addInput = addDialog.getByLabel('Ingredients');
+  await expect(addInput).toHaveValue('');
+  await expect(addDialog.getByRole('button', { name: 'Add' })).toBeDisabled();
+  await addInput.fill('2 tbsp unsalted butter\nPaper towels');
+  await addDialog.getByRole('button', { name: 'Add' }).click();
 
   await expect(butterRow).toContainText('⅝ cup');
   await expect(butterRow).toContainText('Added');
   await expect(page.locator('.shop-row', { hasText: 'Paper towels' })).toBeVisible();
 
-  // Verify alphabetical sorting: baguette, crushed tomatoes, Paper towels, rigatoni, unsalted butter
+  // Reopening + Add starts empty and appends new items without overwriting prior added items
+  await page.getByRole('button', { name: 'Add' }).click();
+  await expect(addInput).toHaveValue('');
+  await addInput.fill('1 gallon milk');
+  await addDialog.getByRole('button', { name: 'Add' }).click();
+  await expect(page.locator('.shop-row', { hasText: 'milk' })).toBeVisible();
+  await expect(page.locator('.shop-row', { hasText: 'Paper towels' })).toBeVisible();
+
+  // Verify alphabetical sorting: baguette, crushed tomatoes, milk, Paper towels, rigatoni, unsalted butter
   const sortedNames = await page
     .locator('.shop-row .shop-name > span:first-child')
     .allTextContents();
   expect(sortedNames).toEqual([
     'baguette',
     'crushed tomatoes',
+    'milk',
     'Paper towels',
     'rigatoni',
     'unsalted butter',
@@ -285,9 +315,9 @@ test('global grocery list links recipes, meal-header toggle, open-list parsed in
   await expect(page.locator('.shop-row')).toHaveCount(1);
   await expect(page.locator('.shop-row', { hasText: 'crushed tomatoes' })).toBeVisible();
   await searchInput.fill('');
-  await expect(page.locator('.shop-row')).toHaveCount(5);
+  await expect(page.locator('.shop-row')).toHaveCount(6);
 
-  // 5. Meal filter + Recipe filter on /grocery
+  // 5. Meal filter + Recipe filter on /grocery (sticky across reload)
   await page.getByRole('button', { name: /Filter Meals/ }).click();
   await page.locator('.rf-panel:popover-open').getByLabel('Weekend Brunch').check();
   await page.keyboard.press('Escape');
@@ -295,6 +325,10 @@ test('global grocery list links recipes, meal-header toggle, open-list parsed in
   await expect(butterRow).toContainText('2 tbsp');
   await expect(page.locator('.shop-row', { hasText: 'rigatoni' })).toHaveCount(0);
   await expect(page.locator('.shop-row', { hasText: 'Paper towels' })).toHaveCount(0);
+
+  await page.reload();
+  await expect(page.getByRole('button', { name: 'Remove Weekend Brunch filter' })).toBeVisible();
+  await expect(butterRow).toContainText('2 tbsp');
   await page.getByRole('button', { name: 'Remove Weekend Brunch filter' }).click();
 
   // Filter by Added in Recipes filter
@@ -305,23 +339,53 @@ test('global grocery list links recipes, meal-header toggle, open-list parsed in
   await expect(page.locator('.shop-row', { hasText: 'Paper towels' })).toBeVisible();
   await page.getByRole('button', { name: 'Remove Added filter' }).click();
 
-  // 6. Hide purchased hides fully checked items while keeping partial/unchecked visible
+  // 6. Hide purchased hides fully checked items, stays sticky globally across views & reloads (zero shift)
   await butterRow.locator('input[type="checkbox"]').check();
   await expect(butterRow.locator('input[type="checkbox"]')).toBeChecked();
-  await page.getByRole('button', { name: 'Hide purchased items' }).click();
+  const hideBtn = page.getByRole('button', { name: 'Hide purchased items' });
+  const hideBoxBefore = await hideBtn.boundingBox();
+  await hideBtn.click();
+  await expect(hideBtn).toHaveAttribute('aria-pressed', 'true');
+  await page.mouse.move(0, 0);
+  await expect(hideBtn).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+  const hideBoxAfter = await hideBtn.boundingBox();
+  expect(Math.abs(hideBoxAfter!.width - hideBoxBefore!.width)).toBeLessThanOrEqual(0.5);
+  expect(Math.abs(hideBoxAfter!.height - hideBoxBefore!.height)).toBeLessThanOrEqual(0.5);
   await expect(butterRow).toHaveCount(0);
   await expect(page.locator('.shop-row', { hasText: 'Paper towels' })).toBeVisible();
-  await page.getByRole('button', { name: 'Show purchased items' }).click();
-  await expect(butterRow).toBeVisible();
 
-  // Linked checkmarks: Garlic Pasta Shop tab has butter checked!
+  // Global Reset purchased items button is enabled and clears checked items
+  await expect(page.getByRole('button', { name: 'Reset purchased items' })).toBeEnabled();
+
+  // Linked checkmarks & global sticky Hide purchased on Recipe Shop view!
   await page.goto(`/recipe/${R_PASTA}?mode=shop`);
+  await expect(page.getByRole('button', { name: 'Hide purchased items' })).toHaveAttribute('aria-pressed', 'true');
+  // Butter is checked so hidden by sticky hidePurchased; rigatoni remains visible
+  await expect(page.locator('.shop-row', { hasText: 'unsalted butter' })).toHaveCount(0);
+  await expect(page.locator('.shop-row', { hasText: 'rigatoni' })).toBeVisible();
+
+  // Recipe Shop text filter persists across reload
+  await page.getByLabel('Filter groceries').fill('riga');
+  await page.reload();
+  await expect(page.getByLabel('Filter groceries')).toHaveValue('riga');
+  await expect(page.getByRole('button', { name: 'Hide purchased items' })).toHaveAttribute('aria-pressed', 'true');
+  await page.getByLabel('Filter groceries').fill('');
+
+  // Toggle Hide purchased off on Recipe Shop -> butter reappears checked; reset purchased unchecks it
+  await page.getByRole('button', { name: 'Hide purchased items' }).click();
+  await expect(page.getByRole('button', { name: 'Hide purchased items' })).toHaveAttribute('aria-pressed', 'false');
   await expect(
     page.locator('.shop-row', { hasText: 'unsalted butter' }).locator('input[type="checkbox"]'),
   ).toBeChecked();
+  await page.getByRole('button', { name: 'Reset purchased items' }).click();
+  await expect(
+    page.locator('.shop-row', { hasText: 'unsalted butter' }).locator('input[type="checkbox"]'),
+  ).not.toBeChecked();
+  await expect(page.getByRole('button', { name: 'Reset purchased items' })).toBeDisabled();
 
   // 7. Clear list confirmation clears meals, standalone recipes, and added ingredients
   await page.goto('/grocery');
+  await expect(page.getByRole('button', { name: 'Hide purchased items' })).toHaveAttribute('aria-pressed', 'false');
   await page.getByRole('button', { name: 'Clear grocery list' }).click();
   await page.getByRole('dialog', { name: 'Clear grocery list' }).getByRole('button', { name: 'Clear List' }).click();
   await expect(page.getByText('No groceries yet.')).toBeVisible();
@@ -342,7 +406,7 @@ test('AppNav 3-link bar, Meal header, and Global Groceries toolbar maintain zero
   await page.goto(`/recipe/${R_PASTA}`);
   await page.getByRole('button', { name: 'Add to grocery list' }).click();
   await page.goto(`/meal/${MEAL_DINNER}?mode=shop`);
-  await page.getByLabel('Include in Groceries').check();
+  await page.getByRole('button', { name: 'Include in groceries' }).click();
   await page.goto('/grocery');
   await expect(page.getByRole('heading', { name: 'Groceries' })).toBeVisible();
 
@@ -392,11 +456,29 @@ test('AppNav 3-link bar, Meal header, and Global Groceries toolbar maintain zero
     page.getByRole('button', { name: /Filter Meals/ }),
     page.getByRole('button', { name: /Filter Recipes/ }),
     page.getByRole('button', { name: 'Hide purchased items' }),
+    page.getByRole('button', { name: 'Reset purchased items' }),
     page.getByRole('button', { name: 'Clear grocery list' }),
   ]) {
     const box = await loc.boundingBox();
     expect(box!.height).toBeGreaterThanOrEqual(44);
   }
+
+  // Progressive breaking: Recipe Shop stays on 1 row at 390px while Meal & Global break cleanly without overflow
+  await page.goto(`/recipe/${R_PASTA}?mode=shop`);
+  const recipeSearchBox = await page.locator('.list-bar .search').boundingBox();
+  const recipeActionsBox = await page.locator('.list-bar .list-actions').boundingBox();
+  expect(Math.abs(recipeSearchBox!.y - recipeActionsBox!.y)).toBeLessThanOrEqual(4);
+
+  await page.goto(`/meal/${MEAL_DINNER}?mode=shop`);
+  const mealSearchBox = await page.locator('.list-bar .search').boundingBox();
+  const mealFilterBox = await page.locator('.list-bar .filter-group').boundingBox();
+  const mealActionsBox = await page.locator('.list-bar .list-actions').boundingBox();
+  expect(Math.abs(mealSearchBox!.y - mealFilterBox!.y)).toBeLessThanOrEqual(4);
+  expect(mealActionsBox!.y).toBeGreaterThan(mealSearchBox!.y + mealSearchBox!.height - 4);
+  const mealOverflow390 = await page.evaluate(
+    () => document.documentElement.scrollWidth - window.innerWidth,
+  );
+  expect(mealOverflow390).toBeLessThanOrEqual(1);
 
   expect(errors).toEqual([]);
 });

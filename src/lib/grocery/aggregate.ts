@@ -240,7 +240,13 @@ export function buildLinkedShopItems(
     };
   });
 
-  return results.sort((a, b) => {
+  return sortShopItems(results);
+}
+
+export function sortShopItems<T extends AggregatedIngredient>(
+  items: readonly T[],
+): T[] {
+  return [...items].sort((a, b) => {
     const nameA = a.alternatives?.[0]?.displayName ?? a.displayName;
     const nameB = b.alternatives?.[0]?.displayName ?? b.displayName;
     return (
@@ -250,7 +256,7 @@ export function buildLinkedShopItems(
   });
 }
 
-export function filterShopItemsByQuery<T extends LinkedShopItem>(
+export function filterShopItemsByQuery<T extends AggregatedIngredient>(
   items: readonly T[],
   rawQuery: string,
 ): T[] {

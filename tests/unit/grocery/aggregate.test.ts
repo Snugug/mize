@@ -247,5 +247,27 @@ describe('grocery partial-check aggregation, extra ingredients, and meal/recipe 
     ]);
     expect(filterShopItemsByQuery(unfiltered, 'olive oil')).toHaveLength(1);
     expect(filterShopItemsByQuery(unfiltered, 'meal a')).toHaveLength(0);
+
+    // Works on plain AggregatedIngredient lists too (e.g. Recipe Shop view)
+    const plainItems = unfiltered.map(
+      ({
+        canonicalKey,
+        displayName,
+        segments,
+        amountSummary,
+        notes,
+        sources,
+        alternatives,
+      }) => ({
+        canonicalKey,
+        displayName,
+        segments,
+        amountSummary,
+        notes,
+        sources,
+        alternatives,
+      }),
+    );
+    expect(filterShopItemsByQuery(plainItems, 'rigatoni')).toHaveLength(1);
   });
 });

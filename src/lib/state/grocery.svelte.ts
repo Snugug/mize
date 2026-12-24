@@ -168,23 +168,24 @@ export async function setMealIncludedInGroceryList(
 }
 
 /**
- * Replace the global grocery list's open-list extra ingredients with parsed lines,
- * preserving checked state for canonical keys that remain in the list.
+ * Append parsed extra ingredients to the global grocery list, preserving existing
+ * added items and unchecking any canonical keys that were just re-added.
  */
-export async function setExtraGroceryIngredients(rawText: string): Promise<void> {
+export async function addExtraGroceryIngredients(rawText: string): Promise<void> {
   if (!cookbook.ready) await ensureCookbookLoaded();
+
+  const parsed = parseIngredientBlock(rawText).filter(
+    (item) => item.canonicalKey.length > 0,
+  );
+  if (parsed.length === 0) return;
 
   const copy = structuredClone($state.snapshot(cookbook.grocery));
   const prev = resolveExtraIngredients(copy);
-  const existingIds = prev.ingredients.map((i) => i.id);
-  const parsed = parseIngredientBlock(rawText, existingIds).filter(
-    (item) => item.canonicalKey.length > 0,
-  );
-  const validKeys = getItemsCanonicalKeys(parsed);
+  const addedKeys = getItemsCanonicalKeys(parsed);
 
-  copy.extraIngredients = parsed;
-  copy.extraCheckedShopKeys = prev.checkedShopKeys.filter((k) =>
-    validKeys.has(k),
+  copy.extraIngredients = [...prev.ingredients, ...parsed];
+  copy.extraCheckedShopKeys = prev.checkedShopKeys.filter(
+    (k) => !addedKeys.has(k),
   );
   copy.manualItems = [];
   await saveGrocery(copy);

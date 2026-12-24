@@ -18,8 +18,8 @@
   import CookTable from '$components/recipe/CookTable.svelte';
   import RecipeHero from '$components/recipe/RecipeHero.svelte';
   import RecipeHeroActions from '$components/recipe/RecipeHeroActions.svelte';
+  import RecipeShopSection from '$components/recipe/RecipeShopSection.svelte';
   import RecipeToolbar from '$components/recipe/RecipeToolbar.svelte';
-  import ShopList from '$components/recipe/ShopList.svelte';
 
   interface Props {
     recipeId: string;
@@ -93,10 +93,6 @@
       : getRecipeShopCheckedKeys(recipeId, checkedShopKeys),
   );
   const effectiveCheckedShopKeys = $derived(shopLink.checkedKeys);
-  const effectiveCheckedSet = $derived(new Set(effectiveCheckedShopKeys));
-  const hasShopProgress = $derived(
-    shopItems.some((i) => effectiveCheckedSet.has(i.canonicalKey)),
-  );
 
   $effect(() => {
     const key = sessionKey;
@@ -228,7 +224,6 @@
       scale={activeScale}
       yieldSpec={recipe.yield}
       {hasCookProgress}
-      {hasShopProgress}
       onModeChange={switchMode}
       onScaleChange={handleScaleChange}
       onResetProgress={() => {
@@ -236,7 +231,6 @@
         checkedGroupIds = [];
         persistSession();
       }}
-      onResetShop={() => void handleShopReset()}
     >
       {#snippet embeddedTitle()}
         <h2 class="embedded-title">
@@ -268,10 +262,10 @@
       </div>
     {:else}
       <div role="tabpanel" aria-labelledby="tab-shop">
-        <ShopList
+        <RecipeShopSection
+          recipeId={recipe.id}
           items={shopItems}
           checkedKeys={effectiveCheckedShopKeys}
-          showBar={false}
           onToggle={(key) => void handleShopToggle(key)}
           onReset={() => void handleShopReset()}
         />
