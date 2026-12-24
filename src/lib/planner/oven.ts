@@ -116,6 +116,7 @@ export function resolveOvenConflicts(
     if (step.conflict?.kind === 'oven-temp') {
       step.conflict = undefined;
     }
+    step.reasons = step.reasons.filter((r) => r.kind !== 'oven-shared');
 
     let passes = 0;
     while (passes < 6) {

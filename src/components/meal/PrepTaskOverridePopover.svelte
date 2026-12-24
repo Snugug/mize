@@ -25,7 +25,7 @@
   let open = $state(false);
 
   const dayChoices = $derived.by(() => {
-    const earliest = Math.min(-3, task.dayOffset);
+    const earliest = Math.max(-5, Math.min(-3, task.allowedDayRange[0], task.dayOffset));
     const list: number[] = [];
     for (let d = earliest; d <= 0; d += 1) list.push(d);
     return list;

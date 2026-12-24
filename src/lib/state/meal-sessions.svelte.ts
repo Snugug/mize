@@ -61,6 +61,7 @@ export function isGroupComplete(
 export class MealSessionsController {
   sessionsByRecipe = $state<Record<string, CookSessionRecord>>({});
   private writeChains = new Map<string, Promise<void>>();
+  private localVersions = new Map<string, number>();
   private loadToken = 0;
 
   async load(mealId: string, recipeIds: string[]): Promise<void> {
@@ -69,6 +70,9 @@ export class MealSessionsController {
       this.sessionsByRecipe = {};
       return;
     }
+    const versionSnapshot = new Map(
+      recipeIds.map((rid) => [rid, this.localVersions.get(rid) ?? 0]),
+    );
     const pairs = await Promise.all(
       recipeIds.map(async (rid) => {
         const saved = await database.getSession(`meal:${mealId}:${rid}`);
@@ -78,12 +82,19 @@ export class MealSessionsController {
     if (token !== this.loadToken) return;
     const next: Record<string, CookSessionRecord> = {};
     for (const [rid, rec] of pairs) {
-      if (rec) next[rid] = rec;
+      // Preserve any optimistic local mutation made while this IDB read was in flight
+      if ((this.localVersions.get(rid) ?? 0) !== (versionSnapshot.get(rid) ?? 0)) {
+        const current = this.sessionsByRecipe[rid];
+        if (current) next[rid] = current;
+      } else if (rec) {
+        next[rid] = rec;
+      }
     }
     this.sessionsByRecipe = next;
   }
 
   syncFromRecipeView(recipeId: string, session: CookSessionRecord): void {
+    this.localVersions.set(recipeId, (this.localVersions.get(recipeId) ?? 0) + 1);
     this.sessionsByRecipe = {
       ...this.sessionsByRecipe,
       [recipeId]: {
@@ -120,6 +131,7 @@ export class MealSessionsController {
       updatedAt: Date.now(),
     };
     updater(next);
+    this.localVersions.set(recipeId, (this.localVersions.get(recipeId) ?? 0) + 1);
     this.sessionsByRecipe = {
       ...this.sessionsByRecipe,
       [recipeId]: next,

@@ -51,9 +51,13 @@
       );
   });
 
+  const sessionLoadKey = $derived(
+    `${meal?.id ?? ''}|${resolvedItems.map((i) => i.recipe.id).join(',')}`,
+  );
+
   $effect(() => {
-    const mId = meal?.id ?? '';
-    const ids = resolvedItems.map((i) => i.recipe.id);
+    const [mId, idList] = sessionLoadKey.split('|');
+    const ids = idList ? idList.split(',').filter(Boolean) : [];
     void sessions.load(mId, ids);
   });
 
@@ -77,6 +81,7 @@
 
   let mode = $state<'cook' | 'shop' | 'plan'>('cook');
   let selectedRecipeId = $state<string | undefined>(undefined);
+  let lastAppliedInitialRecipeId = $state<string | undefined>(undefined);
   let pickerOpen = $state(false);
 
   $effect(() => {
@@ -86,8 +91,10 @@
   $effect(() => {
     if (
       initialRecipeId &&
+      initialRecipeId !== lastAppliedInitialRecipeId &&
       resolvedItems.some((i) => i.recipe.id === initialRecipeId)
     ) {
+      lastAppliedInitialRecipeId = initialRecipeId;
       selectedRecipeId = initialRecipeId;
       return;
     }

@@ -82,12 +82,21 @@ function sortDayZeroTasks(tasks: PrepTask[]): PrepTask[] {
 }
 
 function sortEarlierDayTasks(tasks: PrepTask[]): PrepTask[] {
+  const maxWaitByRecipe = new Map<string, number>();
+  for (const t of tasks) {
+    const wait = t.inactiveMinutes + t.restMinutes;
+    const prev = maxWaitByRecipe.get(t.recipeId) ?? 0;
+    if (wait > prev) maxWaitByRecipe.set(t.recipeId, wait);
+  }
   return [...tasks].sort((a, b) => {
-    const aWait = a.inactiveMinutes + a.restMinutes;
-    const bWait = b.inactiveMinutes + b.restMinutes;
-    if (a.recipeId === b.recipeId) return a.groupIndex - b.groupIndex;
-    if (aWait !== bWait) return bWait - aWait;
-    return a.recipeName.localeCompare(b.recipeName);
+    const wa = maxWaitByRecipe.get(a.recipeId) ?? 0;
+    const wb = maxWaitByRecipe.get(b.recipeId) ?? 0;
+    if (wa !== wb) return wb - wa;
+    const nameCmp = a.recipeName.localeCompare(b.recipeName);
+    if (nameCmp !== 0) return nameCmp;
+    const idCmp = a.recipeId.localeCompare(b.recipeId);
+    if (idCmp !== 0) return idCmp;
+    return a.groupIndex - b.groupIndex;
   });
 }
 
@@ -119,11 +128,26 @@ function buildDayZeroWindows(tasks: PrepTask[], serveTime?: string): PrepWindow[
 }
 
 function buildEarlierDayWindows(dayOffset: number, tasks: PrepTask[]): PrepWindow[] {
+  const lastLongWaitIdxByRecipe = new Map<string, number>();
+  for (const t of tasks) {
+    if (t.inactiveMinutes + t.restMinutes >= 240) {
+      const prev = lastLongWaitIdxByRecipe.get(t.recipeId) ?? -1;
+      if (t.groupIndex > prev) lastLongWaitIdxByRecipe.set(t.recipeId, t.groupIndex);
+    }
+  }
+
+  // Keep prerequisites (groupIndex <= lastLongWaitIdx) with their overnight wait step
   const longWaits = sortEarlierDayTasks(
-    tasks.filter((t) => t.inactiveMinutes + t.restMinutes >= 240),
+    tasks.filter((t) => {
+      const maxIdx = lastLongWaitIdxByRecipe.get(t.recipeId);
+      return maxIdx !== undefined && t.groupIndex <= maxIdx;
+    }),
   );
   const prepAhead = sortEarlierDayTasks(
-    tasks.filter((t) => t.inactiveMinutes + t.restMinutes < 240),
+    tasks.filter((t) => {
+      const maxIdx = lastLongWaitIdxByRecipe.get(t.recipeId);
+      return maxIdx === undefined || t.groupIndex > maxIdx;
+    }),
   );
 
   if (longWaits.length > 0 && prepAhead.length > 0) {

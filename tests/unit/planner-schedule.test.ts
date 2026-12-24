@@ -393,4 +393,54 @@ describe('meal prep planner schedule & mutations', () => {
     expect(normalizeMealPlan('corrupt')).toEqual({});
     expect(normalizeMealPlan({ strategy: 'bad', overrides: null })).toEqual({});
   });
+
+  it('keeps prerequisite steps ahead of overnight waits on earlier days and respects upstream pins', () => {
+    const marinated = makeRecipe('r-mar', 'Marinated Chicken', [
+      makeGroup('g-mix', 'Whisk Marinade', 'Whisk garlic, lemon, and herbs for 5 minutes.'),
+      makeGroup(
+        'g-soak',
+        'Marinate Overnight',
+        'Coat chicken and refrigerate overnight.',
+      ),
+      makeGroup('g-grill', 'Grill', 'Grill 15 minutes and serve immediately.'),
+    ]);
+
+    const plan = buildPrepPlan({
+      items: [
+        { recipe: marinated, scale: 1 },
+        { recipe: pie, scale: 1 },
+      ],
+    });
+    const dayBefore = plan.days.find((d) => d.dayOffset === -1)!;
+    const waitWin = dayBefore.windows.find((w) => w.id === 'day-1:wait')!;
+    const ids = waitWin.tasks.map((t) => t.id);
+    // Prerequisite Whisk Marinade must appear BEFORE Marinate Overnight in the same window
+    expect(ids.indexOf('r-mar:g-mix')).toBeGreaterThanOrEqual(0);
+    expect(ids.indexOf('r-mar:g-mix')).toBeLessThan(ids.indexOf('r-mar:g-soak'));
+
+    // Upstream pin to Day 0 is not silently moved earlier by unpinned downstream wait
+    const pinnedPlan = buildPrepPlan({
+      items: [{ recipe: marinated, scale: 1 }],
+      plan: { overrides: { 'r-mar:g-mix': { dayOffset: 0 } } },
+    });
+    const pinnedTasks = pinnedPlan.days.flatMap((d) => d.windows.flatMap((w) => w.tasks));
+    expect(pinnedTasks.find((t) => t.id === 'r-mar:g-mix')?.dayOffset).toBe(0);
+    expect(pinnedTasks.find((t) => t.id === 'r-mar:g-soak')?.dayOffset).toBe(0);
+
+    // Pulling a sibling from Day 0 (with minutesBeforeServe) to Day -1 strips stale Day-0 time
+    let meal: MealRecord = {
+      id: 'm2',
+      updatedAt: 1,
+      name: 'Meal',
+      items: [{ recipeId: gratin.id, scale: 1, addedAt: 1 }],
+      checkedShopKeys: [],
+      plan: {
+        overrides: {
+          'r-gratin:g-slice': { dayOffset: 0, minutesBeforeServe: 90 },
+        },
+      },
+    };
+    meal = setMealOverride(meal, gratin, 'r-gratin:g-bake', { dayOffset: -1 });
+    expect(meal.plan?.overrides?.['r-gratin:g-slice']).toEqual({ dayOffset: -1 });
+  });
 });

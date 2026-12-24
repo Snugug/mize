@@ -69,7 +69,7 @@
     </summary>
 
     <div class="rail-body">
-      <div class="rail-actions" role="toolbar" aria-label="Meal actions">
+      <div class="rail-actions" role="group" aria-label="Meal actions">
         <div class="rail-actions-top">
           <button
             type="button"

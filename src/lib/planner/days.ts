@@ -13,14 +13,33 @@ function clampDay(day: number): number {
   return Math.max(MIN_DAY_OFFSET, Math.min(0, Math.round(day)));
 }
 
-function enforceMonotonicity(steps: ScheduledStep[]): void {
-  // Backward pass: ensure prerequisites occur on or before dependents
-  for (let i = steps.length - 2; i >= 0; i -= 1) {
-    if (steps[i].dayOffset > steps[i + 1].dayOffset) {
-      steps[i].dayOffset = steps[i + 1].dayOffset;
+function maxUpstreamPinnedDay(steps: ScheduledStep[], idx: number): number | undefined {
+  let maxPinned: number | undefined;
+  for (let j = 0; j < idx; j += 1) {
+    if (steps[j].pinnedDay) {
+      maxPinned =
+        maxPinned === undefined
+          ? steps[j].dayOffset
+          : Math.max(maxPinned, steps[j].dayOffset);
     }
   }
-  // Forward pass: ensure dependents occur on or after prerequisites
+  return maxPinned;
+}
+
+function enforceMonotonicity(steps: ScheduledStep[]): void {
+  // Backward pass: pull unpinned prerequisites earlier first; only move pinned if both pinned
+  for (let i = steps.length - 2; i >= 0; i -= 1) {
+    if (steps[i].dayOffset > steps[i + 1].dayOffset) {
+      if (!steps[i].pinnedDay) {
+        steps[i].dayOffset = steps[i + 1].dayOffset;
+      } else if (!steps[i + 1].pinnedDay) {
+        steps[i + 1].dayOffset = steps[i].dayOffset;
+      } else {
+        steps[i].dayOffset = steps[i + 1].dayOffset;
+      }
+    }
+  }
+  // Forward pass: push dependents later if earlier step is later
   for (let i = 1; i < steps.length; i += 1) {
     if (steps[i].dayOffset < steps[i - 1].dayOffset) {
       steps[i].dayOffset = steps[i - 1].dayOffset;
@@ -72,7 +91,10 @@ export function assignStepDays(
       const step = steps[i];
       const nextDay = i + 1 < steps.length ? steps[i + 1].dayOffset : 0;
       if (step.requiredDaysBefore > 0 && !step.pinnedDay) {
-        const target = clampDay(nextDay - step.requiredDaysBefore);
+        const minAllowed = maxUpstreamPinnedDay(steps, i);
+        const rawTarget = clampDay(nextDay - step.requiredDaysBefore);
+        const target =
+          minAllowed !== undefined ? Math.max(rawTarget, minAllowed) : rawTarget;
         if (target < step.dayOffset) {
           step.dayOffset = target;
         }
@@ -133,13 +155,7 @@ export function assignStepDays(
 
       if (isInferred && !allowInferredSpread) continue;
 
-      // Respect any downstream pinned step that stays on Day 0? Moving an earlier step to Day -1
-      // is valid (step[i].day <= step[i+1].day). Only avoid moving if an UPSTREAM step is pinned to Day 0.
-      const upstreamPinnedDay0 = steps
-        .slice(0, i)
-        .some((prev) => prev.pinnedDay && prev.dayOffset === 0);
-      if (upstreamPinnedDay0) continue;
-
+      const minAllowed = maxUpstreamPinnedDay(steps, i);
       let targetDay = -1;
       if (
         step.maxMakeAheadDays >= 2 &&
@@ -147,6 +163,10 @@ export function assignStepDays(
       ) {
         targetDay = -2;
       }
+      if (minAllowed !== undefined) {
+        targetDay = Math.max(targetDay, minAllowed);
+      }
+      if (targetDay >= 0) continue;
 
       step.dayOffset = targetDay;
       earlierDayActive.set(

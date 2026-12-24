@@ -72,9 +72,13 @@ export function setMealOverride(
           const sib = overrides[siblingKey];
           if (!sib || sib.dayOffset === undefined) continue;
           if (i < targetIdx && sib.dayOffset > override.dayOffset) {
-            overrides[siblingKey] = { ...sib, dayOffset: override.dayOffset };
+            const nextSib: MealStepOverride = { ...sib, dayOffset: override.dayOffset };
+            if (override.dayOffset < 0) delete nextSib.minutesBeforeServe;
+            overrides[siblingKey] = nextSib;
           } else if (i > targetIdx && sib.dayOffset < override.dayOffset) {
-            overrides[siblingKey] = { ...sib, dayOffset: override.dayOffset };
+            const nextSib: MealStepOverride = { ...sib, dayOffset: override.dayOffset };
+            if (override.dayOffset < 0) delete nextSib.minutesBeforeServe;
+            overrides[siblingKey] = nextSib;
           }
         }
       }

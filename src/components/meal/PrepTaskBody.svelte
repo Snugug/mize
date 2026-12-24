@@ -80,6 +80,7 @@
                 <label class="check-row">
                   <input
                     type="checkbox"
+                    name={`prep-ing-${row.id}`}
                     checked={row.checked}
                     onchange={() => onToggleIngredient(row.id)}
                   />
@@ -104,6 +105,7 @@
                 <label class="check-row">
                   <input
                     type="checkbox"
+                    name={`prep-step-${step.key}`}
                     checked={step.checked}
                     onchange={() => onToggleProcedureLine(step.key)}
                   />

@@ -113,19 +113,15 @@ function extractOvenTemp(procedure: string, hasOvenEquip: boolean): number | und
 
 function extractResources(
   procedure: string,
-  recipeEquipment: string[],
   ovenTempF?: number,
 ): ResourceTag[] {
   const set = new Set<ResourceTag>();
-  const equipJoined = recipeEquipment.join(' ').toLowerCase();
 
   if (BROILER_RE.test(procedure)) set.add('broiler');
   if (ovenTempF !== undefined || OVEN_CLAUSE_RE.test(procedure)) set.add('oven');
   if (STOVETOP_RE.test(procedure)) set.add('stovetop');
   if (GRILL_RE.test(procedure)) set.add('grill');
-  if (SLOW_COOKER_RE.test(procedure) || SLOW_COOKER_RE.test(equipJoined)) {
-    if (SLOW_COOKER_RE.test(procedure)) set.add('slow-cooker');
-  }
+  if (SLOW_COOKER_RE.test(procedure)) set.add('slow-cooker');
   if (PRESSURE_COOKER_RE.test(procedure)) set.add('pressure-cooker');
   if (STAND_MIXER_RE.test(procedure)) set.add('stand-mixer');
 
@@ -221,7 +217,7 @@ export function analyzeRecipeSteps(
     const serveImmediately = SERVE_IMMEDIATELY_RE.test(stepText);
     const hasHeatVerb = HEAT_VERB_RE.test(stepText);
     const ovenTempF = extractOvenTemp(group.procedure, hasOvenEquip);
-    const resources = extractResources(group.procedure, recipe.equipment, ovenTempF);
+    const resources = extractResources(group.procedure, ovenTempF);
 
     const waitSchedule = Math.max(dur.inactiveMinutes, dur.restMinutes);
     const requiredDaysBefore =

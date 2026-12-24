@@ -84,6 +84,7 @@
       <input
         bind:this={checkEl}
         type="checkbox"
+        name={`task-done-${task.id}`}
         checked={progress.allDone}
         aria-label={`Mark ${task.recipeName} — ${task.title} complete`}
         onchange={() =>
@@ -209,6 +210,12 @@
     color: var(--accent);
   }
 
+  .task-toggle:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: -2px;
+    box-shadow: none;
+  }
+
   .chev {
     display: inline-grid;
     place-items: center;
@@ -257,8 +264,10 @@
   }
 
   .step-frac {
-    font-size: 0.74rem;
+    font-size: 0.76rem;
     color: var(--ink-muted);
+    font-variant-numeric: lining-nums tabular-nums;
+    font-feature-settings: 'lnum' 1, 'tnum' 1;
   }
 
   .task-title {

@@ -26,7 +26,7 @@ function createReheatTask(
     groupId: step.groupId,
     groupIndex: step.groupIndex,
     scale: step.scale,
-    title: `Warm / reheat ${step.recipeName}`,
+    title: 'Warm / reheat before serving',
     syntheticInstruction: `Warm ${step.recipeName} through before serving.`,
     dayOffset: 0,
     startMinutesBeforeServe: startMin,

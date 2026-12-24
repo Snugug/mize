@@ -13,7 +13,13 @@
 
   const { serveDate, serveTime, onChange }: Props = $props();
 
+  let dateInputEl = $state<HTMLInputElement>();
   const hasValue = $derived(Boolean(serveDate || serveTime));
+
+  function handleClear(): void {
+    onChange({ serveDate: '', serveTime: '' });
+    dateInputEl?.focus();
+  }
 </script>
 
 <div class="dt-bar" role="group" aria-label="Meal date and time">
@@ -23,6 +29,7 @@
     </span>
     <span class="sr-only">Serve date</span>
     <input
+      bind:this={dateInputEl}
       type="date"
       name="serveDate"
       class="dt-input tabular"
@@ -55,7 +62,7 @@
     aria-label="Clear date and time"
     title="Clear date and time"
     disabled={!hasValue}
-    onclick={() => onChange({ serveDate: '', serveTime: '' })}
+    onclick={handleClear}
   >
     <Icon name="close" size={16} />
   </button>
@@ -101,11 +108,11 @@
   }
 
   .dt-date {
-    inline-size: 10.75rem;
+    inline-size: 11.5rem;
   }
 
   .dt-time {
-    inline-size: 8.5rem;
+    inline-size: 9.75rem;
   }
 
   .dt-icon {
@@ -134,11 +141,6 @@
   .dt-input:focus-visible {
     outline: none;
     box-shadow: none;
-  }
-
-  .dt-clear {
-    min-inline-size: 2.5rem;
-    min-block-size: 2.5rem;
   }
 
   .dt-clear:disabled {

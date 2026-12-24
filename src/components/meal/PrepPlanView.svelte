@@ -51,6 +51,8 @@
 
   let planRoot = $state<HTMLElement>();
   let resetBtn = $state<HTMLButtonElement>();
+  let autoBtn = $state<HTMLButtonElement>();
+  let simpleBtn = $state<HTMLButtonElement>();
 
   const checkedSynSet = $derived(new Set(checkedSyntheticIds));
 
@@ -72,6 +74,11 @@
     const firstTune = planRoot?.querySelector<HTMLButtonElement>('[data-task-tune]');
     (firstTune ?? resetBtn)?.focus();
   }
+  async function handleResetPlan(): Promise<void> {
+    onResetPlan();
+    await tick();
+    (plan.strategy === 'auto' ? autoBtn : simpleBtn)?.focus();
+  }
 </script>
 
 <div class="plan-wrap" bind:this={planRoot}>
@@ -79,8 +86,21 @@
     <h2 class="plan-title">Prep Plan</h2>
 
     <div class="plan-controls">
+      <button
+        bind:this={resetBtn}
+        type="button"
+        class="btn btn-ghost btn-icon reset-btn"
+        aria-label="Reset schedule adjustments"
+        title="Reset schedule adjustments"
+        disabled={plan.overrideCount === 0}
+        onclick={handleResetPlan}
+      >
+        <Icon name="reset" size={17} />
+      </button>
+
       <div class="seg-group" role="group" aria-label="Schedule mode">
         <button
+          bind:this={autoBtn}
           type="button"
           class="seg-btn"
           aria-pressed={plan.strategy === 'auto'}
@@ -89,6 +109,7 @@
           Auto
         </button>
         <button
+          bind:this={simpleBtn}
           type="button"
           class="seg-btn"
           aria-pressed={plan.strategy === 'conservative'}
@@ -97,18 +118,6 @@
           Simple
         </button>
       </div>
-
-      <button
-        bind:this={resetBtn}
-        type="button"
-        class="btn btn-ghost btn-icon reset-btn"
-        aria-label="Reset schedule adjustments"
-        title="Reset schedule adjustments"
-        disabled={plan.overrideCount === 0}
-        onclick={onResetPlan}
-      >
-        <Icon name="reset" size={17} />
-      </button>
     </div>
   </div>
 

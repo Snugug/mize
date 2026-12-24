@@ -179,6 +179,8 @@
     font-size: 0.84rem;
     font-weight: var(--font-body-bold-weight);
     color: var(--spine-gold-bright);
+    font-variant-numeric: lining-nums tabular-nums;
+    font-feature-settings: 'lnum' 1, 'tnum' 1;
   }
 
   .stat-sep {
