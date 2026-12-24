@@ -2,6 +2,7 @@
  * Central reactive Svelte 5 store backed by the native IndexedDB Worker.
  */
 import { database } from '$lib/db/client';
+import { pruneMealPlan } from '$lib/planner';
 import type { ImageRecord, MealRecord, RecipeRecord } from '$lib/types';
 
 export const cookbook = $state<{
@@ -150,10 +151,11 @@ export async function toggleRecipeInMeal(
   } else {
     plain.items = [...plain.items, { recipeId, scale, addedAt: Date.now() }];
   }
-  plain.updatedAt = Date.now();
-  await database.putMeal(plain);
+  const pruned = exists ? pruneMealPlan(plain, cookbook.recipes) : plain;
+  pruned.updatedAt = Date.now();
+  await database.putMeal(pruned);
   await loadCookbook();
-  return { added: !exists, mealName: plain.name };
+  return { added: !exists, mealName: pruned.name };
 }
 
 export async function createMealWithRecipe(

@@ -79,13 +79,33 @@ export interface MealRecipeEntry {
   addedAt: number;
 }
 
+export type PrepStrategy = 'auto' | 'conservative';
+
+export interface MealStepOverride {
+  /** Pinned day offset relative to serve day: 0 = Day of, -1 = Day before, -2 = 2 days before. */
+  dayOffset?: number;
+  /** Pinned Day-of start offset in minutes before serve (e.g. 120 = 2 hr before). */
+  minutesBeforeServe?: number;
+  /** Suppresses a synthetic reminder task (e.g. auto-generated reheat step). */
+  dismissed?: boolean;
+}
+
+export interface MealPlanConfig {
+  strategy?: PrepStrategy;
+  overrides?: Record<string, MealStepOverride>;
+  checkedSyntheticIds?: string[];
+}
+
 export interface MealRecord {
   id: string;
   updatedAt: number;
   deletedAt?: number;
   name: string;
+  serveDate?: string;
+  serveTime?: string;
   items: MealRecipeEntry[];
   checkedShopKeys: string[];
+  plan?: MealPlanConfig;
 }
 
 export interface CookSessionRecord {

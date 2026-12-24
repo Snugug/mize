@@ -8,7 +8,12 @@ export type Route =
   | { name: 'recipe-detail'; id: string; mode: 'cook' | 'shop' }
   | { name: 'recipe-edit'; id: string }
   | { name: 'meals' }
-  | { name: 'meal-detail'; id: string; mode: 'cook' | 'shop'; recipeId?: string }
+  | {
+      name: 'meal-detail';
+      id: string;
+      mode: 'cook' | 'shop' | 'plan';
+      recipeId?: string;
+    }
   | { name: 'sync'; code: string };
 
 const BASE = (import.meta.env.BASE_URL || '/').replace(/\/+$/, '');
@@ -52,7 +57,9 @@ export function parseLocation(pathname: string, search = ''): Route {
     return { name: 'meals' };
   }
   if (segments[0] === 'meal' && segments[1]) {
-    const mode = params.get('mode') === 'shop' ? 'shop' : 'cook';
+    const rawMode = params.get('mode');
+    const mode =
+      rawMode === 'shop' ? 'shop' : rawMode === 'plan' ? 'plan' : 'cook';
     const recipeId = params.get('r') ?? undefined;
     return {
       name: 'meal-detail',

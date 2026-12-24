@@ -32,6 +32,13 @@
 import photoCameraSvg from '@material-symbols/svg-400/rounded/photo_camera.svg?raw';
 import starFillSvg from '@material-symbols/svg-400/rounded/star-fill.svg?raw';
 import refreshSvg from '@material-symbols/svg-400/rounded/refresh.svg?raw';
+import checklistSvg from '@material-symbols/svg-400/rounded/checklist.svg?raw';
+import checklistFillSvg from '@material-symbols/svg-400/rounded/checklist-fill.svg?raw';
+import calendarTodaySvg from '@material-symbols/svg-400/rounded/calendar_today.svg?raw';
+import scheduleSvg from '@material-symbols/svg-400/rounded/schedule.svg?raw';
+import tuneSvg from '@material-symbols/svg-400/rounded/tune.svg?raw';
+import ovenSvg from '@material-symbols/svg-400/rounded/oven.svg?raw';
+import warningSvg from '@material-symbols/svg-400/rounded/warning.svg?raw';
 
   export type IconName =
     | 'book'
@@ -63,7 +70,14 @@ import refreshSvg from '@material-symbols/svg-400/rounded/refresh.svg?raw';
     | 'flame'
     | 'camera'
     | 'star'
-    | 'refresh';
+    | 'refresh'
+    | 'checklist'
+    | 'checklist-filled'
+    | 'calendar'
+    | 'schedule'
+    | 'tune'
+    | 'oven'
+    | 'warning';
 
   interface Props {
     name: IconName;
@@ -113,6 +127,13 @@ import refreshSvg from '@material-symbols/svg-400/rounded/refresh.svg?raw';
     camera: photoCameraSvg,
     star: starFillSvg,
     refresh: refreshSvg,
+    checklist: checklistSvg,
+    'checklist-filled': checklistFillSvg,
+    calendar: calendarTodaySvg,
+    schedule: scheduleSvg,
+    tune: tuneSvg,
+    oven: ovenSvg,
+    warning: warningSvg,
   };
 </script>
 

@@ -1,0 +1,200 @@
+import { describe, expect, it } from 'vitest';
+import { parseIngredientBlock, parseProcedureTimes } from '$lib/nlp';
+import { analyzeRecipeSteps } from '$lib/planner/extract';
+import type { RecipeGroup, RecipeRecord } from '$lib/types';
+
+function makeGroup(
+  id: string,
+  opts: {
+    title?: string;
+    ingredients?: string;
+    procedure?: string;
+    times?: RecipeGroup['times'];
+    makeAhead?: RecipeGroup['makeAhead'];
+  },
+): RecipeGroup {
+  const procedure = opts.procedure ?? '';
+  return {
+    id,
+    title: opts.title,
+    ingredients: parseIngredientBlock(opts.ingredients ?? ''),
+    procedure,
+    times: opts.times ?? parseProcedureTimes(procedure),
+    makeAhead: opts.makeAhead,
+  };
+}
+
+function makeRecipe(
+  id: string,
+  name: string,
+  groups: RecipeGroup[],
+  equipment: string[] = [],
+): RecipeRecord {
+  return {
+    id,
+    updatedAt: 1,
+    name,
+    source: '',
+    yield: { min: 4, unit: 'servings' },
+    difficulty: 'medium',
+    equipment,
+    rating: 0,
+    favorite: false,
+    groups,
+  };
+}
+
+describe('planner culinary signal extraction & estimation', () => {
+  it('marks multi-day inactive waits as required and widens maxMakeAheadDays from range max', () => {
+    const recipe = makeRecipe('r-turkey', 'Dry-Brined Turkey', [
+      makeGroup('g1', {
+        title: 'Dry Brine',
+        ingredients: '12 lb turkey\n3 tbsp kosher salt',
+        procedure:
+          'Pat dry, rub with salt, and refrigerate uncovered for 24 hours to 3 days.',
+      }),
+      makeGroup('g2', {
+        title: 'Roast',
+        procedure: 'Roast at 325°F for 2 hours 30 minutes. Rest 30 minutes before carving.',
+      }),
+    ]);
+
+    const steps = analyzeRecipeSteps(recipe, 1, 'auto');
+    expect(steps[0].requiredDaysBefore).toBe(1);
+    expect(steps[0].makeAheadSource).toBe('required');
+    expect(steps[0].maxMakeAheadDays).toBeGreaterThanOrEqual(3);
+    expect(steps[1].ovenTempF).toBe(325);
+    expect(steps[1].resources).toContain('oven');
+    expect(steps[1].holdMinutes).toBeGreaterThanOrEqual(30);
+  });
+
+  it('distinguishes mandatory overnight waits from optional "can be made the night before"', () => {
+    const mandatory = makeRecipe('r-oats', 'Overnight Oats', [
+      makeGroup('g1', {
+        ingredients: '1 cup oats\n1 cup milk',
+        procedure: 'Stir together and refrigerate overnight.',
+      }),
+    ]);
+    const optional = makeRecipe('r-sauce', 'Cranberry Sauce', [
+      makeGroup('g1', {
+        ingredients: '12 oz cranberries\n1 cup sugar',
+        procedure:
+          'Simmer 15 minutes until burst. Can be made the night before and chilled.',
+      }),
+    ]);
+
+    const mandatoryStep = analyzeRecipeSteps(mandatory, 1, 'conservative')[0];
+    expect(mandatoryStep.implicitOvernight).toBe(true);
+    expect(mandatoryStep.requiredDaysBefore).toBe(1);
+
+    const optionalStep = analyzeRecipeSteps(optional, 1, 'conservative')[0];
+    expect(optionalStep.implicitOvernight).toBe(false);
+    expect(optionalStep.requiredDaysBefore).toBe(0);
+    expect(optionalStep.makeAheadSource).toBe('explicit');
+    expect(optionalStep.maxMakeAheadDays).toBeGreaterThanOrEqual(1);
+  });
+
+  it('extracts explicit make-ahead days from prose and schema hook', () => {
+    const recipe = makeRecipe('r-pie', 'Apple Pie', [
+      makeGroup('g1', {
+        title: 'Pie Dough',
+        procedure: 'Pulse butter and flour. Can be made up to 3 days ahead.',
+      }),
+      makeGroup('g2', {
+        title: 'Filling',
+        procedure: 'Toss apples with spices.',
+        makeAhead: { daysAhead: 2 },
+      }),
+    ]);
+
+    const steps = analyzeRecipeSteps(recipe, 1, 'auto');
+    expect(steps[0].makeAheadSource).toBe('explicit');
+    expect(steps[0].maxMakeAheadDays).toBe(3);
+    expect(steps[1].makeAheadSource).toBe('explicit');
+    expect(steps[1].maxMakeAheadDays).toBe(2);
+  });
+
+  it('infers make-ahead for doughs/sauces/stocks in auto mode but respects serve-immediately guards', () => {
+    const pie = makeRecipe('r-pie', 'Pumpkin Pie', [
+      makeGroup('g1', {
+        title: 'Crust',
+        ingredients: '2 cups flour\n1 cup butter, cubed',
+        procedure: 'Cut butter into flour, form disk, and wrap.',
+      }),
+      makeGroup('g2', {
+        title: 'Bake',
+        procedure: 'Bake at 350° for 50 minutes. Let cool completely.',
+      }),
+    ]);
+    const salad = makeRecipe('r-salad', 'Green Salad', [
+      makeGroup('g1', {
+        title: 'Toss Salad',
+        ingredients: '6 cups greens\n2 tbsp vinaigrette',
+        procedure: 'Toss greens with vinaigrette and serve immediately.',
+      }),
+    ]);
+
+    const pieSteps = analyzeRecipeSteps(pie, 1, 'auto');
+    expect(pieSteps[0].makeAheadSource).toBe('inferred');
+    expect(pieSteps[0].maxMakeAheadDays).toBe(2);
+    expect(pieSteps[1].ovenTempF).toBe(350);
+    expect(pieSteps[1].holdMinutes).toBe(240);
+
+    const saladSteps = analyzeRecipeSteps(salad, 1, 'auto');
+    expect(saladSteps[0].makeAheadSource).toBe('none');
+    expect(saladSteps[0].holdMinutes).toBe(0);
+    expect(saladSteps[0].serveImmediately).toBe(true);
+  });
+
+  it('estimates untimed prep steps in auto mode, skips empty groups, and stays 0 in conservative mode', () => {
+    const recipe = makeRecipe('r-prep', 'Mirepoix', [
+      makeGroup('g1', {
+        title: 'Prep aromatics',
+        ingredients:
+          '2 onions, finely diced\n3 carrots, peeled and chopped\n3 stalks celery, sliced\n4 cloves garlic, minced',
+        procedure: 'Dice onions, chop carrots, slice celery, and mince garlic.',
+      }),
+      makeGroup('g2', {
+        title: 'Empty',
+        ingredients: '',
+        procedure: '',
+      }),
+    ]);
+
+    const auto1x = analyzeRecipeSteps(recipe, 1, 'auto');
+    expect(auto1x[0].estimated).toBe(true);
+    expect(auto1x[0].activeMinutes).toBeGreaterThanOrEqual(5);
+    expect(auto1x[0].activeMinutes).toBeLessThanOrEqual(25);
+    expect(auto1x[1].estimated).toBe(false);
+    expect(auto1x[1].activeMinutes).toBe(0);
+
+    const auto3x = analyzeRecipeSteps(recipe, 3, 'auto');
+    expect(auto3x[0].activeMinutes).toBeGreaterThanOrEqual(auto1x[0].activeMinutes);
+
+    const conservative = analyzeRecipeSteps(recipe, 1, 'conservative');
+    expect(conservative[0].estimated).toBe(false);
+    expect(conservative[0].activeMinutes).toBe(0);
+  });
+
+  it('extracts oven temperatures (°F, °C, bare °) while ignoring oil/internal meat temps and detecting broil', () => {
+    const recipe = makeRecipe(
+      'r-roast',
+      'Roast Pork',
+      [
+        makeGroup('g1', {
+          procedure:
+            'Heat oil to 375°F to sear pork, then roast in a 180°C oven until internal temperature reaches 205°F.',
+        }),
+        makeGroup('g2', {
+          procedure: 'Broil for 3 minutes until crisp.',
+        }),
+      ],
+      ['oven'],
+    );
+
+    const steps = analyzeRecipeSteps(recipe, 1, 'auto');
+    expect(steps[0].ovenTempF).toBe(356);
+    expect(steps[0].resources).toContain('oven');
+    expect(steps[1].resources).toContain('broiler');
+  });
+});

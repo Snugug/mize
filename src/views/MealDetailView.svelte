@@ -12,7 +12,7 @@
 
   interface Props {
     mealId: string;
-    initialMode?: 'cook' | 'shop';
+    initialMode?: 'cook' | 'shop' | 'plan';
     initialRecipeId?: string;
   }
 
@@ -108,7 +108,7 @@
   }
 
   $effect(() => {
-    mode = initialMode;
+    mode = initialMode === 'shop' ? 'shop' : 'cook';
   });
 
   $effect(() => {

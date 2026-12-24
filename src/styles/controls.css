@@ -32,6 +32,16 @@ input[type='checkbox']:not(.sr-only):checked::before {
   transform: scale(1);
 }
 
+input[type='checkbox']:not(.sr-only):indeterminate {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+input[type='checkbox']:not(.sr-only):indeterminate::before {
+  transform: scale(1);
+  clip-path: inset(40% 8% 40% 8%);
+}
+
 /* Shared button primitives with transparent borders for zero layout shift */
 .btn {
   display: inline-flex;

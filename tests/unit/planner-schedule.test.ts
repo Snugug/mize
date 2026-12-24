@@ -1,0 +1,396 @@
+import { describe, expect, it } from 'vitest';
+import { parseIngredientBlock, parseProcedureTimes } from '$lib/nlp';
+import { buildPrepPlan, normalizeMealPlan, pruneMealPlan } from '$lib/planner';
+import {
+  dismissMealSynthetic,
+  resetMealPlan,
+  setMealDateTime,
+  setMealOverride,
+  setMealStrategy,
+  toggleMealSynthetic,
+} from '$lib/planner/mutations';
+import { WINDOW_PIN_MINUTES } from '$lib/planner/windows';
+import type { MealRecord, RecipeGroup, RecipeRecord } from '$lib/types';
+
+function makeGroup(
+  id: string,
+  title: string,
+  procedure: string,
+  ingredients = '',
+): RecipeGroup {
+  return {
+    id,
+    title,
+    ingredients: parseIngredientBlock(ingredients),
+    procedure,
+    times: parseProcedureTimes(procedure),
+  };
+}
+
+function makeRecipe(
+  id: string,
+  name: string,
+  groups: RecipeGroup[],
+  equipment: string[] = [],
+): RecipeRecord {
+  return {
+    id,
+    updatedAt: 1,
+    name,
+    source: '',
+    yield: { min: 4, unit: 'servings' },
+    difficulty: 'medium',
+    equipment,
+    rating: 0,
+    favorite: false,
+    groups,
+  };
+}
+
+describe('meal prep planner schedule & mutations', () => {
+  const turkey = makeRecipe(
+    'r-turkey',
+    'Roast Turkey',
+    [
+      makeGroup(
+        'g-brine',
+        'Dry Brine',
+        'Rub with salt and refrigerate uncovered for 24 hours to 3 days.',
+        '12 lb turkey\n3 tbsp kosher salt',
+      ),
+      makeGroup(
+        'g-roast',
+        'Roast & Rest',
+        'Roast at 325°F for 2 hours 30 minutes. Rest 30 minutes before carving.',
+      ),
+    ],
+    ['oven'],
+  );
+
+  const gratin = makeRecipe(
+    'r-gratin',
+    'Potato Gratin',
+    [
+      makeGroup(
+        'g-slice',
+        'Slice & Layer',
+        'Peel and thinly slice potatoes, layer with cream for 20 minutes.',
+        '3 lb potatoes, peeled and sliced\n2 cups cream',
+      ),
+      makeGroup(
+        'g-bake',
+        'Bake Gratin',
+        'Bake at 350°F for 60 minutes until bubbling and golden.',
+      ),
+    ],
+    ['oven'],
+  );
+
+  const sprouts = makeRecipe(
+    'r-sprouts',
+    'Roasted Brussels Sprouts',
+    [
+      makeGroup(
+        'g-roast',
+        'High-Heat Roast',
+        'Toss halved sprouts with oil for 10 minutes. Roast at 425°F for 25 minutes and serve immediately.',
+        '2 lb brussels sprouts, halved',
+      ),
+    ],
+    ['oven'],
+  );
+
+  const pie = makeRecipe(
+    'r-pie',
+    'Apple Pie',
+    [
+      makeGroup(
+        'g-dough',
+        'Pie Dough',
+        'Mix flour and butter for 15 minutes. Can be made up to 3 days ahead.',
+        '2 cups flour\n1 cup butter',
+      ),
+      makeGroup(
+        'g-bake',
+        'Bake Pie',
+        'Bake at 375°F for 50 minutes. Let cool completely.',
+      ),
+    ],
+    ['oven'],
+  );
+
+  it('schedules multi-day waits, explicit/inferred make-ahead, oven conflict shifting, and synthetic reheat in auto mode', () => {
+    const plan = buildPrepPlan({
+      items: [
+        { recipe: turkey, scale: 1 },
+        { recipe: gratin, scale: 1 },
+        { recipe: sprouts, scale: 1 },
+        { recipe: pie, scale: 1 },
+      ],
+      serveDate: '2026-11-26',
+      serveTime: '18:00',
+    });
+
+    const allTasks = plan.days.flatMap((d) => d.windows.flatMap((w) => w.tasks));
+    const brineTask = allTasks.find((t) => t.id === 'r-turkey:g-brine');
+    const pieDough = allTasks.find((t) => t.id === 'r-pie:g-dough');
+    const roastTask = allTasks.find((t) => t.id === 'r-turkey:g-roast');
+    const sproutsTask = allTasks.find((t) => t.id === 'r-sprouts:g-roast');
+
+    expect(brineTask?.dayOffset).toBeLessThanOrEqual(-1);
+    expect(pieDough?.dayOffset).toBeLessThanOrEqual(-1);
+    expect(roastTask?.dayOffset).toBe(0);
+    expect(sproutsTask?.dayOffset).toBe(0);
+
+    // Date & time formatting upgraded
+    const dayZero = plan.days.find((d) => d.dayOffset === 0)!;
+    expect(dayZero.isoDate).toBe('2026-11-26');
+    expect(dayZero.relativeLabel).toBe('Day of');
+    expect(dayZero.windows.some((w) => /PM|AM/i.test(w.label))).toBe(true);
+
+    // Oven clash between 325/350/425 resolved in auto mode with oven-shifted reason
+    const shiftedOven = allTasks.filter((t) =>
+      t.reasons.some((r) => r.kind === 'oven-shifted'),
+    );
+    expect(shiftedOven.length).toBeGreaterThanOrEqual(1);
+  });
+
+  it('flags oven clash without auto-shifting in conservative mode and exposes suggested offset', () => {
+    const plan = buildPrepPlan({
+      items: [
+        { recipe: gratin, scale: 1 },
+        { recipe: sprouts, scale: 1 },
+      ],
+      plan: { strategy: 'conservative' },
+    });
+
+    const allTasks = plan.days.flatMap((d) => d.windows.flatMap((w) => w.tasks));
+    expect(allTasks.some((t) => t.conflict?.kind === 'oven-temp')).toBe(true);
+    expect(plan.conflictCount).toBeGreaterThanOrEqual(1);
+    const conflicting = allTasks.find((t) => t.conflict?.kind === 'oven-temp')!;
+    expect(conflicting.conflict?.suggestedMinutesBeforeServe).toBeGreaterThan(0);
+  });
+
+  it('marks compatible oven temperatures within 25°F as shared oven without conflict', () => {
+    const bake350 = makeRecipe('r-a', 'Dish A', [
+      makeGroup('g1', 'Bake A', 'Bake at 350°F for 40 minutes.'),
+    ]);
+    const bake375 = makeRecipe('r-b', 'Dish B', [
+      makeGroup('g1', 'Bake B', 'Bake at 375°F for 40 minutes.'),
+    ]);
+
+    const plan = buildPrepPlan({
+      items: [
+        { recipe: bake350, scale: 1 },
+        { recipe: bake375, scale: 1 },
+      ],
+    });
+    const tasks = plan.days.flatMap((d) => d.windows.flatMap((w) => w.tasks));
+    expect(plan.conflictCount).toBe(0);
+    expect(tasks.some((t) => t.reasons.some((r) => r.kind === 'oven-shared'))).toBe(
+      true,
+    );
+  });
+
+  it('serializes single-cook active work and interleaves during another dish inactive window', () => {
+    const roast = makeRecipe('r-chicken', 'Roast Chicken', [
+      makeGroup(
+        'g1',
+        'Season & Roast',
+        'Season and truss chicken for 15 minutes, then roast at 425°F for 60 minutes.',
+      ),
+    ]);
+    const salad = makeRecipe('r-chop', 'Green Salad', [
+      makeGroup(
+        'g1',
+        'Chop & Toss',
+        'Chop vegetables for 20 minutes and serve immediately.',
+      ),
+    ]);
+    const glaze = makeRecipe('r-glaze', 'Pan Glaze', [
+      makeGroup(
+        'g1',
+        'Reduce & Whisk',
+        'Whisk and reduce pan glaze actively for 15 minutes and serve immediately.',
+      ),
+    ]);
+
+    const plan = buildPrepPlan({
+      items: [
+        { recipe: roast, scale: 1 },
+        { recipe: salad, scale: 1 },
+        { recipe: glaze, scale: 1 },
+      ],
+    });
+    const tasks = plan.days.flatMap((d) => d.windows.flatMap((w) => w.tasks));
+    const saladTask = tasks.find((t) => t.id === 'r-chop:g1')!;
+    const glazeTask = tasks.find((t) => t.id === 'r-glaze:g1')!;
+
+    // Active intervals of salad & glaze must not overlap
+    const sStart = saladTask.startMinutesBeforeServe!;
+    const sEnd = sStart - saladTask.activeMinutes;
+    const gStart = glazeTask.startMinutesBeforeServe!;
+    const gEnd = gStart - glazeTask.activeMinutes;
+    expect(sStart <= gEnd || gStart <= sEnd).toBe(true);
+
+    // At least one active dish interleaves during the chicken's 60-min inactive roast
+    expect(
+      [saladTask, glazeTask].some((t) =>
+        t.reasons.some((r) => r.kind === 'interleaved'),
+      ),
+    ).toBe(true);
+  });
+
+  it('handles single-group and last-group overnight waits cleanly (Day -1)', () => {
+    const oats = makeRecipe('r-oats', 'Overnight Oats', [
+      makeGroup('g1', 'Soak', 'Combine oats and milk and refrigerate overnight.'),
+    ]);
+    const plan = buildPrepPlan({ items: [{ recipe: oats, scale: 1 }] });
+    const task = plan.days.flatMap((d) => d.windows.flatMap((w) => w.tasks))[0];
+    expect(task.dayOffset).toBe(-1);
+  });
+
+  it('emits synthetic Day-0 reheat when last hot-cooking step moves ahead and Day-0 step has no heat', () => {
+    const braise = makeRecipe('r-braise', 'Braised Short Ribs', [
+      makeGroup(
+        'g1',
+        'Braise Ribs',
+        'Braise at 325°F for 2 hours 30 minutes. Can be made 2 days ahead.',
+      ),
+      makeGroup('g2', 'Garnish', 'Top with chopped parsley.', '2 tbsp parsley, chopped'),
+    ]);
+    const plan = buildPrepPlan({
+      items: [
+        { recipe: braise, scale: 1 },
+        { recipe: sprouts, scale: 1 },
+      ],
+    });
+    const allTasks = plan.days.flatMap((d) => d.windows.flatMap((w) => w.tasks));
+    const reheat = allTasks.find((t) => t.kind === 'synthetic');
+    expect(reheat).toBeDefined();
+    expect(reheat?.id).toBe('reheat:r-braise:g1');
+    expect(reheat?.dayOffset).toBe(0);
+  });
+
+  it('enforces hard day & window overrides, dependency clamping, and synthetic dismissal', () => {
+    let meal: MealRecord = {
+      id: 'm1',
+      updatedAt: 1,
+      name: 'Dinner',
+      items: [
+        { recipeId: gratin.id, scale: 1, addedAt: 1 },
+        { recipeId: sprouts.id, scale: 1, addedAt: 2 },
+      ],
+      checkedShopKeys: [],
+    };
+
+    meal = setMealOverride(meal, gratin, 'r-gratin:g-bake', { dayOffset: -2 });
+    const plan = buildPrepPlan({
+      items: [
+        { recipe: gratin, scale: 1 },
+        { recipe: sprouts, scale: 1 },
+      ],
+      plan: meal.plan,
+    });
+    const tasks = plan.days.flatMap((d) => d.windows.flatMap((w) => w.tasks));
+    const sliceTask = tasks.find((t) => t.id === 'r-gratin:g-slice')!;
+    const bakeTask = tasks.find((t) => t.id === 'r-gratin:g-bake')!;
+    expect(bakeTask.dayOffset).toBe(-2);
+    expect(bakeTask.overridden).toBe(true);
+    expect(sliceTask.dayOffset).toBeLessThanOrEqual(-2);
+
+    // Pin Day-0 window using WINDOW_PIN_MINUTES
+    meal = setMealOverride(meal, sprouts, 'r-sprouts:g-roast', {
+      dayOffset: 0,
+      minutesBeforeServe: WINDOW_PIN_MINUTES.mid,
+    });
+    const pinnedPlan = buildPrepPlan({
+      items: [
+        { recipe: gratin, scale: 1 },
+        { recipe: sprouts, scale: 1 },
+      ],
+      plan: meal.plan,
+    });
+    const day0 = pinnedPlan.days.find((d) => d.dayOffset === 0)!;
+    const midWindow = day0.windows.find((w) => w.id === 'day0:mid');
+    expect(midWindow?.tasks.some((t) => t.id === 'r-sprouts:g-roast')).toBe(true);
+
+    // Dismiss synthetic reheat and verify overrideCount reflects it
+    meal = dismissMealSynthetic(meal, 'reheat:r-gratin:g-bake');
+    const dismissedPlan = buildPrepPlan({
+      items: [
+        { recipe: gratin, scale: 1 },
+        { recipe: sprouts, scale: 1 },
+      ],
+      plan: meal.plan,
+    });
+    expect(dismissedPlan.dismissedSyntheticIds).toContain('reheat:r-gratin:g-bake');
+    expect(dismissedPlan.overrideCount).toBeGreaterThanOrEqual(3);
+
+    // Reset clears overrides and dismissals
+    meal = resetMealPlan(meal);
+    expect(meal.plan?.overrides).toBeUndefined();
+  });
+
+  it('does not aggressively move simple 1-recipe dinners off Day 0 and handles untimed recipes cleanly', () => {
+    const simple = makeRecipe('r-simple', 'Pasta Sauce', [
+      makeGroup('g1', 'Prep', 'Dice onion and mince garlic.', '1 onion, diced\n2 cloves garlic, minced'),
+      makeGroup('g2', 'Simmer', 'Simmer tomatoes for 20 minutes.'),
+    ]);
+    const plan = buildPrepPlan({ items: [{ recipe: simple, scale: 1 }] });
+    expect(plan.days).toHaveLength(1);
+    expect(plan.days[0].dayOffset).toBe(0);
+
+    const untimed = makeRecipe('r-untimed', 'Mystery Dish', [
+      makeGroup('g1', 'Do thing', 'Mix everything together.'),
+    ]);
+    const uPlan = buildPrepPlan({
+      items: [{ recipe: untimed, scale: 1 }],
+      plan: { strategy: 'conservative' },
+    });
+    expect(uPlan.totalTasks).toBe(1);
+    expect(uPlan.days[0].dayOffset).toBe(0);
+  });
+
+  it('prunes removed recipes while preserving valid reheat synthetic keys and sanitizes malformed plan data', () => {
+    let meal: MealRecord = {
+      id: 'm1',
+      updatedAt: 1,
+      name: 'Dinner',
+      serveDate: '2026-11-26',
+      serveTime: '18:00',
+      items: [{ recipeId: gratin.id, scale: 1, addedAt: 1 }],
+      checkedShopKeys: [],
+      plan: {
+        strategy: 'auto',
+        overrides: {
+          'r-gratin:g-bake': { dayOffset: -1 },
+          'reheat:r-gratin:g-bake': { dismissed: true },
+          'r-removed:g1': { dayOffset: -1 },
+          'reheat:r-removed:g1': { dismissed: true },
+        },
+        checkedSyntheticIds: ['reheat:r-gratin:g-bake', 'reheat:r-removed:g1'],
+      },
+    };
+
+    const pruned = pruneMealPlan(meal, [gratin]);
+    expect(Object.keys(pruned.plan?.overrides ?? {}).sort()).toEqual([
+      'r-gratin:g-bake',
+      'reheat:r-gratin:g-bake',
+    ]);
+    expect(pruned.plan?.checkedSyntheticIds).toEqual(['reheat:r-gratin:g-bake']);
+
+    // Mutators delete cleared date/time cleanly
+    meal = setMealDateTime(meal, { serveDate: '', serveTime: '19:00' });
+    expect('serveDate' in meal).toBe(false);
+    expect(meal.serveTime).toBe('19:00');
+    meal = setMealStrategy(meal, 'conservative');
+    expect(meal.plan?.strategy).toBe('conservative');
+    meal = toggleMealSynthetic(meal, 'reheat:r-gratin:g-bake');
+    expect(meal.plan?.checkedSyntheticIds).not.toContain('reheat:r-gratin:g-bake');
+
+    // Malformed imported plan does not crash
+    expect(normalizeMealPlan('corrupt')).toEqual({});
+    expect(normalizeMealPlan({ strategy: 'bad', overrides: null })).toEqual({});
+  });
+});
