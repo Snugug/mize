@@ -203,28 +203,35 @@
   }
 
   .check-row {
+    --cb-size: 1.1rem;
     display: flex;
     align-items: flex-start;
     gap: 0.6rem;
     cursor: pointer;
     min-block-size: 1.85rem;
+    line-height: 1.48;
+  }
+
+  .cell-proc .check-row {
+    line-height: 1.58;
   }
 
   input[type='checkbox'] {
-    inline-size: 1.1rem;
-    block-size: 1.1rem;
-    margin-block-start: 0.22rem;
+    inline-size: var(--cb-size);
+    block-size: var(--cb-size);
+    margin: 0;
+    margin-block-start: calc((1lh - var(--cb-size)) / 2);
     accent-color: var(--accent);
     flex-shrink: 0;
     cursor: pointer;
   }
 
   .row-text {
-    line-height: 1.48;
+    line-height: inherit;
   }
 
   .proc-line {
-    line-height: 1.58;
+    line-height: inherit;
     color: var(--ink);
   }
 
@@ -305,14 +312,10 @@
     }
 
     .check-row {
+      --cb-size: 1.25rem;
       min-block-size: 2.5rem;
-      align-items: center;
-    }
-
-    input[type='checkbox'] {
-      inline-size: 1.25rem;
-      block-size: 1.25rem;
-      margin-block-start: 0;
+      padding-block: 0.35rem;
+      align-items: flex-start;
     }
   }
 </style>

@@ -234,3 +234,40 @@ export async function mergeArchive(input: MergeInput): Promise<MergeSummary> {
   await committed(tx);
   return { recipesMerged, mealsMerged, imagesMerged };
 }
+
+/**
+ * Remove image blobs that are no longer referenced by any live recipe or draft.
+ */
+export async function pruneOrphanImages(): Promise<number> {
+  const db = await connection();
+  const tx = db.transaction(
+    [STORES.recipes, STORES.drafts, STORES.images],
+    'readwrite',
+  );
+  const [recipes, drafts, imageKeys] = await Promise.all([
+    result<RecipeRecord[]>(tx.objectStore(STORES.recipes).getAll()),
+    result<RecipeDraftRecord[]>(tx.objectStore(STORES.drafts).getAll()),
+    result<IDBValidKey[]>(tx.objectStore(STORES.images).getAllKeys()),
+  ]);
+
+  const keep = new Set<string>();
+  for (const r of recipes) {
+    if (!r.deletedAt && r.imageHash) keep.add(r.imageHash);
+  }
+  for (const d of drafts) {
+    if (d.imageHash) keep.add(d.imageHash);
+  }
+
+  const imageStore = tx.objectStore(STORES.images);
+  let removed = 0;
+  for (const key of imageKeys) {
+    const hash = String(key);
+    if (!keep.has(hash)) {
+      imageStore.delete(key);
+      removed += 1;
+    }
+  }
+
+  await committed(tx);
+  return removed;
+}

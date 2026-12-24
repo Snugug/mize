@@ -156,6 +156,7 @@
     column-gap: 0.65rem;
     min-block-size: 2.85rem;
     padding: 0.65rem var(--space-4);
+    line-height: 1.4;
     cursor: pointer;
     transition: background-color 120ms ease;
   }
@@ -173,9 +174,11 @@
   }
 
   input[type='checkbox'] {
-    inline-size: 1.25rem;
-    block-size: 1.25rem;
-    margin-block-start: 0.1rem;
+    --cb-size: 1.25rem;
+    inline-size: var(--cb-size);
+    block-size: var(--cb-size);
+    margin: 0;
+    margin-block-start: calc((1lh - var(--cb-size)) / 2);
     accent-color: var(--accent);
     cursor: pointer;
   }

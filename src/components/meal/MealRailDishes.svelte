@@ -117,9 +117,14 @@
   }
 
   .rail-row-title {
-    font-size: 0.9rem;
-    font-weight: var(--font-body-bold-weight);
-    line-height: 1.3;
+    font-family: var(--font-title);
+    font-weight: var(--font-title-weight);
+    font-synthesis-weight: none;
+    font-variant-ligatures: common-ligatures discretionary-ligatures contextual;
+    font-variant-numeric: diagonal-fractions ordinal;
+    font-feature-settings: var(--font-title-features);
+    font-size: 0.95rem;
+    line-height: 1.25;
   }
 
   .rail-row[aria-current='true'] .rail-row-title {

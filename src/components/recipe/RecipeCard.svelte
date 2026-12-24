@@ -9,6 +9,7 @@
   import { href } from '$lib/state/router.svelte';
   import type { RecipeRecord } from '$lib/types';
   import AddToMealPopover from '$components/recipe/AddToMealPopover.svelte';
+  import RecipeCardFooter from '$components/recipe/RecipeCardFooter.svelte';
   import RecipeFallbackArt from '$components/recipe/RecipeFallbackArt.svelte';
   import Icon from '$components/ui/Icon.svelte';
   import StarRating from '$components/ui/StarRating.svelte';
@@ -24,6 +25,7 @@
   );
   const totals = $derived(sumRecipeTimes(recipe.groups));
   const totalTime = $derived(formatTotalTime(recipe.groups));
+  const yieldText = $derived(scaleYield(recipe.yield, 1));
   const timeRows = $derived.by(() => {
     const out: Array<[string, string]> = [];
     if (totals.active) out.push(['Active', formatTimeSpan(totals.active)]);
@@ -48,8 +50,8 @@
     {/if}
   </div>
 
-  <div class="card-body">
-    <div class="card-top">
+  <div class="card-top">
+    <div class="card-top-inner">
       <div class="card-title-group">
         <h2 class="card-title">
           <a href={href(`/recipe/${recipe.id}`)}>{recipe.name}</a>
@@ -88,49 +90,31 @@
         </a>
       </div>
     </div>
-
-    <div class="card-ledger">
-      <div class="ledger-cell">
-        <span class="ledger-k">Difficulty</span>
-        <span class="ledger-v diff">{recipe.difficulty}</span>
-      </div>
-      <div class="ledger-cell">
-        <span class="ledger-k">Yield</span>
-        <span class="ledger-v tabular">{scaleYield(recipe.yield, 1)}</span>
-      </div>
-      {#if totalTime}
-        <div class="ledger-cell">
-          <span class="ledger-k">Total Time</span>
-          <span class="ledger-v tabular">{totalTime}</span>
-        </div>
-      {/if}
-    </div>
   </div>
 
-  {#if timeRows.length > 0}
-    <dl class="card-spec" aria-label="Cooking times">
-      {#each timeRows as [label, val] (label)}
-        <div class="spec-row">
-          <dt>{label}</dt>
-          <dd class="tabular">{val}</dd>
-        </div>
-      {/each}
-    </dl>
-  {/if}
+  <RecipeCardFooter
+    difficulty={recipe.difficulty}
+    {yieldText}
+    {totalTime}
+    {timeRows}
+  />
 </article>
 
 <style>
   .card {
     position: relative;
+    grid-row: span 4;
     display: grid;
-    grid-template-columns: 13.5rem minmax(0, 1fr) 13.5rem;
+    grid-template-columns: minmax(0, 1fr);
+    /* Same-cascade fallback before subgrid */
+    grid-template-rows: auto 1fr auto auto;
+    grid-template-rows: subgrid;
+    row-gap: 0;
+    margin-block-end: var(--space-4);
     background: var(--surface);
     border: 1.5px solid var(--border-strong);
     border-radius: var(--radius-md);
-  }
-
-  .card.no-spec {
-    grid-template-columns: 13.5rem minmax(0, 1fr);
+    overflow: clip;
   }
 
   .card:has(.card-title a:focus-visible) {
@@ -140,10 +124,12 @@
   }
 
   .card-media {
-    block-size: 100%;
-    min-block-size: 9.25rem;
-    border-inline-end: 1.5px solid var(--border-strong);
-    overflow: hidden;
+    grid-row: 1;
+    inline-size: 100%;
+    aspect-ratio: 16 / 10;
+    max-block-size: 13.5rem;
+    border-block-end: 1.5px solid var(--border-strong);
+    overflow: clip;
     background: var(--surface-subtle);
   }
 
@@ -154,18 +140,20 @@
     display: block;
   }
 
-  .card-body {
-    display: grid;
-    grid-template-rows: 1fr auto;
+  /* Container query lives on the slot so .card stays a true subgrid without layout containment */
+  .card-top {
+    container: recipe-card / inline-size;
+    grid-row: 2;
     min-inline-size: 0;
   }
 
-  .card-top {
-    padding: 1.05rem 1.35rem 0.9rem 1.5rem;
+  .card-top-inner {
+    padding: 0.9rem 1rem 0.8rem;
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
     align-items: start;
-    gap: 0.5rem 1rem;
+    gap: 0.45rem 0.6rem;
+    min-inline-size: 0;
   }
 
   .card-title-group {
@@ -178,7 +166,7 @@
     font-family: var(--font-title);
     font-weight: var(--font-title-weight);
     font-synthesis-weight: none;
-    font-size: clamp(1.18rem, 1.8vw, 1.42rem);
+    font-size: clamp(1.12rem, 5cqi, 1.35rem);
     line-height: 1.2;
   }
 
@@ -208,7 +196,7 @@
     z-index: 1;
     display: inline-flex;
     align-items: center;
-    gap: 0.1rem;
+    gap: 0.05rem;
     flex-shrink: 0;
   }
 
@@ -225,125 +213,66 @@
     border-color: var(--favorite);
   }
 
-  .card-ledger {
-    display: flex;
-    flex-wrap: wrap;
-    border-block-start: 1px solid var(--border);
-  }
-
-  .ledger-cell {
-    flex: 1 1 auto;
-    display: grid;
-    gap: 0.1rem;
-    padding: 0.55rem 1.25rem;
-    border-inline-end: 1px solid var(--border);
-    min-inline-size: 6.5rem;
-  }
-
-  .ledger-cell:first-child {
-    padding-inline-start: 1.5rem;
-  }
-
-  .ledger-cell:last-child {
-    border-inline-end: 0;
-  }
-
-  .ledger-k {
-    font-size: 0.62rem;
-    font-weight: var(--font-body-bold-weight);
-    letter-spacing: 0.08em;
-    line-height: 1.15;
-    text-transform: uppercase;
-    color: var(--ink-faint);
-  }
-
-  .ledger-v {
-    font-size: 0.88rem;
-    color: var(--ink);
-    line-height: 1.3;
-  }
-
-  .diff {
-    text-transform: capitalize;
-    font-weight: var(--font-body-bold-weight);
-  }
-
-  /* Polaroid-style dark espresso timing specification strip */
-  .card-spec {
-    margin: 0;
-    padding: 0.55rem 1.05rem;
-    background: var(--spine-bg);
-    color: var(--spine-ink);
-    display: grid;
-    grid-template-rows: repeat(3, minmax(0, 1fr));
-  }
-
-  .spec-row {
-    display: flex;
-    flex-direction: column;
-    justify-content: center;
-    gap: 0.08rem;
-    padding-block: 0.2rem;
-    border-block-end: 1px solid var(--spine-border);
-    font-size: 0.76rem;
-  }
-
-  .spec-row:last-child {
-    border-block-end: 0;
-  }
-
-  .spec-row dt {
-    font-size: 0.62rem;
-    font-weight: var(--font-body-bold-weight);
-    letter-spacing: 0.08em;
-    line-height: 1.15;
-    text-transform: uppercase;
-    color: var(--spine-muted);
-  }
-
-  .spec-row dd {
-    margin: 0;
-    font-weight: var(--font-body-bold-weight);
-    color: var(--spine-gold-bright);
-    line-height: 1.18;
-  }
-
-  @media (max-width: 900px) {
-    .card,
-    .card.no-spec {
+  @container recipe-card (inline-size < 18rem) {
+    .card-top-inner {
       grid-template-columns: minmax(0, 1fr);
+      padding: 0.8rem 0.85rem 0.7rem;
+    }
+
+    .card-actions {
+      justify-self: end;
+    }
+  }
+
+  @container recipe-card (inline-size >= 23rem) {
+    .card-top-inner {
+      padding: 1.05rem 1.2rem 0.9rem;
+      gap: 0.5rem 0.75rem;
+    }
+  }
+
+  @container recipe-list (inline-size >= 500px) {
+    .card {
+      grid-row: span 2;
+      grid-template-columns: clamp(7.5rem, 22%, 13.5rem) minmax(0, 1fr) clamp(
+          6.5rem,
+          19%,
+          13.5rem
+        );
+      grid-template-rows: 1fr auto;
+      grid-template-rows: subgrid;
+    }
+
+    .card.no-spec {
+      grid-template-columns: clamp(7.5rem, 22%, 13.5rem) minmax(0, 1fr);
     }
 
     .card-media {
-      inline-size: 100%;
-      block-size: 11.5rem;
-      min-block-size: 0;
-      border-inline-end: 0;
-      border-block-end: 1.5px solid var(--border-strong);
+      grid-column: 1;
+      grid-row: 1 / span 2;
+      aspect-ratio: auto;
+      max-block-size: none;
+      block-size: 100%;
+      min-block-size: 8.75rem;
+      border-block-end: 0;
+      border-inline-end: 1.5px solid var(--border-strong);
     }
 
     .card-top {
-      padding: 1rem 1.15rem 0.8rem;
+      grid-column: 2;
+      grid-row: 1;
     }
 
-    .ledger-cell {
-      padding: 0.55rem 1rem;
+    .card-top-inner {
+      padding: 0.85rem 0.9rem 0.75rem 1rem;
+      gap: 0.4rem 0.5rem;
     }
+  }
 
-    .ledger-cell:first-child {
-      padding-inline-start: 1.15rem;
-    }
-
-    .card-spec {
-      grid-template-columns: repeat(auto-fit, minmax(7.5rem, 1fr));
-      grid-template-rows: auto;
-      gap: 0.4rem 1rem;
-      padding: 0.75rem 1.15rem;
-    }
-
-    .spec-row {
-      border-block-end: 0;
-      padding-block-end: 0;
+  @container recipe-card (inline-size >= 28rem) {
+    .card-top-inner {
+      padding: 1.05rem 1.35rem 0.9rem 1.5rem;
+      gap: 0.5rem 1rem;
     }
   }
 </style>

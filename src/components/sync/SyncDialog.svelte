@@ -2,18 +2,16 @@
   import { onDestroy } from 'svelte';
   import { loadCookbook } from '$lib/state/cookbook.svelte';
   import { href } from '$lib/state/router.svelte';
-  import { formatCode } from '$lib/sync/code';
+  import { formatCode, formatCodeInput, normalizeCode } from '$lib/sync/code';
   import { renderQrSvg } from '$lib/sync/qr';
   import {
     connect,
-    exportRecipeBook,
     host,
-    importRecipeBook,
     stop,
     syncState,
   } from '$lib/sync/session.svelte';
   import Dialog from '$components/ui/Dialog.svelte';
-  import Icon from '$components/ui/Icon.svelte';
+  import FileBackupSection from './FileBackupSection.svelte';
 
   interface Props {
     open: boolean;
@@ -24,8 +22,6 @@
   const { open, initialCode, onClose }: Props = $props();
 
   let peerCode = $state('');
-  let importing = $state(false);
-  let backupError = $state('');
   let offline = $state(typeof navigator !== 'undefined' && !navigator.onLine);
 
   const onOnline = (): void => {
@@ -55,7 +51,7 @@
     }
     if (offline) return;
     if (initialCode) {
-      peerCode = initialCode;
+      peerCode = formatCode(initialCode);
       void connect(initialCode, () => void loadCookbook());
     } else {
       void host(() => void loadCookbook());
@@ -70,37 +66,26 @@
 
   const qrSvg = $derived(shareLink ? renderQrSvg(shareLink) : '');
 
+  function handleCodeInput(e: Event): void {
+    const input = e.currentTarget as HTMLInputElement;
+    const isDeleting =
+      'inputType' in e &&
+      typeof (e as InputEvent).inputType === 'string' &&
+      (e as InputEvent).inputType.startsWith('delete');
+    const { value, caret } = formatCodeInput(
+      input.value,
+      input.selectionStart,
+      isDeleting,
+    );
+    peerCode = value;
+    input.value = value;
+    input.setSelectionRange(caret, caret);
+  }
+
   function handleConnect(e: SubmitEvent): void {
     e.preventDefault();
-    if (!peerCode.trim()) return;
+    if (normalizeCode(peerCode).length < 4) return;
     void connect(peerCode, () => void loadCookbook());
-  }
-
-  async function handleExport(): Promise<void> {
-    backupError = '';
-    try {
-      await exportRecipeBook();
-    } catch {
-      backupError = 'Export failed.';
-    }
-  }
-
-  async function handleImport(e: Event): Promise<void> {
-    const input = e.currentTarget as HTMLInputElement;
-    const file = input.files?.[0];
-    if (!file) return;
-    importing = true;
-    backupError = '';
-    try {
-      await importRecipeBook(file);
-      await loadCookbook();
-      onClose();
-    } catch {
-      backupError = 'Invalid .recipebook file.';
-    } finally {
-      importing = false;
-      input.value = '';
-    }
   }
 </script>
 
@@ -126,14 +111,17 @@
                 type="text"
                 class="field code-input"
                 placeholder="Device code"
+                maxlength="9"
                 autocomplete="off"
+                autocapitalize="characters"
                 spellcheck="false"
-                bind:value={peerCode}
+                value={peerCode}
+                oninput={handleCodeInput}
               />
               <button
                 type="submit"
                 class="btn btn-primary"
-                disabled={peerCode.trim().length < 4}
+                disabled={normalizeCode(peerCode).length < 4}
               >
                 Connect
               </button>
@@ -181,34 +169,7 @@
 
       <hr class="divider" />
 
-      <section class="sync-section" aria-label="File backup">
-        {#if backupError}
-          <p class="status-err" role="alert">{backupError}</p>
-        {/if}
-        <div class="backup-actions">
-          <button
-            type="button"
-            class="btn"
-            title="Export .recipebook"
-            onclick={handleExport}
-          >
-            <Icon name="download" size={16} />
-            <span>Export</span>
-          </button>
-
-          <label class="btn" title="Import .recipebook">
-            <Icon name="upload" size={16} />
-            <span>Import</span>
-            <input
-              type="file"
-              accept=".recipebook,application/json"
-              class="sr-only"
-              disabled={importing}
-              onchange={handleImport}
-            />
-          </label>
-        </div>
-      </section>
+      <FileBackupSection onImported={onClose} />
     </div>
   {/snippet}
 </Dialog>
@@ -311,19 +272,9 @@
     margin: 0;
   }
 
-  .backup-actions {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: var(--space-2);
-  }
-
   @container sync (inline-size < 14rem) {
     .connect-form {
       flex-direction: column;
-    }
-
-    .backup-actions {
-      grid-template-columns: 1fr;
     }
   }
 </style>

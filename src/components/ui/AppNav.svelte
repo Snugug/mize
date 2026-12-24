@@ -217,19 +217,26 @@
 
   @media (max-width: 820px) {
     .spine-rail {
-      position: sticky;
+      position: fixed;
       inset-block-start: 0;
+      inset-inline: 0;
       block-size: auto;
+      min-block-size: calc(
+        var(--mobile-nav-height) + env(safe-area-inset-top, 0px)
+      );
       grid-template-columns: minmax(0, 1fr);
-      grid-template-rows: auto 12px;
-      padding-block-start: env(safe-area-inset-top);
+      grid-template-rows: 1fr 12px;
+      padding-block-start: env(safe-area-inset-top, 0px);
+      background-color: var(--spine-bg);
     }
 
     .spine-core {
+      min-block-size: calc(var(--mobile-nav-height) - 12px);
       grid-template-rows: auto;
       grid-template-columns: auto 1fr auto;
       align-items: center;
-      padding: 0.35rem var(--space-3);
+      padding: 0.35rem max(var(--space-3), env(safe-area-inset-right, 0px))
+        0.35rem max(var(--space-3), env(safe-area-inset-left, 0px));
       gap: var(--space-2);
     }
 

@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onDestroy, onMount } from 'svelte';
   import { initServiceWorker } from '$lib/pwa/sw.svelte';
+  import { initStorageProtection } from '$lib/pwa/storage.svelte';
   import { attachWakeLockVisibility } from '$lib/pwa/wakelock.svelte';
   import { loadCookbook } from '$lib/state/cookbook.svelte';
   import { initRouter, navigate, router } from '$lib/state/router.svelte';
@@ -16,10 +17,12 @@
   let deepLinkCode = $state<string | undefined>(undefined);
   let cleanupRouter: (() => void) | undefined;
   let cleanupWakeLock: (() => void) | undefined;
+  let cleanupStorage: (() => void) | undefined;
 
   onMount(() => {
     cleanupRouter = initRouter();
     cleanupWakeLock = attachWakeLockVisibility();
+    cleanupStorage = initStorageProtection();
     initServiceWorker();
     void loadCookbook();
   });
@@ -27,6 +30,7 @@
   onDestroy(() => {
     cleanupRouter?.();
     cleanupWakeLock?.();
+    cleanupStorage?.();
   });
 
   $effect(() => {
@@ -93,13 +97,14 @@
   }
 
   .skip-link:focus {
-    inset-block-start: 0.75rem;
+    inset-block-start: calc(env(safe-area-inset-top, 0px) + 0.75rem);
   }
 
   .app-shell {
     display: grid;
     grid-template-columns: var(--spine-width) minmax(0, 1fr);
     min-block-size: 100dvh;
+    background: var(--bg);
   }
 
   .main-shell {
@@ -107,18 +112,21 @@
     max-inline-size: 74rem;
     margin-inline: auto;
     padding: var(--space-5) clamp(1rem, 3vw, 2.5rem)
-      calc(env(safe-area-inset-bottom) + var(--space-6));
+      calc(env(safe-area-inset-bottom, 0px) + var(--space-6));
   }
 
   @media (max-width: 820px) {
     .app-shell {
-      grid-template-columns: minmax(0, 1fr);
-      grid-template-rows: auto 1fr;
+      display: block;
     }
 
     .main-shell {
-      padding: var(--space-4) var(--space-3)
-        calc(env(safe-area-inset-bottom) + var(--space-5));
+      padding: calc(
+          var(--mobile-nav-height) + env(safe-area-inset-top, 0px) + var(--space-4)
+        )
+        max(var(--space-3), env(safe-area-inset-right, 0px))
+        calc(env(safe-area-inset-bottom, 0px) + var(--space-5))
+        max(var(--space-3), env(safe-area-inset-left, 0px));
     }
   }
 </style>

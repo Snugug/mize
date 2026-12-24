@@ -27,20 +27,28 @@ Yield: 6 portions
 
 | Ingredient | Amount | Procedure |
 | --- | --- | --- |
-| Mushroom stock | 4 cups | Simmer stock and dried mushrooms for 15 minutes. |
-| Dried shiitake mushrooms | 5 | |
-| Unsalted butter | 2 tbsp | Sauté onion until translucent (about 4 minutes). |
+| Mushroom stock | 4 cups | Simmer mushroom stock and dried shiitake mushrooms gently over medium-low heat for 15 minutes until deeply aromatic and reduced slightly. |
+| Dried shiitake mushrooms, stems removed and thinly sliced lengthwise | 5 | |
+| Unsalted butter | 2 tbsp | Sauté yellow onion with a pinch of kosher salt until translucent and fragrant (about 4 minutes). |
 | Large yellow onion, finely chopped | 1 | |
-| Fresh sage leaves, finely minced | 3 tbsp | Fold herbs into warm dressing and bake for 45 minutes. |
+| Fresh sage leaves, finely minced | 3 tbsp | Fold fresh sage and toasted bread cubes into warm dressing and bake for 45 minutes until golden brown on top. |
 `;
 
-const SAMPLE_RECIPE_2 = `# Roasted Garlic Mashed Potatoes
+const SAMPLE_RECIPE_2 = `# Mashed Potatoes
 Yield: 4 portions
 
 | Ingredient | Amount | Procedure |
 | --- | --- | --- |
 | Yukon Gold potatoes, peeled and cubed | 2 lb | Boil potatoes in salted water for 15 minutes. |
 | Unsalted butter | 4 tbsp | Mash potatoes with butter and warm cream until smooth. |
+`;
+
+const SAMPLE_RECIPE_3 = `# Quick Green Salad
+Yield: 2 servings
+
+| Ingredient | Amount | Procedure |
+| --- | --- | --- |
+| Mixed baby greens | 4 cups | Toss greens lightly with olive oil and flaky sea salt. |
 `;
 
 test('verifies hover states, meals list, per-meal scaling, grocery list layout, and inset stacked divider', async ({
@@ -52,8 +60,18 @@ test('verifies hover states, meals list, per-meal scaling, grocery list layout, 
   await page.setViewportSize({ width: 1280, height: 860 });
   await page.goto('/');
 
-  // Seed two recipes through the real Quick Paste UI
-  for (const md of [SAMPLE_RECIPE_1, SAMPLE_RECIPE_2]) {
+  // Root canvas is solid espresso (#24150b) at all viewports (iOS & macOS Safari installs) while .app-shell paints warm tan
+  const desktopCanvas = await page.evaluate(() => ({
+    htmlBg: getComputedStyle(document.documentElement).backgroundColor,
+    bodyBg: getComputedStyle(document.body).backgroundColor,
+    shellBg: getComputedStyle(document.querySelector('.app-shell')!).backgroundColor,
+  }));
+  expect(desktopCanvas.htmlBg).toBe('rgb(36, 21, 11)');
+  expect(desktopCanvas.bodyBg).toBe('rgb(36, 21, 11)');
+  expect(desktopCanvas.shellBg).toBe('rgb(239, 224, 198)');
+
+  // Seed three recipes through the real Quick Paste UI (varying title lengths & timings)
+  for (const md of [SAMPLE_RECIPE_1, SAMPLE_RECIPE_2, SAMPLE_RECIPE_3]) {
     await page.getByRole('button', { name: 'New Recipe' }).first().click();
     await page.getByRole('button', { name: /Quick Paste/i }).click();
     await page.locator('dialog[open] textarea').fill(md);
@@ -63,7 +81,55 @@ test('verifies hover states, meals list, per-meal scaling, grocery list layout, 
     await page.getByRole('link', { name: 'Recipes', exact: true }).click();
   }
 
-  // 1. Recipe card buttons: no tan hover, zero layout shift
+  // 1. Recipe cards: spacious horizontal Band & Spine layout >= 500px container (530px+ viewport), vertical < 500px
+  const card1280 = await page
+    .locator('article.card', { hasText: 'Brown Butter' })
+    .evaluate((card) => {
+      const media = card.querySelector('.card-media')!.getBoundingClientRect();
+      const top = card.querySelector('.card-top')!.getBoundingClientRect();
+      const spec = card.querySelector('.card-spec')!.getBoundingClientRect();
+      return {
+        cardWidth: Math.round(card.getBoundingClientRect().width),
+        mediaLeftOfTop: media.right <= top.left + 1,
+        topLeftOfSpec: top.right <= spec.left + 1,
+      };
+    });
+  expect(card1280.cardWidth).toBeGreaterThanOrEqual(800);
+  expect(card1280.mediaLeftOfTop).toBe(true);
+  expect(card1280.topLeftOfSpec).toBe(true);
+
+  // At 530px viewport (container ~506px >= 500px): horizontal layout kicks in
+  await page.setViewportSize({ width: 530, height: 900 });
+  const card530 = await page
+    .locator('article.card', { hasText: 'Brown Butter' })
+    .evaluate((card) => {
+      const media = card.querySelector('.card-media')!.getBoundingClientRect();
+      const top = card.querySelector('.card-top')!.getBoundingClientRect();
+      const spec = card.querySelector('.card-spec')!.getBoundingClientRect();
+      return {
+        mediaLeftOfTop: media.right <= top.left + 1,
+        topLeftOfSpec: top.right <= spec.left + 1,
+      };
+    });
+  expect(card530.mediaLeftOfTop).toBe(true);
+  expect(card530.topLeftOfSpec).toBe(true);
+
+  // At 450px viewport (container ~426px < 500px): stacked vertical card layout
+  await page.setViewportSize({ width: 450, height: 900 });
+  const card450 = await page
+    .locator('article.card', { hasText: 'Brown Butter' })
+    .evaluate((card) => {
+      const media = card.querySelector('.card-media')!.getBoundingClientRect();
+      const top = card.querySelector('.card-top')!.getBoundingClientRect();
+      return {
+        mediaAboveTop: media.bottom <= top.top + 1,
+      };
+    });
+  expect(card450.mediaAboveTop).toBe(true);
+
+  await page.setViewportSize({ width: 1280, height: 860 });
+
+  // Recipe card buttons: no tan hover, zero layout shift
   const firstCard = page.locator('article.card').first();
   await expect(firstCard).toBeVisible();
   await assertHoverNoTanNoShift(firstCard.getByRole('button', { name: 'Meal' }));
@@ -80,7 +146,7 @@ test('verifies hover states, meals list, per-meal scaling, grocery list layout, 
   const picker = page.locator('dialog[open]');
   await assertHoverNoTanNoShift(picker.locator('label.row').first());
   await picker.getByLabel('Brown Butter, Sage, and Wild Mushroom Dressing').check();
-  await picker.getByLabel('Roasted Garlic Mashed Potatoes').check();
+  await picker.getByLabel('Mashed Potatoes').check();
   await picker.getByRole('button', { name: 'Close' }).click();
 
   // Create Meal 2 containing the same recipe
@@ -156,8 +222,56 @@ test('verifies hover states, meals list, per-meal scaling, grocery list layout, 
   await expect(page.getByLabel('Scale multiplier')).toHaveValue('2');
   await expect(page.locator('.cook-table')).toContainText('8 cups');
 
-  // 4. Mobile viewport (375x812): Grocery list layout + stacked Ingredients/Procedure inset 1px dashed divider
+  // 4. Small screen (573px): checkboxes stay pinned & centered to 1st line of wrapped text
+  await page.setViewportSize({ width: 573, height: 812 });
+  const cbAlign573 = await page.locator('.cook-table .check-row').evaluateAll((rows) =>
+    rows.map((row) => {
+      const cb = row.querySelector('input[type="checkbox"]')!;
+      const text = row.querySelector('.row-text')!;
+      const cbRect = cb.getBoundingClientRect();
+      const textRect = text.getBoundingClientRect();
+      const lh = parseFloat(getComputedStyle(row).lineHeight);
+      const firstLineCenter = textRect.top + lh / 2;
+      const cbCenter = cbRect.top + cbRect.height / 2;
+      return {
+        lines: textRect.height / lh,
+        delta: Math.abs(cbCenter - firstLineCenter),
+      };
+    }),
+  );
+  const multiLineRows = cbAlign573.filter((r) => r.lines >= 1.8);
+  expect(multiLineRows.length).toBeGreaterThanOrEqual(2);
+  for (const r of cbAlign573) {
+    expect(r.delta).toBeLessThanOrEqual(2);
+  }
+
+  // 5. Mobile viewport (375x812): solid espresso fixed header + root canvas, stacked divider, grocery list
   await page.setViewportSize({ width: 375, height: 812 });
+
+  const mobileHeaderCheck = await page.evaluate(() => {
+    const header = document.querySelector('.spine-rail')!;
+    const main = document.querySelector('.main-shell')!;
+    const hRect = header.getBoundingClientRect();
+    const mRect = main.getBoundingClientRect();
+    return {
+      htmlBg: getComputedStyle(document.documentElement).backgroundColor,
+      bodyBg: getComputedStyle(document.body).backgroundColor,
+      headerPosition: getComputedStyle(header).position,
+      headerBg: getComputedStyle(header).backgroundColor,
+      headerTop: hRect.top,
+      headerBottom: hRect.bottom,
+      mainPaddingTop: parseFloat(getComputedStyle(main).paddingTop),
+      mainTop: mRect.top,
+    };
+  });
+  expect(mobileHeaderCheck.htmlBg).toBe('rgb(36, 21, 11)');
+  expect(mobileHeaderCheck.bodyBg).toBe('rgb(36, 21, 11)');
+  expect(mobileHeaderCheck.headerPosition).toBe('fixed');
+  expect(mobileHeaderCheck.headerBg).toBe('rgb(36, 21, 11)');
+  expect(mobileHeaderCheck.headerTop).toBe(0);
+  expect(mobileHeaderCheck.mainPaddingTop).toBeGreaterThanOrEqual(
+    mobileHeaderCheck.headerBottom,
+  );
 
   // Stacked CookTable: check every step's .cell-ing::after has 1px dashed inset border
   const dividerMetrics = await page.locator('.cell-ing').evaluateAll((cells) =>
@@ -203,6 +317,20 @@ test('verifies hover states, meals list, per-meal scaling, grocery list layout, 
   expect(mobileShopMetrics.overflow).toBe(false);
   expect(mobileShopMetrics.amountDisplay).toBe('inline');
   expect(mobileShopMetrics.bodyWidth / mobileShopMetrics.labelWidth).toBeGreaterThan(0.75);
+
+  // 5. Sync dialog: auto-inserts dash while typing device code and supports clean backspacing
+  await page.getByRole('button', { name: 'Sync and Backup' }).click();
+  const codeInput = page.locator('#sync-code-input');
+  await expect(codeInput).toBeVisible();
+  await codeInput.click();
+  await page.keyboard.type('ab12');
+  await expect(codeInput).toHaveValue('AB12-');
+  await page.keyboard.type('34');
+  await expect(codeInput).toHaveValue('AB12-34');
+  await page.keyboard.press('Backspace');
+  await page.keyboard.press('Backspace');
+  await expect(codeInput).toHaveValue('AB12');
+  await page.locator('dialog[open]').getByRole('button', { name: 'Close' }).click();
 
   expect(errors).toEqual([]);
 });

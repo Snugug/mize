@@ -184,10 +184,12 @@
     />
 
     {#if filtered.length > 0}
-      <div class="grid">
-        {#each filtered as recipe (recipe.id)}
-          <RecipeCard {recipe} />
-        {/each}
+      <div class="grid-wrap">
+        <div class="grid">
+          {#each filtered as recipe (recipe.id)}
+            <RecipeCard {recipe} />
+          {/each}
+        </div>
       </div>
     {:else}
       <div class="empty">
@@ -237,10 +239,17 @@
     font-size: clamp(1.8rem, 3.4vw, 2.5rem);
   }
 
+  .grid-wrap {
+    container: recipe-list / inline-size;
+  }
+
   .grid {
     display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    gap: var(--space-4);
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 40rem), 1fr));
+    column-gap: var(--space-4);
+    row-gap: 0;
+    align-items: stretch;
+    margin-block-end: calc(-1 * var(--space-4));
   }
 
   .empty {

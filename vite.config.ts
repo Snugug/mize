@@ -31,7 +31,7 @@ export default defineConfig({
         short_name: 'Mize',
         description: 'Offline-first grouped recipe book, meal switcher, and grocery planner.',
         theme_color: '#24150b',
-        background_color: '#efe0c6',
+        background_color: '#24150b',
         display: 'standalone',
         start_url: '/',
         scope: '/',
