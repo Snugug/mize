@@ -9,8 +9,6 @@ import {
   refreshStorageEstimate,
   storageState,
 } from '$lib/pwa/storage.svelte';
-import type { ImageRecord } from '$lib/types';
-import type { MergeInput } from './operations';
 import type { WorkerAPI } from './worker';
 import { channel, type Post } from './rpc';
 
@@ -28,36 +26,19 @@ function open(): Poster {
   return poster;
 }
 
-function estimateWriteBytes(method: Method, args: unknown[]): number {
-  if (method === 'putImage') {
-    const img = args[0] as ImageRecord | undefined;
-    return (img?.blob?.size ?? 0) + 16 * 1024 * 1024;
-  }
-  if (method === 'mergeArchive') {
-    const input = args[0] as MergeInput | undefined;
-    const imgBytes =
-      input?.images?.reduce((sum, img) => sum + (img.blob?.size ?? 0), 0) ?? 0;
-    return imgBytes + 32 * 1024 * 1024;
-  }
-  return 0;
-}
-
 function bind<M extends Method>(method: M, isWrite = false): WorkerAPI[M] {
   return (async (...args: Args[M]) => {
-    const minFreeBytes = isWrite ? estimateWriteBytes(method, args) : 0;
     if (isWrite) {
-      if (minFreeBytes > 0) {
-        await ensurePersistentStorage(minFreeBytes);
-      } else {
-        void ensurePersistentStorage();
-      }
+      void ensurePersistentStorage();
     }
 
     try {
       const res = await open()(method, args);
       if (isWrite) {
         storageState.quotaError = false;
-        if (minFreeBytes > 0) void refreshStorageEstimate();
+        if (method === 'putImage' || method === 'mergeArchive') {
+          void refreshStorageEstimate();
+        }
       }
       return res;
     } catch (err) {

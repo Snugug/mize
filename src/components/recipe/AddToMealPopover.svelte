@@ -1,7 +1,7 @@
 <script lang="ts">
   /**
    * Popover checklist for adding/removing a recipe across any meal or creating a new meal.
-   * Uses native popover="auto" + @supports-gated CSS Anchor Positioning (viewport-aware-dropdowns).
+   * Uses native popover="auto" + CSS Anchor Positioning (viewport-aware-dropdowns).
    */
   import {
     cookbook,
@@ -101,22 +101,17 @@
     --ink-muted: #5a3b24;
     --border: #b6966f;
     --border-strong: #24150b;
+    inset: auto;
+    margin: 0.35rem 0;
+    position-area: block-end span-inline-start;
+    position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline;
     padding: 0;
     border: 1.5px solid var(--border-strong);
     border-radius: var(--radius-md);
     background: var(--surface);
     color: var(--ink);
     box-shadow: var(--shadow-md);
-    inline-size: min(19rem, calc(100vw - 2rem));
-  }
-
-  @supports (position-area: block-end) {
-    .meal-pop {
-      inset: auto;
-      margin: 0.35rem 0;
-      position-area: block-end span-inline-start;
-      position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline;
-    }
+    inline-size: min(19rem, calc(100dvw - 2rem));
   }
 
   .pop-head {

@@ -97,13 +97,12 @@
   }
 
   .skip-link:focus {
-    inset-block-start: calc(env(safe-area-inset-top, 0px) + 0.75rem);
+    inset-block-start: 0.75rem;
   }
 
   .app-shell {
-    display: grid;
-    grid-template-columns: var(--spine-width) minmax(0, 1fr);
     min-block-size: 100dvh;
+    padding-inline-start: var(--spine-width);
     background: var(--bg);
   }
 
@@ -111,22 +110,18 @@
     inline-size: 100%;
     max-inline-size: 74rem;
     margin-inline: auto;
-    padding: var(--space-5) clamp(1rem, 3vw, 2.5rem)
-      calc(env(safe-area-inset-bottom, 0px) + var(--space-6));
+    padding: var(--space-5) clamp(1rem, 3vw, 2.5rem) var(--space-6);
   }
 
   @media (max-width: 820px) {
     .app-shell {
-      display: block;
+      padding-inline-start: 0;
     }
 
     .main-shell {
-      padding: calc(
-          var(--mobile-nav-height) + env(safe-area-inset-top, 0px) + var(--space-4)
-        )
-        max(var(--space-3), env(safe-area-inset-right, 0px))
-        calc(env(safe-area-inset-bottom, 0px) + var(--space-5))
-        max(var(--space-3), env(safe-area-inset-left, 0px));
+      padding: calc(var(--mobile-nav-height) + var(--space-4))
+        var(--space-3)
+        var(--space-5);
     }
   }
 </style>

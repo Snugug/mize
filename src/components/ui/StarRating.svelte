@@ -123,12 +123,6 @@
     background: none;
   }
 
-  meter.rating::-moz-meter-bar {
-    appearance: none;
-    border: 0;
-    background: none;
-  }
-
   input[type='range'].rating {
     --_offset: calc(var(--step, 0.5) * var(--star-size));
     --_raw-preview: calc(
@@ -157,23 +151,8 @@
     clip-path: inset(0 var(--_clip-right) 0 var(--_clip-left));
   }
 
-  input[type='range'].rating::-moz-range-track {
-    block-size: 100%;
-    background: var(--_stars-bg);
-    mask: var(--_stars-mask);
-    mask-position: var(--_edge) var(--_offset) top 0;
-    clip-path: inset(0 var(--_clip-right) 0 var(--_clip-left));
-  }
-
   input[type='range'].rating::-webkit-slider-thumb {
     appearance: none;
-    inline-size: calc(var(--step, 0.5) * var(--star-size));
-    block-size: 100%;
-    border: 0;
-    background: transparent;
-  }
-
-  input[type='range'].rating::-moz-range-thumb {
     inline-size: calc(var(--step, 0.5) * var(--star-size));
     block-size: 100%;
     border: 0;

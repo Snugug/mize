@@ -1,7 +1,7 @@
 <script lang="ts">
   /**
-   * Native modal <dialog> following modern-web-guidance: dialog.
-   * No manual role="dialog", aria-modal, or focus trap; Safari light-dismiss fallback included.
+   * Native modal <dialog closedby="any"> following modern-web-guidance: dialog.
+   * No manual role="dialog", aria-modal, focus trap, or JS light-dismiss fallback.
    */
   import type { Snippet } from 'svelte';
   import Icon from './Icon.svelte';
@@ -18,7 +18,6 @@
   const titleId = `dlg-${crypto.randomUUID().slice(0, 8)}`;
 
   let el = $state<HTMLDialogElement>();
-  let pressedOutside = false;
 
   $effect(() => {
     if (!el) return;
@@ -28,28 +27,6 @@
       el.close();
     }
   });
-
-  function isOutside(e: PointerEvent): boolean {
-    if (!el) return false;
-    const r = el.getBoundingClientRect();
-    return (
-      e.clientX < r.left ||
-      e.clientX > r.right ||
-      e.clientY < r.top ||
-      e.clientY > r.bottom
-    );
-  }
-
-  function handlePointerDown(e: PointerEvent): void {
-    pressedOutside = isOutside(e);
-  }
-
-  function handlePointerUp(e: PointerEvent): void {
-    if (!('closedBy' in HTMLDialogElement.prototype) && pressedOutside && isOutside(e)) {
-      el?.close();
-    }
-    pressedOutside = false;
-  }
 
   function handleClose(): void {
     if (el) el.returnValue = '';
@@ -63,8 +40,6 @@
   closedby="any"
   class={[wide && 'wide']}
   onclose={handleClose}
-  onpointerdown={handlePointerDown}
-  onpointerup={handlePointerUp}
 >
   <header class="dlg-head">
     <h1 id={titleId} class="dlg-title">{title}</h1>

@@ -259,25 +259,20 @@
   }
 
   .fs-panel {
+    position: fixed;
+    inset: auto;
+    margin: 0.35rem 0 0;
+    position-area: block-end span-inline-end;
+    position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline;
     inline-size: max-content;
     min-inline-size: 9.5rem;
-    max-inline-size: min(16rem, calc(100vw - 1.5rem));
+    max-inline-size: min(16rem, calc(100dvw - 1.5rem));
     padding: 0.45rem;
     border: 1.5px solid var(--border-strong);
     border-radius: var(--radius-md);
     background: var(--surface);
     color: var(--ink);
     box-shadow: var(--shadow-md);
-  }
-
-  @supports (position-area: block-end) {
-    .fs-panel {
-      position: fixed;
-      inset: auto;
-      margin: 0.35rem 0 0;
-      position-area: block-end span-inline-end;
-      position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline;
-    }
   }
 
   .panel-head {

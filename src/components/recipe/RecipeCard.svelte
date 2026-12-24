@@ -106,8 +106,6 @@
     grid-row: span 4;
     display: grid;
     grid-template-columns: minmax(0, 1fr);
-    /* Same-cascade fallback before subgrid */
-    grid-template-rows: auto 1fr auto auto;
     grid-template-rows: subgrid;
     row-gap: 0;
     margin-block-end: var(--space-4);
@@ -239,7 +237,6 @@
           19%,
           13.5rem
         );
-      grid-template-rows: 1fr auto;
       grid-template-rows: subgrid;
     }
 

@@ -1,7 +1,6 @@
 /* Custom vintage-print flat checkbox (replaces unthemed browser gray default) */
 input[type='checkbox']:not(.sr-only) {
   appearance: none;
-  -webkit-appearance: none;
   inline-size: 1.15rem;
   block-size: 1.15rem;
   border: 1.5px solid var(--border-strong);

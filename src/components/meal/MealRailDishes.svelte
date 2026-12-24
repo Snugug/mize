@@ -165,11 +165,6 @@
     transition: inline-size 160ms ease;
   }
 
-  .step-progress::-moz-progress-bar {
-    background: var(--accent);
-    border-radius: var(--radius-pill);
-  }
-
   .step-count {
     white-space: nowrap;
     font-variant-numeric: lining-nums tabular-nums;

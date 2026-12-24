@@ -90,15 +90,42 @@ test('verifies hover states, meals list, per-meal scaling, grocery list layout, 
   await page.setViewportSize({ width: 1280, height: 860 });
   await page.goto('/');
 
-  // Root canvas is solid espresso (#24150b) at all viewports (iOS & macOS Safari installs) while .app-shell paints warm tan
-  const desktopCanvas = await page.evaluate(() => ({
-    htmlBg: getComputedStyle(document.documentElement).backgroundColor,
-    bodyBg: getComputedStyle(document.body).backgroundColor,
-    shellBg: getComputedStyle(document.querySelector('.app-shell')!).backgroundColor,
-  }));
+  // Root canvas is solid espresso (#24150b) at all viewports (iOS & macOS Safari installs) while .app-shell paints warm tan,
+  // and no legacy apple-mobile-web-app-status-bar-style / viewport-fit=cover tags trigger iOS 26/27 status-bar scrim overlap.
+  const desktopCanvas = await page.evaluate(() => {
+    const header = document.querySelector('.spine-rail')!;
+    const main = document.querySelector('.main-shell')!;
+    const hRect = header.getBoundingClientRect();
+    const mRect = main.getBoundingClientRect();
+    return {
+      htmlBg: getComputedStyle(document.documentElement).backgroundColor,
+      bodyBg: getComputedStyle(document.body).backgroundColor,
+      shellBg: getComputedStyle(document.querySelector('.app-shell')!).backgroundColor,
+      headerPosition: getComputedStyle(header).position,
+      headerLeft: hRect.left,
+      headerTop: hRect.top,
+      headerRight: hRect.right,
+      mainLeft: mRect.left,
+      viewportContent:
+        document.querySelector('meta[name="viewport"]')?.getAttribute('content') ?? '',
+      hasLegacyStatusBarStyle: Boolean(
+        document.querySelector('meta[name="apple-mobile-web-app-status-bar-style"]'),
+      ),
+      hasLegacyAppleCapable: Boolean(
+        document.querySelector('meta[name="apple-mobile-web-app-capable"]'),
+      ),
+    };
+  });
   expect(desktopCanvas.htmlBg).toBe('rgb(36, 21, 11)');
   expect(desktopCanvas.bodyBg).toBe('rgb(36, 21, 11)');
   expect(desktopCanvas.shellBg).toBe('rgb(239, 224, 198)');
+  expect(desktopCanvas.headerPosition).toBe('fixed');
+  expect(desktopCanvas.headerLeft).toBe(0);
+  expect(desktopCanvas.headerTop).toBe(0);
+  expect(desktopCanvas.mainLeft).toBeGreaterThanOrEqual(desktopCanvas.headerRight - 0.5);
+  expect(desktopCanvas.viewportContent).not.toContain('viewport-fit=cover');
+  expect(desktopCanvas.hasLegacyStatusBarStyle).toBe(false);
+  expect(desktopCanvas.hasLegacyAppleCapable).toBe(false);
 
   // Seed three recipes through the redesigned New Recipe editor (no Quick Paste)
   for (let rIdx = 0; rIdx < 3; rIdx++) {

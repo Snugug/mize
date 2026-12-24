@@ -107,10 +107,9 @@ describe('persistent storage and quota management', () => {
     expect(await ops.allImageHashes()).toEqual(['keep-draft', 'keep-recipe']);
   });
 
-  it('detects QuotaExceededError variants and reclaims safe storage', async () => {
+  it('detects QuotaExceededError and reclaims safe storage', async () => {
     expect(isQuotaExceededError(new DOMException('full', 'QuotaExceededError'))).toBe(true);
-    expect(isQuotaExceededError({ name: 'NS_ERROR_DOM_QUOTA_REACHED' })).toBe(true);
-    expect(isQuotaExceededError({ code: 22 })).toBe(true);
+    expect(isQuotaExceededError(new Error('QuotaExceededError: storage quota exceeded'))).toBe(true);
     expect(isQuotaExceededError(new Error('network error'))).toBe(false);
 
     mockStorage({

@@ -82,9 +82,10 @@
 
 <style>
   .spine-rail {
-    position: sticky;
-    inset-block-start: 0;
-    block-size: 100dvh;
+    position: fixed;
+    inset-block: 0;
+    inset-inline-start: 0;
+    inline-size: var(--spine-width);
     z-index: 20;
     display: grid;
     grid-template-columns: 1fr 12px;
@@ -96,8 +97,7 @@
     display: grid;
     grid-template-rows: auto 1fr auto;
     justify-items: center;
-    padding: var(--space-4) 0.35rem
-      calc(env(safe-area-inset-bottom) + var(--space-4));
+    padding: var(--space-4) 0.35rem;
     gap: var(--space-4);
   }
 
@@ -217,16 +217,13 @@
 
   @media (max-width: 820px) {
     .spine-rail {
-      position: fixed;
-      inset-block-start: 0;
-      inset-inline: 0;
+      inset-block-end: auto;
+      inset-inline-end: 0;
+      inline-size: auto;
       block-size: auto;
-      min-block-size: calc(
-        var(--mobile-nav-height) + env(safe-area-inset-top, 0px)
-      );
+      min-block-size: var(--mobile-nav-height);
       grid-template-columns: minmax(0, 1fr);
       grid-template-rows: 1fr 12px;
-      padding-block-start: env(safe-area-inset-top, 0px);
       background-color: var(--spine-bg);
     }
 
@@ -235,8 +232,7 @@
       grid-template-rows: auto;
       grid-template-columns: auto 1fr auto;
       align-items: center;
-      padding: 0.35rem max(var(--space-3), env(safe-area-inset-right, 0px))
-        0.35rem max(var(--space-3), env(safe-area-inset-left, 0px));
+      padding: 0.35rem var(--space-3);
       gap: var(--space-2);
     }
 
