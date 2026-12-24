@@ -103,12 +103,11 @@ describe('planner datetime utilities', () => {
   });
 
   it('formats "Between X and Y" window headers with and without serveTime', () => {
-    const withClock = formatBetweenWindow(210, 255, '19:00');
-    expect(withClock.label).toMatch(/^Between 2:45\s*PM and 3:30\s*PM$/i);
-    expect(withClock.sublabel).toBe('3 hr 30 min–4 hr 15 min before');
-
-    const rel = formatBetweenWindow(210, 255);
-    expect(rel.label).toBe('Between 3 hr 30 min and 4 hr 15 min before');
-    expect(rel.sublabel).toBeUndefined();
+    expect(formatBetweenWindow(210, 255, '19:00')).toMatch(
+      /^Between 2:45\s*PM and 3:30\s*PM$/i,
+    );
+    expect(formatBetweenWindow(210, 255)).toBe(
+      'Between 3 hr 30 min and 4 hr 15 min before',
+    );
   });
 });

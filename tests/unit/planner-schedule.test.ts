@@ -182,7 +182,6 @@ describe('meal prep planner schedule & mutations', () => {
     // Earliest single-step ranged window labels itself directly ("Between 2:45 PM and 3:30 PM")
     expect(win.id).toBe('day0:hr3');
     expect(win.label).toMatch(/^Between 2:45\s*PM and 3:30\s*PM$/i);
-    expect(win.sublabel).toBe('3 hr 30 min–4 hr 15 min before');
     expect(win.tasks[0].startMinutesBeforeServe).toBe(240);
     expect(win.tasks[0].startRangeMinBefore).toBe(210);
     expect(win.tasks[0].startRangeMaxBefore).toBe(255);

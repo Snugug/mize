@@ -155,21 +155,15 @@ export function formatBetweenWindow(
   rangeMinBefore: number,
   rangeMaxBefore: number,
   serveTime?: string,
-): { label: string; sublabel?: string } {
+): string {
   const rMin = Math.max(0, Math.round(rangeMinBefore / 5) * 5);
   const rMax = Math.max(rMin, Math.round(rangeMaxBefore / 5) * 5);
-  const relative = `${formatRangeDuration(rMin)}–${formatRangeDuration(rMax)} before`;
   if (isValidTime24(serveTime) && rMax < 1440) {
     const earliest = formatClockTime(serveTime, rMax);
     const latest = formatClockTime(serveTime, rMin);
-    return {
-      label: `Between ${earliest} and ${latest}`,
-      sublabel: relative,
-    };
+    return `Between ${earliest} and ${latest}`;
   }
-  return {
-    label: `Between ${formatRangeDuration(rMin)} and ${formatRangeDuration(rMax)} before`,
-  };
+  return `Between ${formatRangeDuration(rMin)} and ${formatRangeDuration(rMax)} before`;
 }
 
 export function formatMealDateTimeSummary(

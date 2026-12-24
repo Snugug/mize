@@ -74,7 +74,6 @@ export interface PrepTask {
 export interface PrepWindow {
   id: string;
   label: string;
-  sublabel?: string;
   startMinutesBeforeServe?: number;
   endMinutesBeforeServe?: number;
   tasks: PrepTask[];

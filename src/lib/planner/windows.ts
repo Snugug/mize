@@ -175,15 +175,13 @@ function buildDayZeroWindows(tasks: PrepTask[], serveTime?: string): PrepWindow[
           only.startRangeMaxBefore > 15 &&
           only.startRangeMaxBefore - only.startRangeMinBefore >= 10
         ) {
-          const between = formatBetweenWindow(
-            only.startRangeMinBefore,
-            only.startRangeMaxBefore,
-            serveTime,
-          );
           return {
             id: spec.id,
-            label: between.label,
-            sublabel: between.sublabel,
+            label: formatBetweenWindow(
+              only.startRangeMinBefore,
+              only.startRangeMaxBefore,
+              serveTime,
+            ),
             startMinutesBeforeServe: only.startRangeMaxBefore,
             endMinutesBeforeServe: only.startRangeMinBefore,
             tasks: sorted,
@@ -197,7 +195,6 @@ function buildDayZeroWindows(tasks: PrepTask[], serveTime?: string): PrepWindow[
       return {
         id: spec.id,
         label: clockLabel ?? spec.relativeLabel,
-        sublabel: clockLabel ? spec.relativeLabel : undefined,
         startMinutesBeforeServe: spec.startBound,
         endMinutesBeforeServe: spec.endBound,
         tasks: sorted,

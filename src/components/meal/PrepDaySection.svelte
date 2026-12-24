@@ -86,9 +86,6 @@
       {#if win.label}
         <div class="win-head">
           <h4 class="win-title tabular">{win.label}</h4>
-          {#if win.sublabel}
-            <span class="win-sub tabular">{win.sublabel}</span>
-          {/if}
         </div>
       {/if}
 
@@ -196,11 +193,6 @@
     text-transform: uppercase;
     letter-spacing: 0.07em;
     color: var(--ink);
-  }
-
-  .win-sub {
-    font-size: 0.74rem;
-    color: var(--ink-muted);
   }
 
   .win-tasks {
