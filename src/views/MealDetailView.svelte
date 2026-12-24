@@ -1,13 +1,27 @@
 <script lang="ts">
-  import { database } from '$lib/db/client';
   import { aggregateIngredients, splitProcedureLines } from '$lib/nlp';
+  import { buildPrepPlan, normalizeMealPlan, pruneMealPlan } from '$lib/planner';
+  import {
+    dismissMealSynthetic,
+    resetMealPlan,
+    setMealDateTime,
+    setMealOverride,
+    setMealStrategy,
+    toggleMealSynthetic,
+  } from '$lib/planner/mutations';
   import { cookbook, saveMeal } from '$lib/state/cookbook.svelte';
+  import {
+    countValidDoneLines,
+    MealSessionsController,
+  } from '$lib/state/meal-sessions.svelte';
   import { href, navigate } from '$lib/state/router.svelte';
   import type { MealRecord, RecipeRecord } from '$lib/types';
-  import Icon from '$components/ui/Icon.svelte';
   import AddRecipesDialog from '$components/meal/AddRecipesDialog.svelte';
+  import MealHeader from '$components/meal/MealHeader.svelte';
   import MealRail from '$components/meal/MealRail.svelte';
+  import PrepPlanView from '$components/meal/PrepPlanView.svelte';
   import ShopList from '$components/recipe/ShopList.svelte';
+  import Icon from '$components/ui/Icon.svelte';
   import RecipeView from '$views/RecipeView.svelte';
 
   interface Props {
@@ -21,8 +35,8 @@
   const meal = $derived<MealRecord | undefined>(
     cookbook.meals.find((m) => m.id === mealId),
   );
-
   const recipeMap = $derived(new Map(cookbook.recipes.map((r) => [r.id, r])));
+  const sessions = new MealSessionsController();
 
   const resolvedItems = $derived.by(() => {
     if (!meal) return [];
@@ -37,27 +51,10 @@
       );
   });
 
-  let doneByRecipe = $state<Record<string, number>>({});
-
   $effect(() => {
-    const mId = meal?.id;
+    const mId = meal?.id ?? '';
     const ids = resolvedItems.map((i) => i.recipe.id);
-    if (!mId || ids.length === 0) {
-      doneByRecipe = {};
-      return;
-    }
-    let cancelled = false;
-    void Promise.all(
-      ids.map(async (rid) => {
-        const session = await database.getSession(`meal:${mId}:${rid}`);
-        return [rid, session?.checkedGroupIds?.length ?? 0] as const;
-      }),
-    ).then((pairs) => {
-      if (!cancelled) doneByRecipe = Object.fromEntries(pairs);
-    });
-    return () => {
-      cancelled = true;
-    };
+    void sessions.load(mId, ids);
   });
 
   const dishItems = $derived(
@@ -69,46 +66,21 @@
       return {
         recipeId: recipe.id,
         name: recipe.name,
-        doneSteps: Math.min(doneByRecipe[recipe.id] ?? 0, totalSteps),
+        doneSteps: Math.min(
+          countValidDoneLines(recipe, sessions.sessionsByRecipe[recipe.id]),
+          totalSteps,
+        ),
         totalSteps,
       };
     }),
   );
 
-  let mode = $state<'cook' | 'shop'>('cook');
+  let mode = $state<'cook' | 'shop' | 'plan'>('cook');
   let selectedRecipeId = $state<string | undefined>(undefined);
   let pickerOpen = $state(false);
-  let draftName = $state('');
 
   $effect(() => {
-    draftName = meal?.name ?? '';
-  });
-
-  function commitRename(): void {
-    if (!meal) return;
-    const trimmed = draftName.trim();
-    if (!trimmed) {
-      draftName = meal.name;
-      return;
-    }
-    if (trimmed !== meal.name) {
-      void mutateMeal((c) => (c.name = trimmed));
-    }
-  }
-
-  function handleNameKeydown(e: KeyboardEvent): void {
-    if (e.isComposing || !meal) return;
-    if (e.key === 'Enter') {
-      e.preventDefault();
-      (e.currentTarget as HTMLInputElement).blur();
-    } else if (e.key === 'Escape') {
-      draftName = meal.name;
-      (e.currentTarget as HTMLInputElement).blur();
-    }
-  }
-
-  $effect(() => {
-    mode = initialMode === 'shop' ? 'shop' : 'cook';
+    mode = initialMode;
   });
 
   $effect(() => {
@@ -141,11 +113,29 @@
     ),
   );
 
-  async function mutateMeal(updater: (copy: MealRecord) => void): Promise<void> {
+  const prepPlan = $derived(
+    buildPrepPlan({
+      items: resolvedItems.map(({ entry, recipe }) => ({
+        recipe,
+        scale: entry.scale,
+      })),
+      serveDate: meal?.serveDate,
+      serveTime: meal?.serveTime,
+      plan: meal?.plan,
+    }),
+  );
+
+  const checkedSyntheticIds = $derived(
+    normalizeMealPlan(meal?.plan).checkedSyntheticIds ?? [],
+  );
+
+  async function mutateMeal(
+    updater: (copy: MealRecord) => MealRecord | void,
+  ): Promise<void> {
     if (!meal) return;
     const copy: MealRecord = structuredClone($state.snapshot(meal));
-    updater(copy);
-    await saveMeal(copy);
+    const next = updater(copy) ?? copy;
+    await saveMeal(next);
   }
 
   function selectRecipe(id: string): void {
@@ -156,33 +146,29 @@
     }
   }
 
-  function toggleShop(): void {
-    if (mode === 'shop') {
+  function toggleMode(target: 'plan' | 'shop'): void {
+    if (mode === target) {
       mode = 'cook';
       navigate(`/meal/${mealId}`);
       return;
     }
-    mode = 'shop';
-    navigate(`/meal/${mealId}?mode=shop`);
+    mode = target;
+    navigate(`/meal/${mealId}?mode=${target}`);
   }
 </script>
 
 {#if meal}
   <section class="meal-page">
-    <header class="meal-head">
-      <label class="sr-only" for="meal-name-input">Meal name</label>
-      <input
-        id="meal-name-input"
-        name="mealName"
-        type="text"
-        class="meal-name-edit"
-        aria-label="Meal name"
-        enterkeyhint="done"
-        bind:value={draftName}
-        onblur={commitRename}
-        onkeydown={handleNameKeydown}
-      />
-    </header>
+    <MealHeader
+      name={meal.name}
+      serveDate={meal.serveDate}
+      serveTime={meal.serveTime}
+      onRename={(next) =>
+        mutateMeal((c) => {
+          c.name = next;
+        })}
+      onDateTimeChange={(patch) => mutateMeal((c) => setMealDateTime(c, patch))}
+    />
 
     <div class="meal-shell">
       <MealRail
@@ -191,7 +177,8 @@
         items={dishItems}
         {selectedRecipeId}
         onSelectRecipe={selectRecipe}
-        onSelectShop={toggleShop}
+        onSelectPlan={() => toggleMode('plan')}
+        onSelectShop={() => toggleMode('shop')}
         onOpenPicker={() => (pickerOpen = true)}
       />
 
@@ -208,26 +195,32 @@
               <span>Add Recipes</span>
             </button>
           </div>
-        {:else if mode === 'cook' && activeEntry}
-          <RecipeView
-            recipeId={activeEntry.recipe.id}
-            syncRoute={false}
-            embedded
-            sessionKeyOverride={`meal:${meal.id}:${activeEntry.recipe.id}`}
-            controlledScale={activeEntry.entry.scale}
-            onControlledScaleChange={(next) =>
-              mutateMeal((c) => {
-                c.items = c.items.map((i) =>
-                  i.recipeId === activeEntry.recipe.id
-                    ? { ...i, scale: next }
-                    : i,
-                );
-              })}
-            onStepsChange={(done) => {
-              doneByRecipe = { ...doneByRecipe, [activeEntry.recipe.id]: done };
-            }}
+        {:else if mode === 'plan'}
+          <PrepPlanView
+            plan={prepPlan}
+            {recipeMap}
+            sessionsByRecipe={sessions.sessionsByRecipe}
+            {checkedSyntheticIds}
+            serveDate={meal.serveDate}
+            onStrategyChange={(s) => mutateMeal((c) => setMealStrategy(c, s))}
+            onSetOverride={(taskId, ov) =>
+              mutateMeal((c) =>
+                setMealOverride(c, recipeMap.get(taskId.split(':')[0]), taskId, ov),
+              )}
+            onDismissSynthetic={(id) =>
+              mutateMeal((c) => dismissMealSynthetic(c, id))}
+            onResetPlan={() => mutateMeal((c) => resetMealPlan(c))}
+            onToggleStepAll={(rid, grp, sc) =>
+              sessions.toggleStepAll(meal.id, rid, grp, sc)}
+            onToggleIngredient={(rid, ingId, sc) =>
+              sessions.toggleIngredient(meal.id, rid, ingId, sc)}
+            onToggleProcedureLine={(rid, key, sc) =>
+              sessions.toggleProcedureLine(meal.id, rid, key, sc)}
+            onToggleSynthetic={(id) =>
+              mutateMeal((c) => toggleMealSynthetic(c, id))}
+            onOpenRecipe={selectRecipe}
           />
-        {:else}
+        {:else if mode === 'shop'}
           <ShopList
             title="Grocery List"
             items={combinedShopItems}
@@ -239,7 +232,29 @@
                   ? c.checkedShopKeys.filter((k) => k !== key)
                   : [...c.checkedShopKeys, key];
               })}
-            onReset={() => mutateMeal((c) => (c.checkedShopKeys = []))}
+            onReset={() =>
+              mutateMeal((c) => {
+                c.checkedShopKeys = [];
+              })}
+          />
+        {:else if activeEntry}
+          <RecipeView
+            recipeId={activeEntry.recipe.id}
+            syncRoute={false}
+            embedded
+            sessionKeyOverride={`meal:${meal.id}:${activeEntry.recipe.id}`}
+            initialSession={sessions.sessionsByRecipe[activeEntry.recipe.id]}
+            controlledScale={activeEntry.entry.scale}
+            onControlledScaleChange={(next) =>
+              mutateMeal((c) => {
+                c.items = c.items.map((i) =>
+                  i.recipeId === activeEntry.recipe.id
+                    ? { ...i, scale: next }
+                    : i,
+                );
+              })}
+            onSessionChange={(rec) =>
+              sessions.syncFromRecipeView(activeEntry.recipe.id, rec)}
           />
         {/if}
       </div>
@@ -256,6 +271,7 @@
         c.items = exists
           ? c.items.filter((i) => i.recipeId !== recipeId)
           : [...c.items, { recipeId, scale: 1, addedAt: Date.now() }];
+        return exists ? pruneMealPlan(c, cookbook.recipes) : c;
       })}
   />
 {:else if cookbook.ready}
@@ -269,38 +285,6 @@
   .meal-page {
     display: grid;
     gap: var(--space-5);
-  }
-
-  .meal-head {
-    display: flex;
-    align-items: center;
-    padding-block-end: 0.65rem;
-    border-block-end: 2px solid var(--border-strong);
-  }
-
-  .meal-name-edit {
-    inline-size: 100%;
-    min-block-size: 2.75rem;
-    padding: 0.2rem 0.35rem;
-    margin-inline-start: -0.35rem;
-    border: 1px solid transparent;
-    border-radius: var(--radius-md);
-    background: transparent;
-    font-family: var(--font-title);
-    font-weight: var(--font-title-weight);
-    font-synthesis-weight: none;
-    font-variant-ligatures: common-ligatures discretionary-ligatures contextual;
-    font-variant-numeric: diagonal-fractions ordinal;
-    font-feature-settings: var(--font-title-features);
-    font-size: clamp(1.6rem, 3vw, 2.25rem);
-    line-height: 1.18;
-    color: var(--ink);
-    transition: border-color 120ms ease, background-color 120ms ease;
-  }
-
-  .meal-name-edit:focus {
-    background: var(--surface);
-    border-color: var(--border-strong);
   }
 
   .meal-shell {

@@ -11,10 +11,11 @@
 
   interface Props {
     name: string;
-    mode: 'cook' | 'shop';
+    mode: 'cook' | 'shop' | 'plan';
     items: MealDishItem[];
     selectedRecipeId?: string;
     onSelectRecipe: (recipeId: string) => void;
+    onSelectPlan: () => void;
     onSelectShop: () => void;
     onOpenPicker: () => void;
   }
@@ -25,6 +26,7 @@
     items,
     selectedRecipeId,
     onSelectRecipe,
+    onSelectPlan,
     onSelectShop,
     onOpenPicker,
   }: Props = $props();
@@ -40,6 +42,11 @@
 
   function handleSelectRecipe(id: string): void {
     onSelectRecipe(id);
+    collapseIfNarrow();
+  }
+
+  function handleSelectPlan(): void {
+    onSelectPlan();
     collapseIfNarrow();
   }
 
@@ -63,24 +70,36 @@
 
     <div class="rail-body">
       <div class="rail-actions" role="toolbar" aria-label="Meal actions">
+        <div class="rail-actions-top">
+          <button
+            type="button"
+            class="rail-action-btn"
+            aria-pressed={mode === 'plan'}
+            onclick={handleSelectPlan}
+          >
+            <Icon name={mode === 'plan' ? 'checklist-filled' : 'checklist'} size={17} />
+            <span>Prep Plan</span>
+          </button>
+
+          <button
+            type="button"
+            class="add-btn"
+            aria-label="Add recipes"
+            title="Add recipes"
+            onclick={onOpenPicker}
+          >
+            <Icon name="plus" size={18} />
+          </button>
+        </div>
+
         <button
           type="button"
-          class="grocery-btn"
+          class="rail-action-btn"
           aria-pressed={mode === 'shop'}
           onclick={handleSelectShop}
         >
           <Icon name={mode === 'shop' ? 'cart-filled' : 'cart'} size={17} />
           <span>Grocery List</span>
-        </button>
-
-        <button
-          type="button"
-          class="add-btn"
-          aria-label="Add recipes"
-          title="Add recipes"
-          onclick={onOpenPicker}
-        >
-          <Icon name="plus" size={18} />
         </button>
       </div>
 
@@ -167,17 +186,23 @@
 
   .rail-actions {
     display: grid;
+    gap: 0.4rem;
+  }
+
+  .rail-actions-top {
+    display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
     gap: 0.4rem;
   }
 
-  .grocery-btn {
+  .rail-action-btn {
     position: relative;
     display: inline-flex;
     align-items: center;
     justify-content: center;
     gap: 0.45rem;
     min-block-size: 2.75rem;
+    inline-size: 100%;
     padding: 0.35rem 0.75rem;
     border: 1px solid var(--border);
     border-radius: var(--radius-md);
@@ -191,7 +216,7 @@
       color 120ms ease;
   }
 
-  .grocery-btn::before {
+  .rail-action-btn::before {
     content: '';
     position: absolute;
     inset-block: 0;
@@ -207,29 +232,29 @@
     transition: opacity 120ms ease;
   }
 
-  .grocery-btn:hover {
+  .rail-action-btn:hover {
     background: var(--surface-bright);
     border-color: var(--accent);
     color: var(--accent);
   }
 
-  .grocery-btn:hover::before {
+  .rail-action-btn:hover::before {
     opacity: 0.45;
   }
 
-  .grocery-btn[aria-pressed='true'] {
+  .rail-action-btn[aria-pressed='true'] {
     background: transparent;
     border-color: var(--border-strong);
     color: var(--ink);
   }
 
-  .grocery-btn[aria-pressed='true']:hover {
+  .rail-action-btn[aria-pressed='true']:hover {
     background: var(--surface-bright);
     border-color: var(--accent);
     color: var(--accent);
   }
 
-  .grocery-btn[aria-pressed='true']::before {
+  .rail-action-btn[aria-pressed='true']::before {
     opacity: 1;
   }
 

@@ -19,9 +19,11 @@
     recipeId: string;
     initialMode?: 'cook' | 'shop';
     sessionKeyOverride?: string;
+    initialSession?: CookSessionRecord;
     controlledScale?: number;
     onControlledScaleChange?: (next: number) => void;
     onStepsChange?: (doneCount: number) => void;
+    onSessionChange?: (session: CookSessionRecord) => void;
     syncRoute?: boolean;
     embedded?: boolean;
   }
@@ -30,9 +32,11 @@
     recipeId,
     initialMode = 'cook',
     sessionKeyOverride,
+    initialSession,
     controlledScale,
     onControlledScaleChange,
     onStepsChange,
+    onSessionChange,
     syncRoute = true,
     embedded = false,
   }: Props = $props();
@@ -62,6 +66,13 @@
 
   $effect(() => {
     const key = sessionKey;
+    if (initialSession && initialSession.key === key) {
+      if (controlledScale === undefined) scale = initialSession.scale || 1;
+      checkedIngredientIds = [...initialSession.checkedIngredientIds];
+      checkedGroupIds = [...initialSession.checkedGroupIds];
+      checkedShopKeys = [...initialSession.checkedShopKeys];
+      return;
+    }
     void database.getSession(key).then((saved) => {
       if (key !== sessionKey) return;
       if (saved) {
@@ -87,6 +98,7 @@
       checkedShopKeys: [...checkedShopKeys],
       updatedAt: Date.now(),
     };
+    onSessionChange?.(record);
     void database.putSession(record);
     onStepsChange?.(checkedGroupIds.length);
   }

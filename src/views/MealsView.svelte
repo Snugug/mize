@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { formatMealDateTimeSummary } from '$lib/planner/datetime';
   import {
     cookbook,
     createMeal,
@@ -9,6 +10,13 @@
 
   let newName = $state('');
   let creating = $state(false);
+
+  const mealRows = $derived(
+    cookbook.meals.map((meal) => ({
+      meal,
+      when: formatMealDateTimeSummary(meal.serveDate, meal.serveTime),
+    })),
+  );
 
   async function handleCreate(e: SubmitEvent): Promise<void> {
     e.preventDefault();
@@ -49,7 +57,7 @@
     </div>
   {:else}
     <div class="meal-list">
-      {#each cookbook.meals as meal (meal.id)}
+      {#each mealRows as { meal, when } (meal.id)}
         <article class="meal-card">
           <div class="meal-main">
             <h2 class="meal-heading">
@@ -57,9 +65,21 @@
                 {meal.name}
               </a>
             </h2>
+            {#if when}
+              <span class="meal-when tabular">{when}</span>
+            {/if}
           </div>
 
           <div class="meal-actions">
+            <a
+              href={href(`/meal/${meal.id}?mode=plan`)}
+              class="btn btn-ghost btn-icon"
+              aria-label={`Prep Plan for ${meal.name}`}
+              title="Prep Plan"
+            >
+              <Icon name="checklist" size={18} />
+            </a>
+
             <a
               href={href(`/meal/${meal.id}?mode=shop`)}
               class="btn btn-ghost btn-icon"
@@ -185,6 +205,12 @@
     font-weight: var(--font-title-weight);
     font-synthesis-weight: none;
     font-size: 1.15rem;
+  }
+
+  .meal-when {
+    font-size: 0.84rem;
+    font-weight: var(--font-body-bold-weight);
+    color: var(--ink-muted);
   }
 
   .meal-actions {
