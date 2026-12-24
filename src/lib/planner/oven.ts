@@ -2,7 +2,6 @@
  * Day-of oven & broiler interval conflict detection, bounded greedy shifting,
  * and compatible-temperature sharing annotations.
  */
-import type { PrepStrategy } from '$lib/types';
 import type { ScheduledStep } from './types';
 
 const OVEN_COMPAT_DELTA_F = 25;
@@ -93,8 +92,6 @@ function ovenShareable(a: OvenInterval, b: OvenInterval): boolean {
 export function resolveOvenConflicts(
   day0Steps: ScheduledStep[],
   recipeStepMap: Map<string, ScheduledStep[]>,
-  strategy: PrepStrategy,
-  allowAutoShift: boolean,
 ): void {
   const ovenSteps = day0Steps.filter(usesOven);
   if (ovenSteps.length < 2) return;
@@ -140,8 +137,6 @@ export function resolveOvenConflicts(
         (step.restMinutes > 0 && newEnd <= step.restMinutes);
 
       if (
-        strategy === 'auto' &&
-        allowAutoShift &&
         !step.pinnedTime &&
         canShiftSafely &&
         (step.startMinutesBeforeServe ?? 0) + delta <= MAX_DAY0_SHIFT_MIN

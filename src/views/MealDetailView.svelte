@@ -4,7 +4,6 @@
   import {
     setMealDateTime,
     setMealOverride,
-    setMealStrategy,
   } from '$lib/planner/mutations';
   import { cookbook, saveMeal } from '$lib/state/cookbook.svelte';
   import {
@@ -201,7 +200,6 @@
             {recipeMap}
             sessionsByRecipe={sessions.sessionsByRecipe}
             serveDate={meal.serveDate}
-            onStrategyChange={(s) => mutateMeal((c) => setMealStrategy(c, s))}
             onSetOverride={(taskId, ov) =>
               mutateMeal((c) =>
                 setMealOverride(c, recipeMap.get(taskId.split(':')[0]), taskId, ov),

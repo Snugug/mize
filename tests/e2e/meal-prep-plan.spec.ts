@@ -192,10 +192,15 @@ test('automatic Prep Plan groups by day & windows, upgrades with optional meal d
   await expect(page.getByRole('heading', { name: 'Prep Plan' })).toBeVisible();
 
   // Multi-day grouping works immediately without setting date/time
-  await expect(page.getByRole('heading', { name: 'Day before' })).toBeVisible();
+  // Dry Brine (24 hr to 3 days -> p80 = 3 days before)
+  await expect(page.getByRole('heading', { name: '3 days before' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Day of' })).toBeVisible();
   await expect(page.getByText('Dry Brine')).toBeVisible();
+  await expect(page.getByText('1 day–3 days')).toBeVisible();
   await expect(page.getByText('High-Heat Roast')).toBeVisible();
+  // No Auto/Simple strategy toggle
+  await expect(page.getByRole('button', { name: 'Auto' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Simple' })).toHaveCount(0);
   // 2× scale pill appears on Potato Gratin
   await expect(page.locator('.scale-pill', { hasText: '2×' }).first()).toBeVisible();
 
@@ -204,7 +209,7 @@ test('automatic Prep Plan groups by day & windows, upgrades with optional meal d
   const timeInput = page.getByLabel('Serve time');
   await dateInput.fill('2026-11-26');
   await timeInput.fill('18:00');
-  await expect(page.getByRole('heading', { name: /Wed, Nov 25/ })).toBeVisible();
+  await expect(page.getByRole('heading', { name: /Mon, Nov 23/ })).toBeVisible();
   await expect(page.getByRole('heading', { name: /Thu, Nov 26/ })).toBeVisible();
   await expect(page.locator('.win-title', { hasText: /PM/ }).first()).toBeVisible();
 
@@ -276,8 +281,7 @@ test('automatic Prep Plan groups by day & windows, upgrades with optional meal d
   await page.locator('.tune-pop:popover-open button', { hasText: /26/ }).click();
   await expect(page.getByRole('heading', { name: /Tue, Nov 24/ })).toHaveCount(0);
 
-  // Switch to Simple (conservative) mode -> surfaces explicit Oven clash notice
-  await page.getByRole('button', { name: 'Simple' }).click();
+  // Hot Potato Gratin (350°F) + Roasted Brussels Sprouts (425°F) surface an explicit Oven clash notice
   await expect(page.locator('.conflict-chip', { hasText: 'Oven clash' }).first()).toBeVisible();
 
   expect(errors).toEqual([]);

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { parseIngredientBlock, parseProcedureTimes } from '$lib/nlp';
+import { pickRangeMinutes } from '$lib/planner/estimate';
 import { analyzeRecipeSteps } from '$lib/planner/extract';
 import type { RecipeGroup, RecipeRecord } from '$lib/types';
 
@@ -59,13 +60,22 @@ describe('planner culinary signal extraction & estimation', () => {
       }),
     ]);
 
-    const steps = analyzeRecipeSteps(recipe, 1, 'auto');
-    expect(steps[0].requiredDaysBefore).toBe(1);
+    const steps = analyzeRecipeSteps(recipe, 1);
+    // 24 hr to 3 days -> p80 = 2.6 days -> rounds to 3 days before
+    expect(steps[0].requiredDaysBefore).toBe(3);
     expect(steps[0].makeAheadSource).toBe('required');
     expect(steps[0].maxMakeAheadDays).toBeGreaterThanOrEqual(3);
+    expect(steps[0].inactiveSpan).toEqual({ minMinutes: 1440, maxMinutes: 4320 });
     expect(steps[1].ovenTempF).toBe(325);
     expect(steps[1].resources).toContain('oven');
     expect(steps[1].holdMinutes).toBeGreaterThanOrEqual(30);
+  });
+
+  it('uses 80th percentile of time ranges for scheduling across same-day and multi-day spans', () => {
+    expect(pickRangeMinutes({ minMinutes: 45, maxMinutes: 60 })).toBe(57);
+    expect(pickRangeMinutes({ minMinutes: 120, maxMinutes: 180 })).toBe(168);
+    expect(pickRangeMinutes({ minMinutes: 1440, maxMinutes: 2880 })).toBe(2592);
+    expect(pickRangeMinutes({ minMinutes: 1440, maxMinutes: 5760 })).toBe(4896);
   });
 
   it('distinguishes mandatory overnight waits from optional "can be made the night before"', () => {
@@ -83,11 +93,11 @@ describe('planner culinary signal extraction & estimation', () => {
       }),
     ]);
 
-    const mandatoryStep = analyzeRecipeSteps(mandatory, 1, 'conservative')[0];
+    const mandatoryStep = analyzeRecipeSteps(mandatory, 1)[0];
     expect(mandatoryStep.implicitOvernight).toBe(true);
     expect(mandatoryStep.requiredDaysBefore).toBe(1);
 
-    const optionalStep = analyzeRecipeSteps(optional, 1, 'conservative')[0];
+    const optionalStep = analyzeRecipeSteps(optional, 1)[0];
     expect(optionalStep.implicitOvernight).toBe(false);
     expect(optionalStep.requiredDaysBefore).toBe(0);
     expect(optionalStep.makeAheadSource).toBe('explicit');
@@ -107,7 +117,7 @@ describe('planner culinary signal extraction & estimation', () => {
       }),
     ]);
 
-    const steps = analyzeRecipeSteps(recipe, 1, 'auto');
+    const steps = analyzeRecipeSteps(recipe, 1);
     expect(steps[0].makeAheadSource).toBe('explicit');
     expect(steps[0].maxMakeAheadDays).toBe(3);
     expect(steps[1].makeAheadSource).toBe('explicit');
@@ -134,7 +144,7 @@ describe('planner culinary signal extraction & estimation', () => {
       }),
     ]);
 
-    const pieSteps = analyzeRecipeSteps(pie, 1, 'auto');
+    const pieSteps = analyzeRecipeSteps(pie, 1);
     expect(pieSteps[0].makeAheadSource).toBe('inferred');
     expect(pieSteps[0].maxMakeAheadDays).toBe(2);
     // Final baked step is NOT inferred make-ahead without explicit store/ahead wording
@@ -142,7 +152,7 @@ describe('planner culinary signal extraction & estimation', () => {
     expect(pieSteps[1].ovenTempF).toBe(350);
     expect(pieSteps[1].holdMinutes).toBe(240);
 
-    const saladSteps = analyzeRecipeSteps(salad, 1, 'auto');
+    const saladSteps = analyzeRecipeSteps(salad, 1);
     expect(saladSteps[0].makeAheadSource).toBe('none');
     expect(saladSteps[0].holdMinutes).toBe(0);
     expect(saladSteps[0].serveImmediately).toBe(true);
@@ -157,7 +167,7 @@ describe('planner culinary signal extraction & estimation', () => {
           'Rub prime rib with herb butter to form a crust. Roast at 250°F for 3 hours. Rest 30 minutes. Leftovers keep in the refrigerator for up to 4 days.',
       }),
     ]);
-    const ribSteps = analyzeRecipeSteps(primeRib, 1, 'auto');
+    const ribSteps = analyzeRecipeSteps(primeRib, 1);
     expect(ribSteps[0].makeAheadSource).toBe('none');
     expect(ribSteps[0].requiredDaysBefore).toBe(0);
     expect(ribSteps[0].holdMinutes).toBe(30);
@@ -169,12 +179,12 @@ describe('planner culinary signal extraction & estimation', () => {
           'Braise at 325°F for 2 hours 30 minutes. Can be stored in the refrigerator for up to 3 days and reheated before serving.',
       }),
     ]);
-    const braiseSteps = analyzeRecipeSteps(braiseAhead, 1, 'auto');
+    const braiseSteps = analyzeRecipeSteps(braiseAhead, 1);
     expect(braiseSteps[0].makeAheadSource).toBe('explicit');
     expect(braiseSteps[0].maxMakeAheadDays).toBe(3);
   });
 
-  it('estimates untimed prep steps in auto mode, skips empty groups, and stays 0 in conservative mode', () => {
+  it('estimates untimed prep steps cleanly and skips empty groups', () => {
     const recipe = makeRecipe('r-prep', 'Mirepoix', [
       makeGroup('g1', {
         title: 'Prep aromatics',
@@ -189,19 +199,15 @@ describe('planner culinary signal extraction & estimation', () => {
       }),
     ]);
 
-    const auto1x = analyzeRecipeSteps(recipe, 1, 'auto');
-    expect(auto1x[0].estimated).toBe(true);
-    expect(auto1x[0].activeMinutes).toBeGreaterThanOrEqual(5);
-    expect(auto1x[0].activeMinutes).toBeLessThanOrEqual(25);
-    expect(auto1x[1].estimated).toBe(false);
-    expect(auto1x[1].activeMinutes).toBe(0);
+    const est1x = analyzeRecipeSteps(recipe, 1);
+    expect(est1x[0].estimated).toBe(true);
+    expect(est1x[0].activeMinutes).toBeGreaterThanOrEqual(5);
+    expect(est1x[0].activeMinutes).toBeLessThanOrEqual(25);
+    expect(est1x[1].estimated).toBe(false);
+    expect(est1x[1].activeMinutes).toBe(0);
 
-    const auto3x = analyzeRecipeSteps(recipe, 3, 'auto');
-    expect(auto3x[0].activeMinutes).toBeGreaterThanOrEqual(auto1x[0].activeMinutes);
-
-    const conservative = analyzeRecipeSteps(recipe, 1, 'conservative');
-    expect(conservative[0].estimated).toBe(false);
-    expect(conservative[0].activeMinutes).toBe(0);
+    const est3x = analyzeRecipeSteps(recipe, 3);
+    expect(est3x[0].activeMinutes).toBeGreaterThanOrEqual(est1x[0].activeMinutes);
   });
 
   it('extracts oven temperatures (°F, °C, bare °) while ignoring oil/internal meat temps and detecting broil', () => {
@@ -220,7 +226,7 @@ describe('planner culinary signal extraction & estimation', () => {
       ['oven'],
     );
 
-    const steps = analyzeRecipeSteps(recipe, 1, 'auto');
+    const steps = analyzeRecipeSteps(recipe, 1);
     expect(steps[0].ovenTempF).toBe(356);
     expect(steps[0].resources).toContain('oven');
     expect(steps[1].resources).toContain('broiler');

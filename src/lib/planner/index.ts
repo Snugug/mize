@@ -5,7 +5,6 @@ import type {
   MealPlanConfig,
   MealRecord,
   MealStepOverride,
-  PrepStrategy,
   RecipeRecord,
 } from '$lib/types';
 import { assignStepDays } from './days';
@@ -100,6 +99,9 @@ function toPrepTask(step: ScheduledStep): PrepTask {
     activeMinutes: step.activeMinutes,
     inactiveMinutes: step.inactiveMinutes,
     restMinutes: step.restMinutes,
+    activeSpan: step.activeSpan,
+    inactiveSpan: step.inactiveSpan,
+    restSpan: step.restSpan,
     estimated: step.estimated,
     ovenTempF: step.ovenTempF,
     resources: step.resources,
@@ -113,12 +115,10 @@ function toPrepTask(step: ScheduledStep): PrepTask {
 
 export function buildPrepPlan(input: PlannerInput): PrepPlan {
   const config = normalizeMealPlan(input.plan);
-  const strategy: PrepStrategy = config.strategy ?? 'auto';
   const overrides = config.overrides ?? {};
 
   if (input.items.length === 0) {
     return {
-      strategy,
       days: [],
       totalTasks: 0,
       conflictCount: 0,
@@ -126,17 +126,16 @@ export function buildPrepPlan(input: PlannerInput): PrepPlan {
   }
 
   const analyzedByRecipe = input.items.map(({ recipe, scale }) =>
-    analyzeRecipeSteps(recipe, scale, strategy),
+    analyzeRecipeSteps(recipe, scale),
   );
-  const dayAssigned = assignStepDays(analyzedByRecipe, strategy, overrides);
-  const steps = solveDayZeroSchedule(dayAssigned, strategy, overrides);
+  const dayAssigned = assignStepDays(analyzedByRecipe, overrides);
+  const steps = solveDayZeroSchedule(dayAssigned, overrides);
 
   const allTasks: PrepTask[] = steps.map(toPrepTask);
   const days = groupIntoDaysAndWindows(allTasks, input.serveDate, input.serveTime);
   const conflictCount = allTasks.filter((t) => t.conflict !== undefined).length;
 
   return {
-    strategy,
     days,
     totalTasks: allTasks.length,
     conflictCount,

@@ -2,7 +2,7 @@
  * Stage 1: Multi-day distribution with hard user day overrides, single/last-group
  * required overnight waits, and deterministic intra-recipe dependency clamping.
  */
-import type { MealStepOverride, PrepStrategy } from '$lib/types';
+import type { MealStepOverride } from '$lib/types';
 import type { AnalyzedStep, ScheduledStep } from './types';
 
 const MIN_DAY_OFFSET = -5;
@@ -49,7 +49,6 @@ function enforceMonotonicity(steps: ScheduledStep[]): void {
 
 export function assignStepDays(
   recipesSteps: AnalyzedStep[][],
-  strategy: PrepStrategy,
   overrides: Record<string, MealStepOverride>,
 ): ScheduledStep[][] {
   const recipeCount = recipesSteps.length;
@@ -127,10 +126,9 @@ export function assignStepDays(
     }
   }
 
-  // Distribute optional explicit + inferred make-ahead steps
+  // Distribute optional explicit + safe cold-component make-ahead steps
   const allowInferredSpread =
-    strategy === 'auto' &&
-    (recipeCount >= 2 || totalDay0Active > SINGLE_RECIPE_DAY0_THRESHOLD);
+    recipeCount >= 2 || totalDay0Active > SINGLE_RECIPE_DAY0_THRESHOLD;
 
   for (const steps of scheduled) {
     for (let i = 0; i < steps.length; i += 1) {
@@ -141,18 +139,6 @@ export function assignStepDays(
       const isExplicit = step.makeAheadSource === 'explicit';
       const isInferred = step.makeAheadSource === 'inferred';
       if (!isExplicit && !isInferred) continue;
-
-      if (strategy === 'conservative') {
-        if (isExplicit) {
-          step.reasons.push({
-            kind: 'make-ahead',
-            label: 'Make-ahead',
-            detail: `Can be done up to ${step.maxMakeAheadDays}d ahead`,
-          });
-        }
-        continue;
-      }
-
       if (isInferred && !allowInferredSpread) continue;
 
       const minAllowed = maxUpstreamPinnedDay(steps, i);

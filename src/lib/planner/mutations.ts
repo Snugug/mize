@@ -5,7 +5,6 @@ import type {
   MealPlanConfig,
   MealRecord,
   MealStepOverride,
-  PrepStrategy,
   RecipeRecord,
 } from '$lib/types';
 import { isValidIsoDate, isValidTime24 } from './datetime';
@@ -35,14 +34,6 @@ export function setMealDateTime(
     else delete copy.serveTime;
   }
   return copy;
-}
-
-export function setMealStrategy(
-  meal: MealRecord,
-  strategy: PrepStrategy,
-): MealRecord {
-  const plan = normalizeMealPlan(meal.plan);
-  return withPlan(meal, { ...plan, strategy });
 }
 
 export function setMealOverride(

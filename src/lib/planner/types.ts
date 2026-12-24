@@ -1,7 +1,7 @@
 /**
  * Pure domain types for the deterministic meal prep planner pipeline.
  */
-import type { MealPlanConfig, PrepStrategy, RecipeRecord } from '$lib/types';
+import type { MealPlanConfig, RecipeRecord, TimeSpan } from '$lib/types';
 
 export type ResourceTag =
   | 'oven'
@@ -51,6 +51,9 @@ export interface PrepTask {
   activeMinutes: number;
   inactiveMinutes: number;
   restMinutes: number;
+  activeSpan?: TimeSpan;
+  inactiveSpan?: TimeSpan;
+  restSpan?: TimeSpan;
   estimated: boolean;
   ovenTempF?: number;
   resources: ResourceTag[];
@@ -81,7 +84,6 @@ export interface PrepDay {
 }
 
 export interface PrepPlan {
-  strategy: PrepStrategy;
   days: PrepDay[];
   totalTasks: number;
   conflictCount: number;
@@ -111,6 +113,9 @@ export interface AnalyzedStep {
   activeMinutes: number;
   inactiveMinutes: number;
   restMinutes: number;
+  activeSpan?: TimeSpan;
+  inactiveSpan?: TimeSpan;
+  restSpan?: TimeSpan;
   waitMaxMinutes: number;
   estimated: boolean;
   implicitOvernight: boolean;

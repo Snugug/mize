@@ -2,7 +2,7 @@
  * Stage 2: Day-of backward critical path, safe oven-conflict resolution,
  * and single-cook active-work serialization + inactive interleaving.
  */
-import type { MealStepOverride, PrepStrategy } from '$lib/types';
+import type { MealStepOverride } from '$lib/types';
 import {
   intervalsOverlap,
   propagateEarlierInRecipe,
@@ -15,7 +15,6 @@ const MAX_DAY0_SHIFT_MIN = 720;
 
 export function solveDayZeroSchedule(
   recipesSteps: ScheduledStep[][],
-  strategy: PrepStrategy,
   overrides: Record<string, MealStepOverride>,
 ): ScheduledStep[] {
   const recipeStepMap = new Map<string, ScheduledStep[]>();
@@ -46,7 +45,7 @@ export function solveDayZeroSchedule(
   const day0Steps = recipesSteps.flat().filter((s) => s.dayOffset === 0);
 
   // 2. Initial oven conflict pass
-  resolveOvenConflicts(day0Steps, recipeStepMap, strategy, true);
+  resolveOvenConflicts(day0Steps, recipeStepMap);
 
   // 3. Single-cook active-work serialization & inactive-window interleaving
   const activeSteps = day0Steps
@@ -114,7 +113,7 @@ export function solveDayZeroSchedule(
   }
 
   // 4. Post-serialization oven verification pass so active shifts never hide a clash
-  resolveOvenConflicts(day0Steps, recipeStepMap, strategy, strategy === 'auto');
+  resolveOvenConflicts(day0Steps, recipeStepMap);
 
   return recipesSteps.flat();
 }

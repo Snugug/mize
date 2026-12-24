@@ -8,7 +8,6 @@
   import type {
     CookSessionRecord,
     MealStepOverride,
-    PrepStrategy,
     RecipeGroup,
     RecipeRecord,
   } from '$lib/types';
@@ -19,7 +18,6 @@
     recipeMap: Map<string, RecipeRecord>;
     sessionsByRecipe: Record<string, CookSessionRecord>;
     serveDate?: string;
-    onStrategyChange: (strategy: PrepStrategy) => void;
     onSetOverride: (taskId: string, next: MealStepOverride | null) => void;
     onToggleStepAll: (recipeId: string, group: RecipeGroup, scale: number) => void;
     onToggleIngredient: (recipeId: string, ingredientId: string, scale: number) => void;
@@ -32,7 +30,6 @@
     recipeMap,
     sessionsByRecipe,
     serveDate,
-    onStrategyChange,
     onSetOverride,
     onToggleStepAll,
     onToggleIngredient,
@@ -58,27 +55,6 @@
 <div class="plan-wrap" bind:this={planRoot}>
   <div class="plan-bar">
     <h2 class="plan-title">Prep Plan</h2>
-
-    <div class="plan-controls">
-      <div class="seg-group" role="group" aria-label="Schedule mode">
-        <button
-          type="button"
-          class="seg-btn"
-          aria-pressed={plan.strategy === 'auto'}
-          onclick={() => onStrategyChange('auto')}
-        >
-          Auto
-        </button>
-        <button
-          type="button"
-          class="seg-btn"
-          aria-pressed={plan.strategy === 'conservative'}
-          onclick={() => onStrategyChange('conservative')}
-        >
-          Simple
-        </button>
-      </div>
-    </div>
   </div>
 
   {#if plan.days.length === 0}
@@ -110,7 +86,6 @@
 
   .plan-bar {
     display: flex;
-    flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
     gap: 0.6rem;
@@ -123,59 +98,6 @@
     font-size: clamp(1.35rem, 2.3vw, 1.65rem);
   }
 
-  .plan-controls {
-    display: flex;
-    align-items: center;
-    gap: 0.35rem;
-    margin-inline-start: auto;
-  }
-
-  .seg-group {
-    display: inline-flex;
-    align-items: stretch;
-  }
-
-  .seg-btn {
-    position: relative;
-    min-block-size: 2.35rem;
-    padding: 0.3rem 0.7rem;
-    border: 1.5px solid var(--border-strong);
-    border-radius: 0;
-    background: var(--surface);
-    color: var(--ink);
-    font-size: 0.82rem;
-    font-weight: var(--font-body-bold-weight);
-    transition: background-color 120ms ease, color 120ms ease, border-color 120ms ease;
-  }
-
-  .seg-btn + .seg-btn {
-    margin-inline-start: -1.5px;
-  }
-
-  .seg-btn:first-child {
-    border-start-start-radius: var(--radius-md);
-    border-end-start-radius: var(--radius-md);
-  }
-
-  .seg-btn:last-child {
-    border-start-end-radius: var(--radius-md);
-    border-end-end-radius: var(--radius-md);
-  }
-
-  .seg-btn:hover {
-    z-index: 1;
-    background: var(--surface-bright);
-    border-color: var(--accent);
-    color: var(--accent);
-  }
-
-  .seg-btn[aria-pressed='true'] {
-    z-index: 1;
-    background: var(--spine-bg);
-    border-color: var(--spine-bg);
-    color: var(--spine-ink);
-  }
-
   .day-stack {
     display: grid;
     gap: var(--space-4);
@@ -186,11 +108,5 @@
     text-align: center;
     color: var(--ink-muted);
     border-block: 1px solid var(--border);
-  }
-
-  @media (max-width: 719px), (pointer: coarse) {
-    .seg-btn {
-      min-block-size: 2.75rem;
-    }
   }
 </style>

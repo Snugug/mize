@@ -1,11 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { parseIngredientBlock, parseProcedureTimes } from '$lib/nlp';
 import { buildPrepPlan, normalizeMealPlan, pruneMealPlan } from '$lib/planner';
-import {
-  setMealDateTime,
-  setMealOverride,
-  setMealStrategy,
-} from '$lib/planner/mutations';
+import { setMealDateTime, setMealOverride } from '$lib/planner/mutations';
 import { WINDOW_PIN_MINUTES } from '$lib/planner/windows';
 import type { MealRecord, RecipeGroup, RecipeRecord } from '$lib/types';
 
@@ -137,7 +133,8 @@ describe('meal prep planner schedule & mutations', () => {
     const roastTask = allTasks.find((t) => t.id === 'r-turkey:g-roast');
     const sproutsTask = allTasks.find((t) => t.id === 'r-sprouts:g-roast');
 
-    expect(brineTask?.dayOffset).toBeLessThanOrEqual(-1);
+    // 24 hr to 3 days dry-brine schedules at p80 -> Day -3
+    expect(brineTask?.dayOffset).toBe(-3);
     expect(pieDough?.dayOffset).toBeLessThanOrEqual(-1);
     // Final cooked dishes and raw sliced potatoes stay on Day of
     expect(pieBake?.dayOffset).toBe(0);
@@ -191,13 +188,12 @@ describe('meal prep planner schedule & mutations', () => {
     expect(allTasks.some((t) => t.id.startsWith('reheat:'))).toBe(false);
   });
 
-  it('flags oven clash without auto-shifting in conservative mode and exposes suggested offset', () => {
+  it('flags oven clash for hot dishes without rest/cool headroom and exposes suggested offset', () => {
     const plan = buildPrepPlan({
       items: [
         { recipe: gratin, scale: 1 },
         { recipe: sprouts, scale: 1 },
       ],
-      plan: { strategy: 'conservative' },
     });
 
     const allTasks = plan.days.flatMap((d) => d.windows.flatMap((w) => w.tasks));
@@ -365,7 +361,6 @@ describe('meal prep planner schedule & mutations', () => {
     ]);
     const uPlan = buildPrepPlan({
       items: [{ recipe: untimed, scale: 1 }],
-      plan: { strategy: 'conservative' },
     });
     expect(uPlan.totalTasks).toBe(1);
     expect(uPlan.days[0].dayOffset).toBe(0);
@@ -403,8 +398,6 @@ describe('meal prep planner schedule & mutations', () => {
     meal = setMealDateTime(meal, { serveDate: '', serveTime: '19:00' });
     expect('serveDate' in meal).toBe(false);
     expect(meal.serveTime).toBe('19:00');
-    meal = setMealStrategy(meal, 'conservative');
-    expect(meal.plan?.strategy).toBe('conservative');
 
     // Malformed imported plan does not crash
     expect(normalizeMealPlan('corrupt')).toEqual({});

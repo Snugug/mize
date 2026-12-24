@@ -3,7 +3,7 @@
  * shared equipment resources, and dish holdability cues.
  */
 import { splitProcedureLines } from '$lib/nlp';
-import type { PrepStrategy, RecipeGroup, RecipeRecord } from '$lib/types';
+import type { RecipeGroup, RecipeRecord } from '$lib/types';
 import { resolveStepDurations } from './estimate';
 import type { AnalyzedStep, MakeAheadSource, ResourceTag } from './types';
 
@@ -206,13 +206,12 @@ function computeHoldMinutes(
 export function analyzeRecipeSteps(
   recipe: RecipeRecord,
   scale: number,
-  strategy: PrepStrategy,
 ): AnalyzedStep[] {
   const hasOvenEquip = recipe.equipment.some((e) => /\boven\b/i.test(e));
   const count = recipe.groups.length;
 
   return recipe.groups.map((group, groupIndex) => {
-    const dur = resolveStepDurations(group, scale, strategy);
+    const dur = resolveStepDurations(group, scale);
     const stepText = `${group.title ?? ''} ${group.procedure}`;
     const fullText = `${recipe.name} ${stepText}`;
     const serveImmediately = SERVE_IMMEDIATELY_RE.test(stepText);
@@ -223,7 +222,7 @@ export function analyzeRecipeSteps(
     const waitSchedule = Math.max(dur.inactiveMinutes, dur.restMinutes);
     const requiredDaysBefore =
       waitSchedule >= LONG_WAIT_MIN
-        ? Math.max(1, Math.ceil(waitSchedule / MINUTES_PER_DAY))
+        ? Math.max(1, Math.round(waitSchedule / MINUTES_PER_DAY))
         : 0;
     const rangeMaxDays =
       dur.waitMaxMinutes >= LONG_WAIT_MIN
@@ -231,16 +230,13 @@ export function analyzeRecipeSteps(
         : 0;
 
     const explicitDays = extractExplicitMakeAhead(group);
-    const inferredDays =
-      strategy === 'auto'
-        ? inferMakeAheadDays(
-            group,
-            groupIndex,
-            count,
-            serveImmediately,
-            hasHeatVerb,
-          )
-        : 0;
+    const inferredDays = inferMakeAheadDays(
+      group,
+      groupIndex,
+      count,
+      serveImmediately,
+      hasHeatVerb,
+    );
 
     let makeAheadSource: MakeAheadSource = 'none';
     let maxMakeAheadDays = Math.max(requiredDaysBefore, rangeMaxDays);
@@ -277,6 +273,9 @@ export function analyzeRecipeSteps(
       activeMinutes: dur.activeMinutes,
       inactiveMinutes: dur.inactiveMinutes,
       restMinutes: dur.restMinutes,
+      activeSpan: dur.activeSpan,
+      inactiveSpan: dur.inactiveSpan,
+      restSpan: dur.restSpan,
       waitMaxMinutes: dur.waitMaxMinutes,
       estimated: dur.estimated,
       implicitOvernight: dur.implicitOvernight,

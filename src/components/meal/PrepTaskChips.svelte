@@ -23,17 +23,17 @@
       class="time-item time-active tabular"
       title={task.estimated ? 'Estimated active prep time' : undefined}
     >
-      {task.estimated ? '~' : ''}{formatTimeSpan({ minMinutes: task.activeMinutes })}
+      {task.estimated ? '~' : ''}{formatTimeSpan(task.activeSpan ?? { minMinutes: task.activeMinutes })}
     </span>
   {/if}
   {#if task.inactiveMinutes > 0}
     <span class="time-item time-inactive tabular">
-      {formatTimeSpan({ minMinutes: task.inactiveMinutes })}
+      {formatTimeSpan(task.inactiveSpan ?? { minMinutes: task.inactiveMinutes })}
     </span>
   {/if}
   {#if task.restMinutes > 0}
     <span class="time-item time-rest tabular">
-      Rest {formatTimeSpan({ minMinutes: task.restMinutes })}
+      Rest {formatTimeSpan(task.restSpan ?? { minMinutes: task.restMinutes })}
     </span>
   {/if}
   {#if task.ovenTempF}
