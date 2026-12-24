@@ -288,10 +288,10 @@ test('global grocery list links recipes, meal-header toggle, open-list parsed in
   // 6. Hide purchased hides fully checked items while keeping partial/unchecked visible
   await butterRow.locator('input[type="checkbox"]').check();
   await expect(butterRow.locator('input[type="checkbox"]')).toBeChecked();
-  await page.getByLabel('Hide purchased').check();
+  await page.getByRole('button', { name: 'Hide purchased items' }).click();
   await expect(butterRow).toHaveCount(0);
   await expect(page.locator('.shop-row', { hasText: 'Paper towels' })).toBeVisible();
-  await page.getByLabel('Hide purchased').uncheck();
+  await page.getByRole('button', { name: 'Show purchased items' }).click();
   await expect(butterRow).toBeVisible();
 
   // Linked checkmarks: Garlic Pasta Shop tab has butter checked!
@@ -302,7 +302,7 @@ test('global grocery list links recipes, meal-header toggle, open-list parsed in
 
   // 7. Clear list confirmation clears meals, standalone recipes, and added ingredients
   await page.goto('/grocery');
-  await page.getByRole('button', { name: 'Clear', exact: true }).click();
+  await page.getByRole('button', { name: 'Clear grocery list' }).click();
   await page.getByRole('dialog', { name: 'Clear grocery list' }).getByRole('button', { name: 'Clear List' }).click();
   await expect(page.getByText('No groceries yet.')).toBeVisible();
 
@@ -352,11 +352,11 @@ test('AppNav 3-link bar, Meal header, and Global Groceries toolbar maintain zero
   // Mobile 390px touch targets >= 44px
   await page.setViewportSize({ width: 390, height: 844 });
   for (const loc of [
-    page.getByRole('button', { name: 'Clear', exact: true }),
     page.getByRole('button', { name: 'Add' }),
     page.getByRole('button', { name: /Filter Meals/ }),
     page.getByRole('button', { name: /Filter Recipes/ }),
-    page.locator('.hide-toggle'),
+    page.getByRole('button', { name: 'Hide purchased items' }),
+    page.getByRole('button', { name: 'Clear grocery list' }),
   ]) {
     const box = await loc.boundingBox();
     expect(box!.height).toBeGreaterThanOrEqual(44);

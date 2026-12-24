@@ -1,7 +1,7 @@
 <script lang="ts">
   /**
-   * Global Groceries filter & view bar: Meals and Recipes multi-select filters,
-   * quiet Hide purchased checkbox, and Reset purchased icon button.
+   * Global Groceries filter & action bar: Meals and Recipes multi-select filters,
+   * Hide purchased (money / money-off toggle), and Clear list (trash).
    */
   import type { FilterOption } from '$lib/grocery';
   import RecipeFilterPopover from '$components/grocery/RecipeFilterPopover.svelte';
@@ -13,13 +13,12 @@
     selectedMealIds: readonly string[];
     selectedRecipeIds: readonly string[];
     hidePurchased: boolean;
-    hasResettableProgress: boolean;
     onToggleMeal: (id: string) => void;
     onClearMeals: () => void;
     onToggleRecipe: (id: string) => void;
     onClearRecipes: () => void;
     onToggleHidePurchased: (next: boolean) => void;
-    onReset: () => void;
+    onRequestClear: () => void;
   }
 
   const {
@@ -28,13 +27,12 @@
     selectedMealIds,
     selectedRecipeIds,
     hidePurchased,
-    hasResettableProgress,
     onToggleMeal,
     onClearMeals,
     onToggleRecipe,
     onClearRecipes,
     onToggleHidePurchased,
-    onReset,
+    onRequestClear,
   }: Props = $props();
 </script>
 
@@ -64,25 +62,25 @@
   </div>
 
   <div class="list-actions">
-    <label class="hide-toggle">
-      <input
-        type="checkbox"
-        checked={hidePurchased}
-        onchange={(e) =>
-          onToggleHidePurchased((e.currentTarget as HTMLInputElement).checked)}
-      />
-      <span>Hide purchased</span>
-    </label>
+    <button
+      type="button"
+      class={['btn', 'btn-ghost', 'btn-icon', hidePurchased && 'hide-active']}
+      aria-pressed={hidePurchased}
+      aria-label={hidePurchased ? 'Show purchased items' : 'Hide purchased items'}
+      title={hidePurchased ? 'Show purchased items' : 'Hide purchased items'}
+      onclick={() => onToggleHidePurchased(!hidePurchased)}
+    >
+      <Icon name={hidePurchased ? 'money-off' : 'money'} size={18} />
+    </button>
 
     <button
       type="button"
-      class="btn btn-ghost btn-icon reset-btn"
-      aria-label="Reset purchased items"
-      title="Reset purchased items"
-      disabled={!hasResettableProgress}
-      onclick={onReset}
+      class="btn btn-ghost btn-icon clear-list-btn"
+      aria-label="Clear grocery list"
+      title="Clear grocery list"
+      onclick={onRequestClear}
     >
-      <Icon name="reset" size={17} />
+      <Icon name="trash" size={17} />
     </button>
   </div>
 </div>
@@ -101,44 +99,23 @@
     display: inline-flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 0.45rem;
+    gap: 0.25rem;
+  }
+
+  .filter-group {
+    gap: 0.4rem;
   }
 
   .list-actions {
     margin-inline-start: auto;
   }
 
-  .hide-toggle {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.45rem;
-    min-block-size: 2.2rem;
-    padding: 0 0.25rem;
-    border-radius: var(--radius-md);
-    color: var(--ink-muted);
-    font-size: 0.86rem;
-    font-weight: var(--font-body-bold-weight);
-    white-space: nowrap;
-    cursor: pointer;
-    transition: color 120ms ease;
+  .hide-active {
+    color: var(--accent);
   }
 
-  .hide-toggle:hover,
-  .hide-toggle:has(input:checked) {
-    color: var(--ink);
-  }
-
-  .hide-toggle:hover input[type='checkbox']:not(:checked) {
-    border-color: var(--accent);
-  }
-
-  @media (max-width: 719px), (pointer: coarse) {
-    .hide-toggle {
-      min-block-size: 2.75rem;
-    }
-  }
-
-  .reset-btn:disabled {
-    visibility: hidden;
+  .clear-list-btn:hover:not(:disabled) {
+    border-color: var(--danger);
+    color: var(--danger);
   }
 </style>

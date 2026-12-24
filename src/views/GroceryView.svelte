@@ -73,9 +73,6 @@
   const checkedKeys = $derived(
     visibleItems.filter((i) => i.checked).map((i) => i.canonicalKey),
   );
-  const hasResettableProgress = $derived(
-    linkedItems.some((i) => i.checked || i.partial),
-  );
 
   const extraInitialText = $derived(
     resolveExtraIngredients(cookbook.grocery)
@@ -134,27 +131,15 @@
   <header class="head">
     <h1>Groceries</h1>
 
-    <div class="head-actions">
-      {#if cookbook.ready && allContributions.length > 0}
-        <button
-          type="button"
-          class="btn btn-ghost clear-list-btn"
-          onclick={() => (clearDialogOpen = true)}
-        >
-          Clear
-        </button>
-      {/if}
-
-      <button
-        type="button"
-        class="btn btn-primary"
-        disabled={!cookbook.ready}
-        onclick={() => (addDialogOpen = true)}
-      >
-        <Icon name="plus" size={16} />
-        <span>Add</span>
-      </button>
-    </div>
+    <button
+      type="button"
+      class="btn btn-primary"
+      disabled={!cookbook.ready}
+      onclick={() => (addDialogOpen = true)}
+    >
+      <Icon name="plus" size={16} />
+      <span>Add</span>
+    </button>
   </header>
 
   {#if cookbook.ready}
@@ -165,14 +150,13 @@
         {selectedMealIds}
         {selectedRecipeIds}
         {hidePurchased}
-        {hasResettableProgress}
         onToggleMeal={(id) => (selectedMealIds = toggleId(selectedMealIds, id))}
         onClearMeals={() => (selectedMealIds = [])}
         onToggleRecipe={(id) =>
           (selectedRecipeIds = toggleId(selectedRecipeIds, id))}
         onClearRecipes={() => (selectedRecipeIds = [])}
         onToggleHidePurchased={(next) => (hidePurchased = next)}
-        onReset={() => void resetGlobalGroceryChecks(activeCriteria)}
+        onRequestClear={() => (clearDialogOpen = true)}
       />
 
       <ActiveFilterChips chips={activeChips} />
@@ -249,21 +233,6 @@
 
   .head h1 {
     font-size: clamp(1.8rem, 3.4vw, 2.5rem);
-  }
-
-  .head-actions {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.35rem;
-  }
-
-  .clear-list-btn {
-    color: var(--ink-muted);
-  }
-
-  .clear-list-btn:hover:not(:disabled) {
-    border-color: var(--danger);
-    color: var(--danger);
   }
 
   .empty {
