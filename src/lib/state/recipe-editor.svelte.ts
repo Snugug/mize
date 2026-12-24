@@ -2,6 +2,7 @@
  * Stateful editor controller handling recipe form fields, step groups, and local draft auto-save.
  */
 import { compressAndHashImage } from '$lib/media/image';
+import type { ImportedRecipeFields } from '$lib/import/schema';
 import { parseYieldString } from '$lib/nlp';
 import {
   cookbook,
@@ -49,6 +50,7 @@ export class RecipeEditorController {
 
   private recipeId: string | undefined;
   private initializedKey = '';
+  private loadSeq = 0;
   private autosaver = createDraftAutosaver(() => this.snapshotDraft(), 300);
 
   private snapshotDraft(): RecipeDraftRecord | null {
@@ -134,18 +136,60 @@ export class RecipeEditorController {
 
     this.recipeId = recipeId;
     this.initializedKey = key;
+    const seq = ++this.loadSeq;
     this.hydrated = false;
     this.hasActiveDraft = false;
     this.applyBase(existing);
 
     void loadDraft(recipeId).then((draft) => {
-      if (this.initializedKey !== key) return;
+      if (this.initializedKey !== key || this.loadSeq !== seq) return;
       if (draft) {
         this.applyDraft(draft);
         this.hasActiveDraft = true;
       }
       this.hydrated = true;
     });
+  }
+
+  /**
+   * True when any text/group field that Import replaces currently holds user content.
+   * Excludes `imageHash` because `applyImported` preserves an existing dish photo.
+   */
+  hasContent(): boolean {
+    if (
+      this.name.trim() ||
+      this.source.trim() ||
+      this.equipmentInput.trim() ||
+      (this.yieldInput.trim() && this.yieldInput.trim() !== '4 servings') ||
+      this.difficulty !== 'medium'
+    ) {
+      return true;
+    }
+    return this.groups.some(
+      (g) =>
+        Boolean(g.title?.trim()) ||
+        g.ingredients.length > 0 ||
+        g.procedure.trim().length > 0,
+    );
+  }
+
+  /**
+   * Hydrate the editor with an imported recipe as an unsaved draft (preserving existing photo).
+   */
+  applyImported(imported: ImportedRecipeFields): void {
+    this.loadSeq += 1;
+    this.hydrated = true;
+    this.name = imported.name;
+    this.source = imported.source;
+    this.yieldInput = imported.yieldInput;
+    this.difficulty = imported.difficulty;
+    this.equipmentInput = imported.equipmentInput;
+    this.groups =
+      imported.groups.length > 0
+        ? structuredClone(imported.groups)
+        : [emptyGroup()];
+    this.revision += 1;
+    this.markDirty();
   }
 
   async setPhotoFile(file: File): Promise<void> {

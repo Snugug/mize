@@ -113,7 +113,7 @@
         name={`step-${index + 1}-ingredients`}
         class="step-area"
         rows="4"
-        placeholder="2 tbsp butter, melted"
+        placeholder="One ingredient per line"
         value={ingredientText}
         oninput={handleIngredientsInput}
       ></textarea>
@@ -314,6 +314,7 @@
 
   .step-area::placeholder {
     color: var(--ink-faint);
+    opacity: 0.72;
   }
 
   .step-area:focus-visible {

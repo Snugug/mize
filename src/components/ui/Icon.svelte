@@ -39,6 +39,11 @@ import scheduleSvg from '@material-symbols/svg-400/rounded/schedule.svg?raw';
 import tuneSvg from '@material-symbols/svg-400/rounded/tune.svg?raw';
 import ovenSvg from '@material-symbols/svg-400/rounded/oven.svg?raw';
 import warningSvg from '@material-symbols/svg-400/rounded/warning.svg?raw';
+import keySvg from '@material-symbols/svg-400/rounded/key.svg?raw';
+import visibilitySvg from '@material-symbols/svg-400/rounded/visibility.svg?raw';
+import visibilityOffSvg from '@material-symbols/svg-400/rounded/visibility_off.svg?raw';
+import addPhotoSvg from '@material-symbols/svg-400/rounded/add_photo_alternate.svg?raw';
+import lockSvg from '@material-symbols/svg-400/rounded/lock.svg?raw';
 
   export type IconName =
     | 'book'
@@ -77,7 +82,12 @@ import warningSvg from '@material-symbols/svg-400/rounded/warning.svg?raw';
     | 'schedule'
     | 'tune'
     | 'oven'
-    | 'warning';
+    | 'warning'
+    | 'key'
+    | 'eye'
+    | 'eye-off'
+    | 'photo-add'
+    | 'lock';
 
   interface Props {
     name: IconName;
@@ -134,6 +144,11 @@ import warningSvg from '@material-symbols/svg-400/rounded/warning.svg?raw';
     tune: tuneSvg,
     oven: ovenSvg,
     warning: warningSvg,
+    key: keySvg,
+    eye: visibilitySvg,
+    'eye-off': visibilityOffSvg,
+    'photo-add': addPhotoSvg,
+    lock: lockSvg,
   };
 </script>
 

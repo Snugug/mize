@@ -84,4 +84,8 @@ export const database: WorkerAPI = {
   getImagesByHashes: bind('getImagesByHashes'),
   mergeArchive: bind('mergeArchive', true),
   pruneOrphanImages: bind('pruneOrphanImages'),
+  hasSecret: bind('hasSecret'),
+  putSecret: bind('putSecret', true),
+  getSecret: bind('getSecret'),
+  deleteSecret: bind('deleteSecret', true),
 };

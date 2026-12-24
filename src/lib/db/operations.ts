@@ -11,6 +11,13 @@ import type {
 } from '$lib/types';
 import { committed, connection, result } from './idb';
 import { STORES } from './schema';
+export {
+  deleteSecret,
+  getSecret,
+  hasSecret,
+  putSecret,
+  type PutSecretResult,
+} from './secrets';
 
 export interface MergeInput {
   recipes: RecipeRecord[];

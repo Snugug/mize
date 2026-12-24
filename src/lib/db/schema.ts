@@ -13,7 +13,7 @@ export interface StoreSpec {
 }
 
 export const DB_NAME = 'mize-recipes';
-export const DB_VERSION = 2;
+export const DB_VERSION = 3;
 
 export const STORES = {
   recipes: 'recipes',
@@ -21,6 +21,7 @@ export const STORES = {
   sessions: 'sessions',
   images: 'images',
   drafts: 'drafts',
+  secrets: 'secrets',
 } as const;
 
 export const SCHEMA: Record<string, StoreSpec> = {
@@ -54,5 +55,9 @@ export const SCHEMA: Record<string, StoreSpec> = {
     indexes: {
       updatedAt: { keyPath: 'updatedAt' },
     },
+  },
+  [STORES.secrets]: {
+    keyPath: 'id',
+    indexes: {},
   },
 };
