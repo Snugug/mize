@@ -244,10 +244,6 @@
     color: var(--accent);
   }
 
-  .rail-action-btn:hover::before {
-    opacity: 0.45;
-  }
-
   .rail-action-btn[aria-pressed='true'] {
     background: transparent;
     border-color: var(--border-strong);
