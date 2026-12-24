@@ -1,7 +1,7 @@
 <script lang="ts">
   /**
-   * Action buttons rendered inside RecipeHero: Add to Meal, Add/Remove from Global Grocery List,
-   * Share, Favorite, and Edit.
+   * Action buttons rendered inside RecipeHero: Favorite, Add to Meal,
+   * Add/Remove from Global Grocery List, Share, and Edit.
    */
   import { shareRecipeFile } from '$lib/recipe/share';
   import { hasDraft, updateRecipeMeta } from '$lib/state/cookbook.svelte';
@@ -32,6 +32,17 @@
   }
 </script>
 
+<button
+  type="button"
+  class={['btn', 'btn-ghost', 'btn-icon', recipe.favorite && 'fav-active']}
+  aria-pressed={recipe.favorite}
+  aria-label="Favorite"
+  title="Favorite"
+  onclick={() => updateRecipeMeta(recipe.id, { favorite: !recipe.favorite })}
+>
+  <Icon name={recipe.favorite ? 'heart-filled' : 'heart'} size={18} />
+</button>
+
 <AddToMealPopover recipeId={recipe.id} {scale} />
 
 <button
@@ -54,17 +65,6 @@
   onclick={() => void handleShare()}
 >
   <Icon name="share" size={18} />
-</button>
-
-<button
-  type="button"
-  class={['btn', 'btn-ghost', 'btn-icon', recipe.favorite && 'fav-active']}
-  aria-pressed={recipe.favorite}
-  aria-label="Favorite"
-  title="Favorite"
-  onclick={() => updateRecipeMeta(recipe.id, { favorite: !recipe.favorite })}
->
-  <Icon name={recipe.favorite ? 'heart-filled' : 'heart'} size={18} />
 </button>
 
 <button

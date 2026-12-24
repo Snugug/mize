@@ -67,8 +67,6 @@
       </div>
 
       <div class="card-actions">
-        <AddToMealPopover recipeId={recipe.id} />
-
         <button
           type="button"
           class={['btn', 'btn-ghost', 'btn-icon', 'fav-btn', recipe.favorite && 'active']}
@@ -79,6 +77,8 @@
         >
           <Icon name={recipe.favorite ? 'heart-filled' : 'heart'} size={18} />
         </button>
+
+        <AddToMealPopover recipeId={recipe.id} />
 
         <a
           href={href(`/recipe/${recipe.id}?mode=shop`)}
