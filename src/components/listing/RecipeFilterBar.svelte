@@ -2,13 +2,10 @@
   /**
    * Compact recipe filter and sort bar.
    * Collapses single-select facets (Difficulty, Rating, Sort) into anchored popover
-   * pickers matching EquipmentPopover so controls stay light and stack cleanly at any width.
+   * pickers so controls stay light and stack cleanly at any width.
    */
   import type { Difficulty } from '$lib/types';
   import Icon from '$components/ui/Icon.svelte';
-  import EquipmentPopover, {
-    type EquipmentOption,
-  } from './EquipmentPopover.svelte';
   import FilterSelect, {
     type FilterSelectOption,
   } from './FilterSelect.svelte';
@@ -22,8 +19,6 @@
     onlyFavorites: boolean;
     difficulty: '' | Difficulty;
     minRating: '' | '3' | '4' | '4.5';
-    selectedEquipment: string[];
-    equipmentOptions: readonly EquipmentOption[];
     difficultyDisabled: Record<Difficulty, boolean>;
     ratingDisabled: Record<'3' | '4' | '4.5', boolean>;
     sortDim: SortDim;
@@ -35,7 +30,6 @@
     onToggleFavorites: () => void;
     onDifficulty: (v: '' | Difficulty) => void;
     onMinRating: (v: '' | '3' | '4' | '4.5') => void;
-    onToggleEquipment: (v: string) => void;
     onSortDim: (v: SortDim) => void;
     onToggleSortDir: () => void;
     onReset: () => void;
@@ -46,8 +40,6 @@
     onlyFavorites,
     difficulty,
     minRating,
-    selectedEquipment,
-    equipmentOptions,
     difficultyDisabled,
     ratingDisabled,
     sortDim,
@@ -59,7 +51,6 @@
     onToggleFavorites,
     onDifficulty,
     onMinRating,
-    onToggleEquipment,
     onSortDim,
     onToggleSortDir,
     onReset,
@@ -110,14 +101,6 @@
         <Icon name={onlyFavorites ? 'heart-filled' : 'heart'} size={15} />
         <span class="fav-label">Favorites</span>
       </label>
-
-      {#if equipmentOptions.length > 0}
-        <EquipmentPopover
-          options={equipmentOptions}
-          selected={selectedEquipment}
-          onToggle={onToggleEquipment}
-        />
-      {/if}
 
       <FilterSelect
         label="Difficulty"

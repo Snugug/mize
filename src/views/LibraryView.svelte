@@ -17,7 +17,6 @@
   let onlyFavorites = $state(false);
   let difficulty = $state<'' | Difficulty>('');
   let minRating = $state<'' | '3' | '4' | '4.5'>('');
-  let selectedEquipment = $state<string[]>([]);
   let sortDim = $state<SortDim>('recent');
   let sortDir = $state<SortDir>('desc');
 
@@ -38,7 +37,6 @@
     opts: {
       ignoreDifficulty?: boolean;
       ignoreRating?: boolean;
-      ignoreEquipment?: boolean;
     } = {},
   ): boolean {
     const q = query.trim().toLowerCase();
@@ -49,10 +47,6 @@
     }
     if (!opts.ignoreRating && minRating && r.rating < Number(minRating)) {
       return false;
-    }
-    if (!opts.ignoreEquipment && selectedEquipment.length > 0) {
-      const rEq = new Set(r.equipment.map((e) => e.toLowerCase()));
-      if (!selectedEquipment.some((sel) => rEq.has(sel))) return false;
     }
     return true;
   }
@@ -79,28 +73,6 @@
     };
   });
 
-  const equipmentOptions = $derived.by(() => {
-    const seen = new Map<string, string>();
-    for (const r of cookbook.recipes) {
-      for (const eq of r.equipment) {
-        const key = eq.trim().toLowerCase();
-        if (key && !seen.has(key)) seen.set(key, eq.trim());
-      }
-    }
-    const base = cookbook.recipes.filter((r) =>
-      matchesAll(r, { ignoreEquipment: true }),
-    );
-    return [...seen.entries()]
-      .sort((a, b) => a[1].localeCompare(b[1]))
-      .map(([value, label]) => ({
-        value,
-        label,
-        disabled: !base.some((r) =>
-          r.equipment.some((e) => e.trim().toLowerCase() === value),
-        ),
-      }));
-  });
-
   const filtered = $derived.by(() => {
     const list = cookbook.recipes.filter((r) => matchesAll(r));
     const dir = sortDir === 'asc' ? 1 : -1;
@@ -114,13 +86,7 @@
   });
 
   const hasFilters = $derived(
-    Boolean(
-      query.trim() ||
-        onlyFavorites ||
-        difficulty ||
-        minRating ||
-        selectedEquipment.length > 0,
-    ),
+    Boolean(query.trim() || onlyFavorites || difficulty || minRating),
   );
 
   function resetFilters(): void {
@@ -128,13 +94,6 @@
     onlyFavorites = false;
     difficulty = '';
     minRating = '';
-    selectedEquipment = [];
-  }
-
-  function toggleEquipment(val: string): void {
-    selectedEquipment = selectedEquipment.includes(val)
-      ? selectedEquipment.filter((e) => e !== val)
-      : [...selectedEquipment, val];
   }
 
   function handleSortDim(next: SortDim): void {
@@ -162,8 +121,6 @@
       {onlyFavorites}
       {difficulty}
       {minRating}
-      {selectedEquipment}
-      {equipmentOptions}
       {difficultyDisabled}
       {ratingDisabled}
       {sortDim}
@@ -175,7 +132,6 @@
       onToggleFavorites={() => (onlyFavorites = !onlyFavorites)}
       onDifficulty={(v) => (difficulty = v)}
       onMinRating={(v) => (minRating = v)}
-      onToggleEquipment={toggleEquipment}
       onSortDim={handleSortDim}
       onToggleSortDir={() => (sortDir = sortDir === 'asc' ? 'desc' : 'asc')}
       onReset={resetFilters}
