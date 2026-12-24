@@ -3,6 +3,7 @@
  */
 import type {
   ArchivePayload,
+  GroceryListRecord,
   ImageRecord,
   MealRecord,
   RecipeRecord,
@@ -10,59 +11,21 @@ import type {
   SyncIndex,
 } from '$lib/types';
 import { base64ToBytes, bytesToBase64 } from './secret';
+import {
+  isRecord,
+  isValidRecipe,
+  isValidSerializedImage,
+  sanitizeGroceryList,
+  sanitizeMeal,
+} from './validate';
 
 const VERSION = 1;
-const UUID_RE =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
-function isValidRecipe(value: unknown): value is RecipeRecord {
-  if (!isRecord(value)) return false;
-  return (
-    typeof value.id === 'string' &&
-    UUID_RE.test(value.id) &&
-    typeof value.updatedAt === 'number' &&
-    Number.isFinite(value.updatedAt) &&
-    typeof value.name === 'string' &&
-    Array.isArray(value.groups) &&
-    Array.isArray(value.equipment) &&
-    isRecord(value.yield) &&
-    typeof value.yield.min === 'number'
-  );
-}
-
-function isValidMeal(value: unknown): value is MealRecord {
-  if (!isRecord(value)) return false;
-  return (
-    typeof value.id === 'string' &&
-    UUID_RE.test(value.id) &&
-    typeof value.updatedAt === 'number' &&
-    Number.isFinite(value.updatedAt) &&
-    typeof value.name === 'string' &&
-    Array.isArray(value.items) &&
-    Array.isArray(value.checkedShopKeys)
-  );
-}
-
-function isValidSerializedImage(value: unknown): value is SerializedImageRecord {
-  if (!isRecord(value)) return false;
-  return (
-    typeof value.hash === 'string' &&
-    value.hash.length > 0 &&
-    typeof value.base64 === 'string' &&
-    typeof value.mimeType === 'string' &&
-    typeof value.width === 'number' &&
-    typeof value.height === 'number'
-  );
-}
 
 export function buildIndex(
   recipes: RecipeRecord[],
   meals: MealRecord[],
   imageHashes: string[],
+  grocery?: GroceryListRecord,
 ): string {
   const idx: SyncIndex = {
     version: VERSION,
@@ -70,6 +33,9 @@ export function buildIndex(
     meals: Object.fromEntries(meals.map((m) => [m.id, m.updatedAt])),
     images: imageHashes,
   };
+  if (grocery && grocery.updatedAt > 0) {
+    idx.groceryUpdatedAt = grocery.updatedAt;
+  }
   return JSON.stringify(idx);
 }
 
@@ -77,6 +43,7 @@ export interface DeltaResult {
   recipes: RecipeRecord[];
   meals: MealRecord[];
   missingImageHashes: string[];
+  grocery?: GroceryListRecord;
 }
 
 export function computeDelta(
@@ -84,6 +51,7 @@ export function computeDelta(
   meals: MealRecord[],
   localImageHashes: string[],
   peerIndexText: string,
+  grocery?: GroceryListRecord,
 ): DeltaResult {
   const peer: unknown = JSON.parse(peerIndexText);
   if (!isRecord(peer) || peer.version !== VERSION) {
@@ -116,13 +84,26 @@ export function computeDelta(
   }
   const missingImageHashes = [...referenced].filter((h) => !peerImages.has(h));
 
-  return { recipes: deltaRecipes, meals: deltaMeals, missingImageHashes };
+  const peerGroceryAt =
+    typeof peer.groceryUpdatedAt === 'number' ? peer.groceryUpdatedAt : -1;
+  const deltaGrocery =
+    grocery && grocery.updatedAt > 0 && !(peerGroceryAt >= grocery.updatedAt)
+      ? grocery
+      : undefined;
+
+  return {
+    recipes: deltaRecipes,
+    meals: deltaMeals,
+    missingImageHashes,
+    grocery: deltaGrocery,
+  };
 }
 
 export async function packArchive(input: {
   recipes: RecipeRecord[];
   meals: MealRecord[];
   images: ImageRecord[];
+  grocery?: GroceryListRecord;
 }): Promise<string> {
   const serializedImages: SerializedImageRecord[] = await Promise.all(
     input.images.map(async (img) => {
@@ -144,6 +125,9 @@ export async function packArchive(input: {
     meals: input.meals,
     images: serializedImages,
   };
+  if (input.grocery && input.grocery.updatedAt > 0) {
+    payload.grocery = input.grocery;
+  }
   return JSON.stringify(payload);
 }
 
@@ -151,6 +135,7 @@ export function readArchive(text: string): {
   recipes: RecipeRecord[];
   meals: MealRecord[];
   images: ImageRecord[];
+  grocery?: GroceryListRecord;
 } {
   const parsed: unknown = JSON.parse(text);
   if (!isRecord(parsed) || parsed.version !== VERSION) {
@@ -162,7 +147,10 @@ export function readArchive(text: string): {
   const rawImages = Array.isArray(parsed.images) ? parsed.images : [];
 
   const recipes = rawRecipes.filter(isValidRecipe);
-  const meals = rawMeals.filter(isValidMeal);
+  const meals = rawMeals
+    .map(sanitizeMeal)
+    .filter((m): m is MealRecord => m !== undefined);
+  const grocery = sanitizeGroceryList(parsed.grocery);
   const images: ImageRecord[] = [];
 
   for (const entry of rawImages) {
@@ -182,5 +170,5 @@ export function readArchive(text: string): {
     }
   }
 
-  return { recipes, meals, images };
+  return { recipes, meals, images, grocery };
 }

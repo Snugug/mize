@@ -77,6 +77,7 @@ export interface MealRecipeEntry {
   recipeId: string;
   scale: number;
   addedAt: number;
+  checkedShopKeys?: string[];
 }
 
 export type PrepStrategy = 'auto' | 'conservative';
@@ -105,7 +106,31 @@ export interface MealRecord {
   serveTime?: string;
   items: MealRecipeEntry[];
   checkedShopKeys: string[];
+  includeInGroceryList?: boolean;
   plan?: MealPlanConfig;
+}
+
+export interface GroceryRecipeEntry {
+  recipeId: string;
+  scale: number;
+  addedAt: number;
+  checkedShopKeys: string[];
+}
+
+export interface ManualGroceryItem {
+  id: string;
+  text: string;
+  checked: boolean;
+  addedAt: number;
+}
+
+export interface GroceryListRecord {
+  id: 'global';
+  updatedAt: number;
+  recipes: GroceryRecipeEntry[];
+  extraIngredients?: IngredientItem[];
+  extraCheckedShopKeys?: string[];
+  manualItems: ManualGroceryItem[];
 }
 
 export interface CookSessionRecord {
@@ -185,6 +210,7 @@ export interface SyncIndex {
   recipes: Record<string, number>;
   meals: Record<string, number>;
   images: string[];
+  groceryUpdatedAt?: number;
 }
 
 export interface ArchivePayload {
@@ -192,10 +218,12 @@ export interface ArchivePayload {
   recipes: RecipeRecord[];
   meals: MealRecord[];
   images: SerializedImageRecord[];
+  grocery?: GroceryListRecord;
 }
 
 export interface MergeSummary {
   recipesMerged: number;
   mealsMerged: number;
   imagesMerged: number;
+  groceryMerged?: boolean;
 }

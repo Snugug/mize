@@ -8,6 +8,7 @@ export type Route =
   | { name: 'recipe-detail'; id: string; mode: 'cook' | 'shop' }
   | { name: 'recipe-edit'; id: string }
   | { name: 'meals' }
+  | { name: 'grocery' }
   | {
       name: 'meal-detail';
       id: string;
@@ -55,6 +56,9 @@ export function parseLocation(pathname: string, search = ''): Route {
   }
   if (segments[0] === 'meals') {
     return { name: 'meals' };
+  }
+  if (segments[0] === 'grocery') {
+    return { name: 'grocery' };
   }
   if (segments[0] === 'meal' && segments[1]) {
     const rawMode = params.get('mode');

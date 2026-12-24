@@ -20,6 +20,7 @@ describe('Navigation API path router parsing', () => {
       id: 'abc-123',
     });
     expect(parseLocation('/meals')).toEqual({ name: 'meals' });
+    expect(parseLocation('/grocery')).toEqual({ name: 'grocery' });
     expect(parseLocation('/meal/m-1', '?mode=shop&r=abc-123')).toEqual({
       name: 'meal-detail',
       id: 'm-1',

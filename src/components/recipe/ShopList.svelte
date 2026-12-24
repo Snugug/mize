@@ -2,15 +2,24 @@
   /**
    * Aggregated shopping checklist shared by Recipe Shop View and Meal Shop View.
    */
+  import type { Snippet } from 'svelte';
   import type { AggregatedIngredient } from '$lib/types';
   import Icon from '$components/ui/Icon.svelte';
 
+  export type ShopListItem = AggregatedIngredient & {
+    partial?: boolean;
+    checkedSources?: string[];
+  };
+
   interface Props {
-    items: AggregatedIngredient[];
+    items: readonly ShopListItem[];
     checkedKeys: string[];
     title?: string;
     showBar?: boolean;
     showSources?: boolean;
+    emptyText?: string;
+    barControls?: Snippet;
+    belowBar?: Snippet;
     onToggle: (canonicalKey: string) => void;
     onReset: () => void;
   }
@@ -21,13 +30,19 @@
     title,
     showBar = true,
     showSources = false,
+    emptyText = 'No ingredients.',
+    barControls,
+    belowBar,
     onToggle,
     onReset,
   }: Props = $props();
 
   const checkedSet = $derived(new Set(checkedKeys));
-  const purchasedCount = $derived(
-    items.filter((i) => checkedSet.has(i.canonicalKey)).length,
+  const hasAnyChecked = $derived(
+    items.some(
+      (i) =>
+        checkedSet.has(i.canonicalKey) || (i.checkedSources?.length ?? 0) > 0,
+    ),
   );
 </script>
 
@@ -38,12 +53,18 @@
         <h2 class="shop-title">{title}</h2>
       {/if}
 
+      {#if barControls}
+        <div class="shop-bar-controls">
+          {@render barControls()}
+        </div>
+      {/if}
+
       <button
         type="button"
         class="btn btn-ghost btn-icon reset-btn"
         aria-label="Reset purchased items"
         title="Reset purchased items"
-        disabled={purchasedCount === 0}
+        disabled={!hasAnyChecked}
         onclick={onReset}
       >
         <Icon name="reset" size={17} />
@@ -51,8 +72,12 @@
     </div>
   {/if}
 
+  {#if belowBar}
+    {@render belowBar()}
+  {/if}
+
   {#if items.length === 0}
-    <p class="empty">No ingredients.</p>
+    <p class="empty">{emptyText}</p>
   {:else}
     <ul class="shop-list">
       {#each items as item (item.canonicalKey)}
@@ -61,6 +86,7 @@
             <input
               type="checkbox"
               checked={checkedSet.has(item.canonicalKey)}
+              indeterminate={Boolean(item.partial)}
               onchange={() => onToggle(item.canonicalKey)}
             />
             <span class="shop-item-body">
@@ -83,8 +109,10 @@
                 {:else}
                   <span>{item.displayName}</span>
                 {/if}
-                {#if showSources && item.sources.length > 0}
-                  <span class="sources">{item.sources.join(' · ')}</span>
+                {#if showSources && (item.sources.length > 0 || (item.checkedSources?.length ?? 0) > 0)}
+                  <span class="sources">
+                    {item.sources.join(' · ')}{#if item.checkedSources && item.checkedSources.length > 0}{#if item.sources.length > 0}{' · '}{/if}{#each item.checkedSources as src, i}{#if i > 0}{' · '}{/if}<span class="checked-source"><span aria-hidden="true">✓</span><span class="sr-only">purchased for</span>{'\u00A0'}{src}</span>{/each}{/if}
+                  </span>
                 {/if}
               </span>
             </span>
@@ -104,9 +132,16 @@
 
   .shop-bar {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
     gap: 0.6rem;
+  }
+
+  .shop-bar-controls {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
   }
 
   .shop-title {
@@ -205,6 +240,11 @@
 
   .sources {
     font-size: 0.78rem;
+    color: var(--ink-faint);
+  }
+
+  .checked-source {
+    text-decoration: line-through;
     color: var(--ink-faint);
   }
 

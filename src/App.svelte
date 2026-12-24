@@ -18,6 +18,7 @@
   import RecipeEditorView from '$views/RecipeEditorView.svelte';
   import MealsView from '$views/MealsView.svelte';
   import MealDetailView from '$views/MealDetailView.svelte';
+  import GroceryView from '$views/GroceryView.svelte';
 
   let syncOpen = $state(false);
   let deepLinkCode = $state<string | undefined>(undefined);
@@ -84,6 +85,8 @@
       <RecipeView recipeId={router.route.id} initialMode={router.route.mode} />
     {:else if router.route.name === 'meals'}
       <MealsView />
+    {:else if router.route.name === 'grocery'}
+      <GroceryView />
     {:else if router.route.name === 'meal-detail'}
       <MealDetailView
         mealId={router.route.id}

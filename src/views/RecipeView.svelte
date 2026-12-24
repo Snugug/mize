@@ -1,17 +1,23 @@
 <script lang="ts">
   import { database } from '$lib/db/client';
   import { aggregateIngredients } from '$lib/nlp';
+  import { cookbook } from '$lib/state/cookbook.svelte';
   import {
-    cookbook,
-    hasDraft,
-    updateRecipeMeta,
-  } from '$lib/state/cookbook.svelte';
+    getGroceryRecipeEntry,
+    getIncludedMealsForRecipe,
+    getRecipeShopCheckedKeys,
+    readRecipeSession,
+    resetRecipeShopKeys,
+    setGroceryRecipeScale,
+    toggleRecipeInGroceryList,
+    toggleRecipeShopKey,
+    writeRecipeSession,
+  } from '$lib/state/grocery.svelte';
   import { href, navigate } from '$lib/state/router.svelte';
   import type { CookSessionRecord, RecipeRecord } from '$lib/types';
-  import AddToMealPopover from '$components/recipe/AddToMealPopover.svelte';
-  import Icon from '$components/ui/Icon.svelte';
   import CookTable from '$components/recipe/CookTable.svelte';
   import RecipeHero from '$components/recipe/RecipeHero.svelte';
+  import RecipeHeroActions from '$components/recipe/RecipeHeroActions.svelte';
   import RecipeToolbar from '$components/recipe/RecipeToolbar.svelte';
   import ShopList from '$components/recipe/ShopList.svelte';
 
@@ -58,14 +64,44 @@
   let checkedGroupIds = $state<string[]>([]);
   let checkedShopKeys = $state<string[]>([]);
 
-  const activeScale = $derived(controlledScale ?? scale);
+  const standaloneEntry = $derived(
+    embedded ? undefined : getGroceryRecipeEntry(recipeId),
+  );
+  const activeScale = $derived(
+    controlledScale ?? standaloneEntry?.scale ?? scale,
+  );
   const sessionKey = $derived(sessionKeyOverride ?? `recipe:${recipeId}`);
   const hasCookProgress = $derived(
     checkedIngredientIds.length > 0 || checkedGroupIds.length > 0,
   );
 
+  const shopItems = $derived(
+    recipe
+      ? aggregateIngredients([
+          {
+            recipeName: recipe.name,
+            scale: activeScale,
+            ingredients: recipe.groups.flatMap((g) => g.ingredients),
+          },
+        ])
+      : [],
+  );
+
+  const shopLink = $derived(
+    embedded
+      ? { linked: false, checkedKeys: checkedShopKeys }
+      : getRecipeShopCheckedKeys(recipeId, checkedShopKeys),
+  );
+  const effectiveCheckedShopKeys = $derived(shopLink.checkedKeys);
+  const effectiveCheckedSet = $derived(new Set(effectiveCheckedShopKeys));
+  const hasShopProgress = $derived(
+    shopItems.some((i) => effectiveCheckedSet.has(i.canonicalKey)),
+  );
+
   $effect(() => {
     const key = sessionKey;
+    const rid = recipeId;
+    const isStandaloneSession = !embedded && !sessionKeyOverride;
     if (initialSession && initialSession.key === key) {
       if (controlledScale === undefined) scale = initialSession.scale || 1;
       checkedIngredientIds = [...initialSession.checkedIngredientIds];
@@ -73,7 +109,10 @@
       checkedShopKeys = [...initialSession.checkedShopKeys];
       return;
     }
-    void database.getSession(key).then((saved) => {
+    const loader = isStandaloneSession
+      ? readRecipeSession(rid)
+      : database.getSession(key);
+    void loader.then((saved) => {
       if (key !== sessionKey) return;
       if (saved) {
         if (controlledScale === undefined) scale = saved.scale || 1;
@@ -95,17 +134,26 @@
       scale: scaleOverride ?? activeScale,
       checkedIngredientIds: [...checkedIngredientIds],
       checkedGroupIds: [...checkedGroupIds],
-      checkedShopKeys: [...checkedShopKeys],
+      checkedShopKeys: standaloneEntry
+        ? [...standaloneEntry.checkedShopKeys]
+        : [...checkedShopKeys],
       updatedAt: Date.now(),
     };
     onSessionChange?.(record);
-    void database.putSession(record);
+    if (!embedded && !sessionKeyOverride) {
+      void writeRecipeSession(record);
+    } else {
+      void database.putSession(record);
+    }
     onStepsChange?.(checkedGroupIds.length);
   }
 
   function handleScaleChange(next: number): void {
     if (onControlledScaleChange) onControlledScaleChange(next);
     else scale = next;
+    if (!embedded && standaloneEntry) {
+      void setGroceryRecipeScale(recipeId, next, { mirrorSession: false });
+    }
     persistSession(next);
   }
 
@@ -115,17 +163,41 @@
       : [...list, value];
   }
 
-  const shopItems = $derived(
-    recipe
-      ? aggregateIngredients([
-          {
-            recipeName: recipe.name,
-            scale: activeScale,
-            ingredients: recipe.groups.flatMap((g) => g.ingredients),
-          },
-        ])
-      : [],
-  );
+  function handleToggleGroceryList(): void {
+    if (!recipe) return;
+    if (standaloneEntry) {
+      // Preserve synced scale & checkmarks locally before disconnecting standalone entry
+      scale = activeScale;
+      checkedShopKeys = [...standaloneEntry.checkedShopKeys];
+      void toggleRecipeInGroceryList(recipe.id);
+      return;
+    }
+    const seed =
+      getIncludedMealsForRecipe(recipe.id).length > 0
+        ? undefined
+        : checkedShopKeys;
+    void toggleRecipeInGroceryList(recipe.id, activeScale, seed);
+  }
+
+  async function handleShopToggle(key: string): Promise<void> {
+    if (!embedded && shopLink.linked) {
+      const next = await toggleRecipeShopKey(recipeId, key, activeScale);
+      if (standaloneEntry) checkedShopKeys = next;
+      return;
+    }
+    checkedShopKeys = toggleItem(checkedShopKeys, key);
+    persistSession();
+  }
+
+  async function handleShopReset(): Promise<void> {
+    if (!embedded && shopLink.linked) {
+      await resetRecipeShopKeys(recipeId, activeScale);
+      if (standaloneEntry) checkedShopKeys = [];
+      return;
+    }
+    checkedShopKeys = [];
+    persistSession();
+  }
 
   function switchMode(next: 'cook' | 'shop'): void {
     mode = next;
@@ -140,33 +212,12 @@
     {#if !embedded}
       <RecipeHero {recipe} {imageUrl} scale={activeScale}>
         {#snippet actions()}
-          <AddToMealPopover recipeId={recipe.id} scale={activeScale} />
-
-          <button
-            type="button"
-            class={['btn', 'btn-ghost', 'btn-icon', recipe.favorite && 'fav-active']}
-            aria-pressed={recipe.favorite}
-            aria-label="Favorite"
-            title="Favorite"
-            onclick={() => updateRecipeMeta(recipe.id, { favorite: !recipe.favorite })}
-          >
-            <Icon name={recipe.favorite ? 'heart-filled' : 'heart'} size={18} />
-          </button>
-
-          <button
-            type="button"
-            class={[
-              'btn',
-              'btn-ghost',
-              'btn-icon',
-              hasDraft(`recipe:${recipe.id}`) && 'draft-active',
-            ]}
-            aria-label={hasDraft(`recipe:${recipe.id}`) ? 'Edit Draft' : 'Edit'}
-            title={hasDraft(`recipe:${recipe.id}`) ? 'Edit Draft' : 'Edit'}
-            onclick={() => navigate(`/recipe/${recipe.id}/edit`)}
-          >
-            <Icon name="edit" size={18} />
-          </button>
+          <RecipeHeroActions
+            {recipe}
+            scale={activeScale}
+            inGroceryList={Boolean(standaloneEntry)}
+            onToggleGroceryList={handleToggleGroceryList}
+          />
         {/snippet}
       </RecipeHero>
     {/if}
@@ -177,7 +228,7 @@
       scale={activeScale}
       yieldSpec={recipe.yield}
       {hasCookProgress}
-      hasShopProgress={checkedShopKeys.length > 0}
+      {hasShopProgress}
       onModeChange={switchMode}
       onScaleChange={handleScaleChange}
       onResetProgress={() => {
@@ -185,10 +236,7 @@
         checkedGroupIds = [];
         persistSession();
       }}
-      onResetShop={() => {
-        checkedShopKeys = [];
-        persistSession();
-      }}
+      onResetShop={() => void handleShopReset()}
     >
       {#snippet embeddedTitle()}
         <h2 class="embedded-title">
@@ -222,16 +270,10 @@
       <div role="tabpanel" aria-labelledby="tab-shop">
         <ShopList
           items={shopItems}
-          checkedKeys={checkedShopKeys}
+          checkedKeys={effectiveCheckedShopKeys}
           showBar={false}
-          onToggle={(key) => {
-            checkedShopKeys = toggleItem(checkedShopKeys, key);
-            persistSession();
-          }}
-          onReset={() => {
-            checkedShopKeys = [];
-            persistSession();
-          }}
+          onToggle={(key) => void handleShopToggle(key)}
+          onReset={() => void handleShopReset()}
         />
       </div>
     {/if}
@@ -264,14 +306,6 @@
 
   .embedded-title a:hover {
     color: var(--accent);
-  }
-
-  .fav-active {
-    color: var(--favorite-dark) !important;
-  }
-
-  .draft-active {
-    color: var(--spine-gold-bright) !important;
   }
 
   .missing {

@@ -1,0 +1,214 @@
+/**
+ * Defensive schema validators and sanitizers for synced/imported `.recipebook` records.
+ */
+import { parseIngredientLine } from '$lib/nlp/ingredients';
+import type {
+  GroceryListRecord,
+  GroceryRecipeEntry,
+  IngredientItem,
+  ManualGroceryItem,
+  MealRecipeEntry,
+  MealRecord,
+  RecipeRecord,
+  SerializedImageRecord,
+} from '$lib/types';
+
+const MAX_SCALE = 20;
+const UUID_RE =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function isPositiveScale(value: unknown): value is number {
+  return (
+    typeof value === 'number' &&
+    Number.isFinite(value) &&
+    value > 0 &&
+    value <= MAX_SCALE
+  );
+}
+
+function sanitizeStringList(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const item of value) {
+    if (typeof item === 'string' && item.length > 0 && !seen.has(item)) {
+      seen.add(item);
+      out.push(item);
+    }
+  }
+  return out;
+}
+
+export function isValidRecipe(value: unknown): value is RecipeRecord {
+  if (!isRecord(value)) return false;
+  return (
+    typeof value.id === 'string' &&
+    UUID_RE.test(value.id) &&
+    typeof value.updatedAt === 'number' &&
+    Number.isFinite(value.updatedAt) &&
+    typeof value.name === 'string' &&
+    Array.isArray(value.groups) &&
+    Array.isArray(value.equipment) &&
+    isRecord(value.yield) &&
+    typeof value.yield.min === 'number'
+  );
+}
+
+export function sanitizeMeal(value: unknown): MealRecord | undefined {
+  if (!isRecord(value)) return undefined;
+  if (
+    typeof value.id !== 'string' ||
+    !UUID_RE.test(value.id) ||
+    typeof value.updatedAt !== 'number' ||
+    !Number.isFinite(value.updatedAt) ||
+    typeof value.name !== 'string' ||
+    !Array.isArray(value.items) ||
+    !Array.isArray(value.checkedShopKeys)
+  ) {
+    return undefined;
+  }
+
+  const copy = { ...(value as unknown as MealRecord) };
+  copy.checkedShopKeys = sanitizeStringList(value.checkedShopKeys);
+
+  if (
+    'includeInGroceryList' in copy &&
+    typeof copy.includeInGroceryList !== 'boolean'
+  ) {
+    delete copy.includeInGroceryList;
+  }
+
+  const dedupedItems = new Map<string, MealRecipeEntry>();
+  for (const rawItem of value.items) {
+    if (!isRecord(rawItem)) continue;
+    if (
+      typeof rawItem.recipeId !== 'string' ||
+      !UUID_RE.test(rawItem.recipeId) ||
+      !isPositiveScale(rawItem.scale) ||
+      typeof rawItem.addedAt !== 'number' ||
+      !Number.isFinite(rawItem.addedAt)
+    ) {
+      continue;
+    }
+    const entry: MealRecipeEntry = {
+      recipeId: rawItem.recipeId,
+      scale: rawItem.scale,
+      addedAt: rawItem.addedAt,
+    };
+    if (Array.isArray(rawItem.checkedShopKeys)) {
+      entry.checkedShopKeys = sanitizeStringList(rawItem.checkedShopKeys);
+    }
+    const prev = dedupedItems.get(entry.recipeId);
+    if (!prev || entry.addedAt >= prev.addedAt) {
+      dedupedItems.set(entry.recipeId, entry);
+    }
+  }
+  copy.items = [...dedupedItems.values()];
+  return copy;
+}
+
+export function sanitizeGroceryList(
+  value: unknown,
+): GroceryListRecord | undefined {
+  if (!isRecord(value)) return undefined;
+  if (
+    value.id !== 'global' ||
+    typeof value.updatedAt !== 'number' ||
+    !Number.isFinite(value.updatedAt) ||
+    value.updatedAt <= 0 ||
+    !Array.isArray(value.recipes) ||
+    !Array.isArray(value.manualItems)
+  ) {
+    return undefined;
+  }
+
+  const dedupedRecipes = new Map<string, GroceryRecipeEntry>();
+  for (const raw of value.recipes) {
+    if (!isRecord(raw)) continue;
+    if (
+      typeof raw.recipeId !== 'string' ||
+      !UUID_RE.test(raw.recipeId) ||
+      !isPositiveScale(raw.scale) ||
+      typeof raw.addedAt !== 'number' ||
+      !Number.isFinite(raw.addedAt)
+    ) {
+      continue;
+    }
+    const entry: GroceryRecipeEntry = {
+      recipeId: raw.recipeId,
+      scale: raw.scale,
+      addedAt: raw.addedAt,
+      checkedShopKeys: sanitizeStringList(raw.checkedShopKeys),
+    };
+    const prev = dedupedRecipes.get(entry.recipeId);
+    if (!prev || entry.addedAt >= prev.addedAt) {
+      dedupedRecipes.set(entry.recipeId, entry);
+    }
+  }
+
+  const dedupedManual = new Map<string, ManualGroceryItem>();
+  for (const raw of value.manualItems) {
+    if (!isRecord(raw)) continue;
+    const text = typeof raw.text === 'string' ? raw.text.trim() : '';
+    if (
+      typeof raw.id !== 'string' ||
+      raw.id.length === 0 ||
+      text.length === 0 ||
+      typeof raw.checked !== 'boolean' ||
+      typeof raw.addedAt !== 'number' ||
+      !Number.isFinite(raw.addedAt)
+    ) {
+      continue;
+    }
+    dedupedManual.set(raw.id, {
+      id: raw.id,
+      text,
+      checked: raw.checked,
+      addedAt: raw.addedAt,
+    });
+  }
+
+  const extraIngredients: IngredientItem[] = [];
+  if (Array.isArray(value.extraIngredients)) {
+    for (const raw of value.extraIngredients) {
+      if (!isRecord(raw) || typeof raw.raw !== 'string' || !raw.raw.trim()) {
+        continue;
+      }
+      const id =
+        typeof raw.id === 'string' && raw.id.length > 0
+          ? raw.id
+          : crypto.randomUUID();
+      const parsed = parseIngredientLine(raw.raw, id);
+      if (parsed.canonicalKey) extraIngredients.push(parsed);
+    }
+  }
+
+  const extraCheckedShopKeys = sanitizeStringList(value.extraCheckedShopKeys);
+
+  return {
+    id: 'global',
+    updatedAt: value.updatedAt,
+    recipes: [...dedupedRecipes.values()],
+    ...(extraIngredients.length > 0 ? { extraIngredients } : {}),
+    ...(extraCheckedShopKeys.length > 0 ? { extraCheckedShopKeys } : {}),
+    manualItems: [...dedupedManual.values()],
+  };
+}
+
+export function isValidSerializedImage(
+  value: unknown,
+): value is SerializedImageRecord {
+  if (!isRecord(value)) return false;
+  return (
+    typeof value.hash === 'string' &&
+    value.hash.length > 0 &&
+    typeof value.base64 === 'string' &&
+    typeof value.mimeType === 'string' &&
+    typeof value.width === 'number' &&
+    typeof value.height === 'number'
+  );
+}

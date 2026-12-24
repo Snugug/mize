@@ -10,17 +10,24 @@ import {
   deleteMeal,
   deleteRecipe,
   getDraft,
+  getGroceryList,
   getImage,
   getRecipe,
   getSession,
   mergeArchive,
   putDraft,
+  putGroceryList,
   putImage,
   putMeal,
   putRecipe,
   putSession,
 } from '$lib/db/operations';
-import type { ImageRecord, MealRecord, RecipeRecord } from '$lib/types';
+import type {
+  GroceryListRecord,
+  ImageRecord,
+  MealRecord,
+  RecipeRecord,
+} from '$lib/types';
 
 function makeRecipe(overrides: Partial<RecipeRecord> = {}): RecipeRecord {
   return {
@@ -164,5 +171,67 @@ describe('native IndexedDB storage operations', () => {
     await deleteDraft('recipe:new');
     expect(await getDraft('recipe:new')).toBeUndefined();
     expect(await allDraftKeys()).toEqual([]);
+  });
+
+  it('stores, reads, and LWW-merges the global grocery list in IDB v4', async () => {
+    expect(await getGroceryList()).toBeUndefined();
+
+    // Untouched updatedAt: 0 grocery never writes or reports merged
+    const emptyZero = await mergeArchive({
+      recipes: [],
+      meals: [],
+      images: [],
+      grocery: { id: 'global', updatedAt: 0, recipes: [], manualItems: [] },
+    });
+    expect(emptyZero.groceryMerged).toBe(false);
+    expect(await getGroceryList()).toBeUndefined();
+
+    const local: GroceryListRecord = {
+      id: 'global',
+      updatedAt: 2000,
+      recipes: [
+        {
+          recipeId: '00000000-0000-4000-8000-000000000001',
+          scale: 2,
+          addedAt: 1500,
+          checkedShopKeys: ['unsalted butter'],
+        },
+      ],
+      manualItems: [
+        { id: 'm1', text: 'Paper towels', checked: false, addedAt: 1600 },
+      ],
+    };
+    await putGroceryList(local);
+    expect(await getGroceryList()).toEqual(local);
+
+    // Archive without grocery preserves existing local grocery
+    const omitted = await mergeArchive({ recipes: [], meals: [], images: [] });
+    expect(omitted.groceryMerged).toBe(false);
+    expect(await getGroceryList()).toEqual(local);
+
+    // Stale remote does not overwrite
+    const staleSummary = await mergeArchive({
+      recipes: [],
+      meals: [],
+      images: [],
+      grocery: { ...local, updatedAt: 1000, manualItems: [] },
+    });
+    expect(staleSummary.groceryMerged).toBe(false);
+    expect((await getGroceryList())?.manualItems).toHaveLength(1);
+
+    // Newer remote overwrites (including an explicitly emptied list with updatedAt > 0)
+    const newerSummary = await mergeArchive({
+      recipes: [],
+      meals: [],
+      images: [],
+      grocery: { id: 'global', updatedAt: 3000, recipes: [], manualItems: [] },
+    });
+    expect(newerSummary.groceryMerged).toBe(true);
+    expect(await getGroceryList()).toEqual({
+      id: 'global',
+      updatedAt: 3000,
+      recipes: [],
+      manualItems: [],
+    });
   });
 });

@@ -1,0 +1,120 @@
+/**
+ * LWW archive merging (recipes, meals, images, global grocery list) and orphan image cleanup.
+ */
+import type {
+  GroceryListRecord,
+  ImageRecord,
+  MealRecord,
+  MergeSummary,
+  RecipeDraftRecord,
+  RecipeRecord,
+} from '$lib/types';
+import { committed, connection, result } from './idb';
+import { STORES } from './schema';
+
+export interface MergeInput {
+  recipes: RecipeRecord[];
+  meals: MealRecord[];
+  images: ImageRecord[];
+  grocery?: GroceryListRecord;
+}
+
+/**
+ * Non-destructively merge incoming recipes, meals, images, and grocery list using LWW timestamps.
+ */
+export async function mergeArchive(input: MergeInput): Promise<MergeSummary> {
+  const db = await connection();
+  const tx = db.transaction(
+    [STORES.recipes, STORES.meals, STORES.images, STORES.grocery],
+    'readwrite',
+  );
+  const recipeStore = tx.objectStore(STORES.recipes);
+  const mealStore = tx.objectStore(STORES.meals);
+  const imageStore = tx.objectStore(STORES.images);
+  const groceryStore = tx.objectStore(STORES.grocery);
+
+  let recipesMerged = 0;
+  let mealsMerged = 0;
+  let imagesMerged = 0;
+  let groceryMerged = false;
+
+  for (const incoming of input.recipes) {
+    const existing = await result<RecipeRecord | undefined>(
+      recipeStore.get(incoming.id),
+    );
+    if (!existing || incoming.updatedAt > existing.updatedAt) {
+      recipeStore.put(incoming);
+      recipesMerged += 1;
+    }
+  }
+
+  for (const incoming of input.meals) {
+    const existing = await result<MealRecord | undefined>(
+      mealStore.get(incoming.id),
+    );
+    if (!existing || incoming.updatedAt > existing.updatedAt) {
+      mealStore.put(incoming);
+      mealsMerged += 1;
+    }
+  }
+
+  for (const img of input.images) {
+    const existing = await result<ImageRecord | undefined>(
+      imageStore.get(img.hash),
+    );
+    if (!existing) {
+      imageStore.put(img);
+      imagesMerged += 1;
+    }
+  }
+
+  if (input.grocery && input.grocery.updatedAt > 0) {
+    const existing = await result<GroceryListRecord | undefined>(
+      groceryStore.get('global'),
+    );
+    if (!existing || input.grocery.updatedAt > existing.updatedAt) {
+      groceryStore.put(input.grocery);
+      groceryMerged = true;
+    }
+  }
+
+  await committed(tx);
+  return { recipesMerged, mealsMerged, imagesMerged, groceryMerged };
+}
+
+/**
+ * Remove image blobs that are no longer referenced by any live recipe or draft.
+ */
+export async function pruneOrphanImages(): Promise<number> {
+  const db = await connection();
+  const tx = db.transaction(
+    [STORES.recipes, STORES.drafts, STORES.images],
+    'readwrite',
+  );
+  const [recipes, drafts, imageKeys] = await Promise.all([
+    result<RecipeRecord[]>(tx.objectStore(STORES.recipes).getAll()),
+    result<RecipeDraftRecord[]>(tx.objectStore(STORES.drafts).getAll()),
+    result<IDBValidKey[]>(tx.objectStore(STORES.images).getAllKeys()),
+  ]);
+
+  const keep = new Set<string>();
+  for (const r of recipes) {
+    if (!r.deletedAt && r.imageHash) keep.add(r.imageHash);
+  }
+  for (const d of drafts) {
+    if (d.imageHash) keep.add(d.imageHash);
+  }
+
+  const imageStore = tx.objectStore(STORES.images);
+  let removed = 0;
+  for (const key of imageKeys) {
+    const hash = String(key);
+    if (!keep.has(hash)) {
+      imageStore.delete(key);
+      removed += 1;
+    }
+  }
+
+  await committed(tx);
+  return removed;
+}

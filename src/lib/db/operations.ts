@@ -3,14 +3,19 @@
  */
 import type {
   CookSessionRecord,
+  GroceryListRecord,
   ImageRecord,
   MealRecord,
-  MergeSummary,
   RecipeDraftRecord,
   RecipeRecord,
 } from '$lib/types';
 import { committed, connection, result } from './idb';
 import { STORES } from './schema';
+export {
+  mergeArchive,
+  pruneOrphanImages,
+  type MergeInput,
+} from './maintenance';
 export {
   deleteSecret,
   getSecret,
@@ -18,12 +23,6 @@ export {
   putSecret,
   type PutSecretResult,
 } from './secrets';
-
-export interface MergeInput {
-  recipes: RecipeRecord[];
-  meals: MealRecord[];
-  images: ImageRecord[];
-}
 
 export async function allRecipes(includeDeleted = false): Promise<RecipeRecord[]> {
   const db = await connection();
@@ -191,90 +190,17 @@ export async function getImagesByHashes(hashes: string[]): Promise<ImageRecord[]
   return found.filter((img): img is ImageRecord => img !== undefined);
 }
 
-/**
- * Non-destructively merge incoming recipes, meals, and images using LWW timestamps.
- */
-export async function mergeArchive(input: MergeInput): Promise<MergeSummary> {
+export async function getGroceryList(): Promise<GroceryListRecord | undefined> {
   const db = await connection();
-  const tx = db.transaction(
-    [STORES.recipes, STORES.meals, STORES.images],
-    'readwrite',
+  const tx = db.transaction(STORES.grocery, 'readonly');
+  return result<GroceryListRecord | undefined>(
+    tx.objectStore(STORES.grocery).get('global'),
   );
-  const recipeStore = tx.objectStore(STORES.recipes);
-  const mealStore = tx.objectStore(STORES.meals);
-  const imageStore = tx.objectStore(STORES.images);
-
-  let recipesMerged = 0;
-  let mealsMerged = 0;
-  let imagesMerged = 0;
-
-  for (const incoming of input.recipes) {
-    const existing = await result<RecipeRecord | undefined>(
-      recipeStore.get(incoming.id),
-    );
-    if (!existing || incoming.updatedAt > existing.updatedAt) {
-      recipeStore.put(incoming);
-      recipesMerged += 1;
-    }
-  }
-
-  for (const incoming of input.meals) {
-    const existing = await result<MealRecord | undefined>(
-      mealStore.get(incoming.id),
-    );
-    if (!existing || incoming.updatedAt > existing.updatedAt) {
-      mealStore.put(incoming);
-      mealsMerged += 1;
-    }
-  }
-
-  for (const img of input.images) {
-    const existing = await result<ImageRecord | undefined>(
-      imageStore.get(img.hash),
-    );
-    if (!existing) {
-      imageStore.put(img);
-      imagesMerged += 1;
-    }
-  }
-
-  await committed(tx);
-  return { recipesMerged, mealsMerged, imagesMerged };
 }
 
-/**
- * Remove image blobs that are no longer referenced by any live recipe or draft.
- */
-export async function pruneOrphanImages(): Promise<number> {
+export async function putGroceryList(grocery: GroceryListRecord): Promise<void> {
   const db = await connection();
-  const tx = db.transaction(
-    [STORES.recipes, STORES.drafts, STORES.images],
-    'readwrite',
-  );
-  const [recipes, drafts, imageKeys] = await Promise.all([
-    result<RecipeRecord[]>(tx.objectStore(STORES.recipes).getAll()),
-    result<RecipeDraftRecord[]>(tx.objectStore(STORES.drafts).getAll()),
-    result<IDBValidKey[]>(tx.objectStore(STORES.images).getAllKeys()),
-  ]);
-
-  const keep = new Set<string>();
-  for (const r of recipes) {
-    if (!r.deletedAt && r.imageHash) keep.add(r.imageHash);
-  }
-  for (const d of drafts) {
-    if (d.imageHash) keep.add(d.imageHash);
-  }
-
-  const imageStore = tx.objectStore(STORES.images);
-  let removed = 0;
-  for (const key of imageKeys) {
-    const hash = String(key);
-    if (!keep.has(hash)) {
-      imageStore.delete(key);
-      removed += 1;
-    }
-  }
-
+  const tx = db.transaction(STORES.grocery, 'readwrite');
+  tx.objectStore(STORES.grocery).put(grocery);
   await committed(tx);
-  return removed;
 }

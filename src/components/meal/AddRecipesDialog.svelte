@@ -4,12 +4,19 @@
 
   interface Props {
     open: boolean;
+    title?: string;
     selectedIds: string[];
     onClose: () => void;
     onToggleRecipe: (recipeId: string) => void;
   }
 
-  const { open, selectedIds, onClose, onToggleRecipe }: Props = $props();
+  const {
+    open,
+    title = 'Meal Recipes',
+    selectedIds,
+    onClose,
+    onToggleRecipe,
+  }: Props = $props();
 
   let filter = $state('');
   const selectedSet = $derived(new Set(selectedIds));
@@ -21,10 +28,12 @@
   });
 </script>
 
-<Dialog {open} title="Meal Recipes" {onClose}>
+<Dialog {open} {title} {onClose}>
   {#snippet body()}
     <div class="picker">
       <input
+        id="add-recipes-filter"
+        name="recipeFilter"
         type="search"
         class="field"
         placeholder="Filter recipes"

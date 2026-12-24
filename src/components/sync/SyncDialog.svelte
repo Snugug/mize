@@ -132,7 +132,7 @@
             <p class="status-ok">Sync complete.</p>
             {#if syncState.summary}
               <p class="status tabular">
-                {syncState.summary.recipesMerged} recipes · {syncState.summary.mealsMerged} meals · {syncState.summary.imagesMerged} photos updated
+                {syncState.summary.recipesMerged} recipes · {syncState.summary.mealsMerged} meals · {syncState.summary.imagesMerged} photos{#if syncState.summary.groceryMerged}{' '}· grocery list{/if} updated
               </p>
             {/if}
             <button

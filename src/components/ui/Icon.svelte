@@ -8,6 +8,8 @@
   import restaurantSvg from '@material-symbols/svg-400/rounded/restaurant.svg?raw';
   import shoppingCartSvg from '@material-symbols/svg-400/rounded/shopping_cart.svg?raw';
   import shoppingCartFillSvg from '@material-symbols/svg-400/rounded/shopping_cart-fill.svg?raw';
+  import addShoppingCartSvg from '@material-symbols/svg-400/rounded/add_shopping_cart.svg?raw';
+  import filterListSvg from '@material-symbols/svg-400/rounded/filter_list.svg?raw';
   import syncSvg from '@material-symbols/svg-400/rounded/sync.svg?raw';
   import addSvg from '@material-symbols/svg-400/rounded/add.svg?raw';
   import editSvg from '@material-symbols/svg-400/rounded/edit.svg?raw';
@@ -27,6 +29,10 @@
   import chevronLeftSvg from '@material-symbols/svg-400/rounded/chevron_left.svg?raw';
   import chevronRightSvg from '@material-symbols/svg-400/rounded/chevron_right.svg?raw';
   import uploadSvg from '@material-symbols/svg-400/rounded/upload.svg?raw';
+import uploadFileSvg from '@material-symbols/svg-400/rounded/upload_file.svg?raw';
+import urlLinkSvg from '@material-symbols/svg-400/rounded/link.svg?raw';
+import scanSvg from '@material-symbols/svg-400/rounded/document_scanner.svg?raw';
+import notesSvg from '@material-symbols/svg-400/rounded/notes.svg?raw';
   import downloadSvg from '@material-symbols/svg-400/rounded/download.svg?raw';
   import openInNewSvg from '@material-symbols/svg-400/rounded/open_in_new.svg?raw';
 import photoCameraSvg from '@material-symbols/svg-400/rounded/photo_camera.svg?raw';
@@ -44,6 +50,8 @@ import visibilitySvg from '@material-symbols/svg-400/rounded/visibility.svg?raw'
 import visibilityOffSvg from '@material-symbols/svg-400/rounded/visibility_off.svg?raw';
 import addPhotoSvg from '@material-symbols/svg-400/rounded/add_photo_alternate.svg?raw';
 import lockSvg from '@material-symbols/svg-400/rounded/lock.svg?raw';
+import shareSvg from '@material-symbols/svg-400/rounded/share.svg?raw';
+import contentPasteSvg from '@material-symbols/svg-400/rounded/content_paste.svg?raw';
 
   export type IconName =
     | 'book'
@@ -51,6 +59,8 @@ import lockSvg from '@material-symbols/svg-400/rounded/lock.svg?raw';
     | 'utensils'
     | 'cart'
     | 'cart-filled'
+    | 'cart-add'
+    | 'filter'
     | 'sync'
     | 'plus'
     | 'edit'
@@ -70,6 +80,10 @@ import lockSvg from '@material-symbols/svg-400/rounded/lock.svg?raw';
     | 'left'
     | 'right'
     | 'upload'
+    | 'upload-file'
+    | 'url'
+    | 'scan'
+    | 'notes'
     | 'download'
     | 'link'
     | 'flame'
@@ -87,7 +101,9 @@ import lockSvg from '@material-symbols/svg-400/rounded/lock.svg?raw';
     | 'eye'
     | 'eye-off'
     | 'photo-add'
-    | 'lock';
+    | 'lock'
+    | 'share'
+    | 'paste';
 
   interface Props {
     name: IconName;
@@ -113,6 +129,8 @@ import lockSvg from '@material-symbols/svg-400/rounded/lock.svg?raw';
     flame: cookingSvg,
     cart: shoppingCartSvg,
     'cart-filled': shoppingCartFillSvg,
+    'cart-add': addShoppingCartSvg,
+    filter: filterListSvg,
     sync: syncSvg,
     plus: addSvg,
     edit: editSvg,
@@ -132,6 +150,10 @@ import lockSvg from '@material-symbols/svg-400/rounded/lock.svg?raw';
     left: chevronLeftSvg,
     right: chevronRightSvg,
     upload: uploadSvg,
+    'upload-file': uploadFileSvg,
+    url: urlLinkSvg,
+    scan: scanSvg,
+    notes: notesSvg,
     download: downloadSvg,
     link: openInNewSvg,
     camera: photoCameraSvg,
@@ -149,6 +171,8 @@ import lockSvg from '@material-symbols/svg-400/rounded/lock.svg?raw';
     'eye-off': visibilityOffSvg,
     'photo-add': addPhotoSvg,
     lock: lockSvg,
+    share: shareSvg,
+    paste: contentPasteSvg,
   };
 </script>
 

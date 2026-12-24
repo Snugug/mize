@@ -19,6 +19,8 @@
   const isMeals = $derived(
     router.route.name === 'meals' || router.route.name === 'meal-detail',
   );
+
+  const isGrocery = $derived(router.route.name === 'grocery');
 </script>
 
 <header class="spine-rail on-dark">
@@ -44,6 +46,15 @@
       >
         <Icon name="restaurant" size={19} />
         <span>Meals</span>
+      </a>
+
+      <a
+        href={href('/grocery')}
+        class="nav-item"
+        aria-current={isGrocery ? 'page' : undefined}
+      >
+        <Icon name="cart" size={19} />
+        <span>Groceries</span>
       </a>
     </nav>
 
@@ -88,7 +99,7 @@
     inline-size: var(--spine-width);
     z-index: 20;
     display: grid;
-    grid-template-columns: 1fr 12px;
+    grid-template-columns: minmax(0, 1fr) 12px;
     background: var(--spine-bg);
     color: var(--spine-ink);
   }
@@ -97,8 +108,9 @@
     display: grid;
     grid-template-rows: auto 1fr auto;
     justify-items: center;
-    padding: var(--space-4) 0.35rem;
+    padding: var(--space-4) 0.2rem;
     gap: var(--space-4);
+    min-inline-size: 0;
   }
 
   .spine-tri-stripe {
@@ -160,14 +172,14 @@
     gap: 0.25rem;
     inline-size: 100%;
     min-block-size: 3.1rem;
-    padding: 0.45rem 0.25rem;
+    padding: 0.45rem 0.1rem;
     border: 0;
     border-block-end: 3px solid transparent;
     background: transparent;
     color: var(--spine-muted);
-    font-size: 0.74rem;
+    font-size: 0.65rem;
     font-weight: var(--font-body-bold-weight);
-    letter-spacing: 0.06em;
+    letter-spacing: 0.02em;
     text-transform: uppercase;
     text-decoration: none;
     white-space: nowrap;
@@ -267,9 +279,50 @@
     }
   }
 
-  @media (max-width: 480px) {
+  @media (max-width: 620px) {
+    .spine-core {
+      padding: 0.25rem 0.5rem;
+      gap: 0.35rem;
+    }
+
+    .brand {
+      font-size: 1.65rem;
+      min-inline-size: 2.25rem;
+      padding: 0.2rem 0.1rem;
+    }
+
+    .nav-links {
+      gap: 0.15rem;
+    }
+
+    .nav-item {
+      padding: 0.35rem 0.35rem;
+      font-size: 0.72rem;
+      letter-spacing: 0.02em;
+      min-block-size: 2.75rem;
+    }
+  }
+
+  @media (max-width: 520px) {
     .nav-item :global(.icon) {
       display: none;
+    }
+  }
+
+  @media (max-width: 420px) {
+    .spine-core {
+      padding-inline: 0.4rem;
+      gap: 0.2rem;
+    }
+
+    .brand {
+      font-size: 1.5rem;
+      min-inline-size: 2.75rem;
+    }
+
+    .nav-item {
+      padding-inline: 0.25rem;
+      font-size: 0.7rem;
     }
   }
 </style>

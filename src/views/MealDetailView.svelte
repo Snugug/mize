@@ -1,11 +1,19 @@
 <script lang="ts">
-  import { aggregateIngredients, splitProcedureLines } from '$lib/nlp';
+  import {
+    applyMealShopReset,
+    applyMealShopToggle,
+    materializeMealCheckedKeys,
+    recomputeMealSummaryCheckedKeys,
+    type LinkedShopItem,
+  } from '$lib/grocery';
+  import { splitProcedureLines } from '$lib/nlp';
   import { buildPrepPlan, pruneMealPlan } from '$lib/planner';
   import {
     setMealDateTime,
     setMealOverride,
   } from '$lib/planner/mutations';
   import { cookbook, saveMeal } from '$lib/state/cookbook.svelte';
+  import { setMealIncludedInGroceryList } from '$lib/state/grocery.svelte';
   import {
     countValidDoneLines,
     MealSessionsController,
@@ -15,8 +23,8 @@
   import AddRecipesDialog from '$components/meal/AddRecipesDialog.svelte';
   import MealHeader from '$components/meal/MealHeader.svelte';
   import MealRail from '$components/meal/MealRail.svelte';
+  import MealShopSection from '$components/meal/MealShopSection.svelte';
   import PrepPlanView from '$components/meal/PrepPlanView.svelte';
-  import ShopList from '$components/recipe/ShopList.svelte';
   import Icon from '$components/ui/Icon.svelte';
   import RecipeView from '$views/RecipeView.svelte';
 
@@ -104,16 +112,6 @@
 
   const activeEntry = $derived(
     resolvedItems.find((i) => i.recipe.id === selectedRecipeId),
-  );
-
-  const combinedShopItems = $derived(
-    aggregateIngredients(
-      resolvedItems.map(({ entry, recipe }) => ({
-        recipeName: recipe.name,
-        scale: entry.scale,
-        ingredients: recipe.groups.flatMap((g) => g.ingredients),
-      })),
-    ),
   );
 
   const prepPlan = $derived(
@@ -213,21 +211,37 @@
             onOpenRecipe={selectRecipe}
           />
         {:else if mode === 'shop'}
-          <ShopList
-            title="Grocery List"
-            items={combinedShopItems}
-            checkedKeys={meal.checkedShopKeys}
-            showSources
-            onToggle={(key) =>
-              mutateMeal((c) => {
-                c.checkedShopKeys = c.checkedShopKeys.includes(key)
-                  ? c.checkedShopKeys.filter((k) => k !== key)
-                  : [...c.checkedShopKeys, key];
-              })}
-            onReset={() =>
-              mutateMeal((c) => {
-                c.checkedShopKeys = [];
-              })}
+          <MealShopSection
+            {meal}
+            {recipeMap}
+            onToggleIncludeInGroceryList={() =>
+              void setMealIncludedInGroceryList(
+                meal.id,
+                !meal.includeInGroceryList,
+              )}
+            onToggleItem={(item: LinkedShopItem) => {
+              const targetRefs = item.checked
+                ? item.contributorRefs
+                : item.uncheckedRefs;
+              const targetIds = new Set(targetRefs.map((r) => r.recipeId));
+              void mutateMeal((c) =>
+                applyMealShopToggle(
+                  c,
+                  item.canonicalKey,
+                  targetIds,
+                  !item.checked,
+                  recipeMap,
+                ),
+              );
+            }}
+            onReset={(filterIds) =>
+              void mutateMeal((c) =>
+                applyMealShopReset(
+                  c,
+                  filterIds.length > 0 ? new Set(filterIds) : undefined,
+                  recipeMap,
+                ),
+              )}
           />
         {:else if activeEntry}
           <RecipeView
@@ -259,11 +273,19 @@
     onClose={() => (pickerOpen = false)}
     onToggleRecipe={(recipeId) =>
       mutateMeal((c) => {
-        const exists = c.items.some((i) => i.recipeId === recipeId);
-        c.items = exists
-          ? c.items.filter((i) => i.recipeId !== recipeId)
-          : [...c.items, { recipeId, scale: 1, addedAt: Date.now() }];
-        return exists ? pruneMealPlan(c, cookbook.recipes) : c;
+        const materialized = materializeMealCheckedKeys(c, recipeMap);
+        const exists = materialized.items.some((i) => i.recipeId === recipeId);
+        materialized.items = exists
+          ? materialized.items.filter((i) => i.recipeId !== recipeId)
+          : [
+              ...materialized.items,
+              { recipeId, scale: 1, addedAt: Date.now(), checkedShopKeys: [] },
+            ];
+        const next = exists
+          ? pruneMealPlan(materialized, cookbook.recipes)
+          : materialized;
+        next.checkedShopKeys = recomputeMealSummaryCheckedKeys(next, recipeMap);
+        return next;
       })}
   />
 {:else if cookbook.ready}

@@ -95,16 +95,18 @@ function run(
     signal?.close();
     syncState.phase = 'syncing';
     try {
-      const [recipes, meals, imageHashes] = await Promise.all([
+      const [recipes, meals, imageHashes, grocery] = await Promise.all([
         database.allRecipes(true),
         database.allMeals(true),
         database.allImageHashes(),
+        database.getGroceryList(),
       ]);
 
       let mergedSummary: MergeSummary = {
         recipesMerged: 0,
         mealsMerged: 0,
         imagesMerged: 0,
+        groceryMerged: false,
       };
 
       await exchange({
@@ -113,10 +115,16 @@ function run(
         check: (p) => check(key, pc, p),
         index: async () => {
           clearTimeout(timer);
-          return buildIndex(recipes, meals, imageHashes);
+          return buildIndex(recipes, meals, imageHashes, grocery);
         },
         archive: async (peerIndex) => {
-          const delta = computeDelta(recipes, meals, imageHashes, peerIndex);
+          const delta = computeDelta(
+            recipes,
+            meals,
+            imageHashes,
+            peerIndex,
+            grocery,
+          );
           const images = await database.getImagesByHashes(
             delta.missingImageHashes,
           );
@@ -124,6 +132,7 @@ function run(
             recipes: delta.recipes,
             meals: delta.meals,
             images,
+            grocery: delta.grocery,
           });
         },
         absorb: async (archiveText) => {
@@ -220,13 +229,14 @@ export async function connect(
 }
 
 export async function exportRecipeBook(): Promise<void> {
-  const [recipes, meals, imageHashes] = await Promise.all([
+  const [recipes, meals, imageHashes, grocery] = await Promise.all([
     database.allRecipes(true),
     database.allMeals(true),
     database.allImageHashes(),
+    database.getGroceryList(),
   ]);
   const images = await database.getImagesByHashes(imageHashes);
-  const text = await packArchive({ recipes, meals, images });
+  const text = await packArchive({ recipes, meals, images, grocery });
   const date = new Date().toISOString().slice(0, 10);
   const filename = `mize-cookbook-${date}.recipebook`;
   const file = new File([text], filename, { type: 'application/json' });

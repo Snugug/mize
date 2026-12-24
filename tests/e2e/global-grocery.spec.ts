@@ -1,0 +1,366 @@
+import { expect, test, type Page } from '@playwright/test';
+
+const R_PASTA = '11111111-1111-4111-8111-111111111111';
+const R_BREAD = '22222222-2222-4222-8222-222222222222';
+const R_SOUP = '33333333-3333-4333-8333-333333333333';
+const MEAL_DINNER = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+const MEAL_BRUNCH = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+
+async function seedCookbook(page: Page): Promise<void> {
+  await page.goto('/meals');
+  await page.waitForSelector('h1');
+
+  await page.evaluate(
+    async ({ rPasta, rBread, rSoup, mealDinner, mealBrunch }) => {
+      const db = await new Promise<IDBDatabase>((resolve, reject) => {
+        const req = indexedDB.open('mize-recipes');
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
+      });
+
+      const tx = db.transaction(['recipes', 'meals'], 'readwrite');
+      const recipes = tx.objectStore('recipes');
+      const meals = tx.objectStore('meals');
+
+      recipes.put({
+        id: rPasta,
+        updatedAt: Date.now(),
+        name: 'Garlic Pasta',
+        source: 'Test',
+        yield: { min: 4, unit: 'servings' },
+        difficulty: 'easy',
+        equipment: ['Pot'],
+        rating: 5,
+        favorite: false,
+        groups: [
+          {
+            id: 'g-pasta',
+            ingredients: [
+              {
+                id: 'i-p1',
+                raw: '4 tbsp unsalted butter',
+                amount: { min: 4 },
+                unit: 'tbsp',
+                name: 'unsalted butter',
+                canonicalKey: 'unsalted butter',
+                scalable: true,
+              },
+              {
+                id: 'i-p2',
+                raw: '1 lb rigatoni',
+                amount: { min: 1 },
+                unit: 'lb',
+                name: 'rigatoni',
+                canonicalKey: 'rigatoni',
+                scalable: true,
+              },
+            ],
+            procedure: 'Boil pasta and toss with butter.',
+            times: { active: { minMinutes: 15 } },
+          },
+        ],
+      });
+
+      recipes.put({
+        id: rBread,
+        updatedAt: Date.now(),
+        name: 'Garlic Bread',
+        source: 'Test',
+        yield: { min: 4, unit: 'servings' },
+        difficulty: 'easy',
+        equipment: ['Oven'],
+        rating: 4,
+        favorite: false,
+        groups: [
+          {
+            id: 'g-bread',
+            ingredients: [
+              {
+                id: 'i-b1',
+                raw: '2 tbsp unsalted butter',
+                amount: { min: 2 },
+                unit: 'tbsp',
+                name: 'unsalted butter',
+                canonicalKey: 'unsalted butter',
+                scalable: true,
+              },
+              {
+                id: 'i-b2',
+                raw: '1 baguette',
+                amount: { min: 1 },
+                name: 'baguette',
+                canonicalKey: 'baguette',
+                scalable: true,
+              },
+            ],
+            procedure: 'Spread butter on baguette and toast.',
+            times: { active: { minMinutes: 10 } },
+          },
+        ],
+      });
+
+      recipes.put({
+        id: rSoup,
+        updatedAt: Date.now(),
+        name: 'Tomato Soup',
+        source: 'Test',
+        yield: { min: 4, unit: 'servings' },
+        difficulty: 'easy',
+        equipment: ['Pot'],
+        rating: 4,
+        favorite: false,
+        groups: [
+          {
+            id: 'g-soup',
+            ingredients: [
+              {
+                id: 'i-s1',
+                raw: '2 tbsp unsalted butter',
+                amount: { min: 2 },
+                unit: 'tbsp',
+                name: 'unsalted butter',
+                canonicalKey: 'unsalted butter',
+                scalable: true,
+              },
+              {
+                id: 'i-s2',
+                raw: '2 cans crushed tomatoes',
+                amount: { min: 2 },
+                unit: 'can',
+                name: 'crushed tomatoes',
+                canonicalKey: 'crushed tomatoes',
+                scalable: true,
+              },
+            ],
+            procedure: 'Simmer tomatoes with butter.',
+            times: { active: { minMinutes: 20 } },
+          },
+        ],
+      });
+
+      meals.put({
+        id: mealDinner,
+        updatedAt: Date.now(),
+        name: 'Sunday Dinner',
+        items: [{ recipeId: rBread, scale: 1, addedAt: 1, checkedShopKeys: [] }],
+        checkedShopKeys: [],
+      });
+
+      meals.put({
+        id: mealBrunch,
+        updatedAt: Date.now(),
+        name: 'Weekend Brunch',
+        items: [{ recipeId: rSoup, scale: 1, addedAt: 2, checkedShopKeys: [] }],
+        checkedShopKeys: [],
+      });
+
+      await new Promise<void>((resolve, reject) => {
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error);
+      });
+      db.close();
+    },
+    {
+      rPasta: R_PASTA,
+      rBread: R_BREAD,
+      rSoup: R_SOUP,
+      mealDinner: MEAL_DINNER,
+      mealBrunch: MEAL_BRUNCH,
+    },
+  );
+}
+
+test('global grocery list links recipes, meal-header toggle, open-list parsed ingredients, meal+recipe filters, hide purchased, and clear list', async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on('pageerror', (err) => errors.push(err.message));
+
+  await page.setViewportSize({ width: 1280, height: 860 });
+  await seedCookbook(page);
+
+  // 1. Add individual recipe (Garlic Pasta) from RecipeView hero toggle (zero shift)
+  await page.goto(`/recipe/${R_PASTA}?mode=shop`);
+  await expect(page.getByRole('heading', { name: 'Garlic Pasta' })).toBeVisible();
+
+  const heroGroceryBtn = page.getByRole('button', { name: 'Add to grocery list' });
+  const heroBoxBefore = await heroGroceryBtn.boundingBox();
+  await heroGroceryBtn.click();
+  const heroRemoveBtn = page.getByRole('button', { name: 'Remove from grocery list' });
+  await expect(heroRemoveBtn).toHaveAttribute('aria-pressed', 'true');
+  const heroBoxAfter = await heroRemoveBtn.boundingBox();
+  expect(Math.abs(heroBoxAfter!.width - heroBoxBefore!.width)).toBeLessThanOrEqual(0.5);
+  expect(Math.abs(heroBoxAfter!.height - heroBoxBefore!.height)).toBeLessThanOrEqual(0.5);
+
+  // Verify /meals cards do NOT have an inclusion toggle button
+  await page.goto('/meals');
+  await expect(page.getByRole('button', { name: /Include .* Groceries/i })).toHaveCount(0);
+
+  // 2. Toggle Sunday Dinner into Global Groceries from the Meal Grocery List header!
+  await page.goto(`/meal/${MEAL_DINNER}?mode=shop`);
+  const includeToggle = page.getByLabel('Include in Groceries');
+  await expect(includeToggle).not.toBeChecked();
+  await includeToggle.check();
+  await expect(includeToggle).toBeChecked();
+
+  // Add Tomato Soup to Sunday Dinner -> /grocery automatically updates
+  await page.getByRole('button', { name: 'Add Recipe' }).click();
+  await page.getByRole('dialog').getByLabel('Tomato Soup').check();
+  await page.getByRole('dialog').getByRole('button', { name: 'Close' }).click();
+  await expect(page.locator('.shop-row', { hasText: 'crushed tomatoes' })).toBeVisible();
+
+  // 3. Meal Grocery List recipe filter + visible active chip + partial indeterminate check
+  const mealFilterBtn = page.getByRole('button', { name: /Filter Recipes/ });
+  const filterBefore = await mealFilterBtn.boundingBox();
+  await mealFilterBtn.click();
+  await page.locator('.rf-panel:popover-open').getByLabel('Garlic Bread').check();
+  await page.keyboard.press('Escape');
+  const filterAfter = await mealFilterBtn.boundingBox();
+  expect(Math.abs(filterAfter!.width - filterBefore!.width)).toBeLessThanOrEqual(0.5);
+  expect(Math.abs(filterAfter!.height - filterBefore!.height)).toBeLessThanOrEqual(0.5);
+
+  // Active filter chip is visible and removable
+  await expect(page.getByRole('button', { name: 'Remove Garlic Bread filter' })).toBeVisible();
+  await expect(page.locator('.shop-row', { hasText: 'unsalted butter' })).toContainText('2 tbsp');
+  await expect(page.locator('.shop-row', { hasText: 'crushed tomatoes' })).toHaveCount(0);
+
+  // Check butter while filtered to Garlic Bread -> remove chip -> partial indeterminate + Reset enabled!
+  await page.locator('.shop-row', { hasText: 'unsalted butter' }).locator('input[type="checkbox"]').check();
+  await page.getByRole('button', { name: 'Remove Garlic Bread filter' }).click();
+
+  const mealButter = page.locator('.shop-row', { hasText: 'unsalted butter' });
+  await expect(mealButter.locator('input[type="checkbox"]')).not.toBeChecked();
+  const mealIndeterminate = await mealButter
+    .locator('input[type="checkbox"]')
+    .evaluate((el) => (el as HTMLInputElement).indeterminate);
+  expect(mealIndeterminate).toBe(true);
+  await expect(mealButter).toContainText('2 tbsp');
+  await expect(mealButter).toContainText('purchased for Garlic Bread');
+  await expect(page.getByRole('button', { name: 'Reset purchased items' })).toBeEnabled();
+
+  // Also include Weekend Brunch so Global has 2 meals to filter by!
+  await page.goto(`/meal/${MEAL_BRUNCH}?mode=shop`);
+  await page.getByLabel('Include in Groceries').check();
+
+  // 4. Open /grocery: verify no + Add Recipes / no meal picker panel; open-list + Add parses & groups ingredients!
+  await page.getByRole('link', { name: 'Groceries' }).click();
+  await expect(page.getByRole('heading', { name: 'Groceries' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Add Recipes' })).toHaveCount(0);
+
+  const butterRow = page.locator('.shop-row', { hasText: 'unsalted butter' });
+  // Remaining: Garlic Pasta (4 tbsp) + Tomato Soup in Sunday Dinner (2 tbsp) + Tomato Soup in Weekend Brunch (2 tbsp) = 8 tbsp (1/2 cup)
+  await expect(butterRow).toContainText('½ cup');
+  const globalIndeterminate = await butterRow
+    .locator('input[type="checkbox"]')
+    .evaluate((el) => (el as HTMLInputElement).indeterminate);
+  expect(globalIndeterminate).toBe(true);
+
+  // Click + Add -> enter open multi-line ingredient list -> 2 tbsp butter merges with existing butter (10 tbsp = 10 tbsp)!
+  await page.getByRole('button', { name: 'Add' }).click();
+  await page
+    .getByRole('dialog', { name: 'Add Ingredients' })
+    .getByLabel('Ingredients')
+    .fill('2 tbsp unsalted butter\nPaper towels');
+  await page.getByRole('dialog').getByRole('button', { name: 'Save' }).click();
+
+  await expect(butterRow).toContainText('⅝ cup');
+  await expect(butterRow).toContainText('Added');
+  await expect(page.locator('.shop-row', { hasText: 'Paper towels' })).toBeVisible();
+
+  // 5. Meal filter + Recipe filter on /grocery
+  await page.getByRole('button', { name: /Filter Meals/ }).click();
+  await page.locator('.rf-panel:popover-open').getByLabel('Weekend Brunch').check();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('button', { name: 'Remove Weekend Brunch filter' })).toBeVisible();
+  await expect(butterRow).toContainText('2 tbsp');
+  await expect(page.locator('.shop-row', { hasText: 'rigatoni' })).toHaveCount(0);
+  await expect(page.locator('.shop-row', { hasText: 'Paper towels' })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Remove Weekend Brunch filter' }).click();
+
+  // Filter by Added in Recipes filter
+  await page.getByRole('button', { name: /Filter Recipes/ }).click();
+  await page.locator('.rf-panel:popover-open').getByLabel('Added').check();
+  await page.keyboard.press('Escape');
+  await expect(butterRow).toContainText('2 tbsp');
+  await expect(page.locator('.shop-row', { hasText: 'Paper towels' })).toBeVisible();
+  await page.getByRole('button', { name: 'Remove Added filter' }).click();
+
+  // 6. Hide purchased hides fully checked items while keeping partial/unchecked visible
+  await butterRow.locator('input[type="checkbox"]').check();
+  await expect(butterRow.locator('input[type="checkbox"]')).toBeChecked();
+  await page.getByLabel('Hide purchased').check();
+  await expect(butterRow).toHaveCount(0);
+  await expect(page.locator('.shop-row', { hasText: 'Paper towels' })).toBeVisible();
+  await page.getByLabel('Hide purchased').uncheck();
+  await expect(butterRow).toBeVisible();
+
+  // Linked checkmarks: Garlic Pasta Shop tab has butter checked!
+  await page.goto(`/recipe/${R_PASTA}?mode=shop`);
+  await expect(
+    page.locator('.shop-row', { hasText: 'unsalted butter' }).locator('input[type="checkbox"]'),
+  ).toBeChecked();
+
+  // 7. Clear list confirmation clears meals, standalone recipes, and added ingredients
+  await page.goto('/grocery');
+  await page.getByRole('button', { name: 'Clear', exact: true }).click();
+  await page.getByRole('dialog', { name: 'Clear grocery list' }).getByRole('button', { name: 'Clear List' }).click();
+  await expect(page.getByText('No groceries yet.')).toBeVisible();
+
+  await page.reload();
+  await expect(page.getByText('No groceries yet.')).toBeVisible();
+
+  expect(errors).toEqual([]);
+});
+
+test('AppNav 3-link bar, Meal header, and Global Groceries toolbar maintain zero overflow and >= 44px touch targets across 375px, 390px, 540px, and 1280px', async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on('pageerror', (err) => errors.push(err.message));
+
+  await seedCookbook(page);
+  await page.goto(`/recipe/${R_PASTA}`);
+  await page.getByRole('button', { name: 'Add to grocery list' }).click();
+  await page.goto(`/meal/${MEAL_DINNER}?mode=shop`);
+  await page.getByLabel('Include in Groceries').check();
+  await page.goto('/grocery');
+  await expect(page.getByRole('heading', { name: 'Groceries' })).toBeVisible();
+
+  for (const width of [375, 390, 540, 1280]) {
+    await page.setViewportSize({ width, height: 844 });
+    const metrics = await page.evaluate(() => {
+      const overflow = document.documentElement.scrollWidth - window.innerWidth;
+      const navLinks = [...document.querySelectorAll('.spine-rail .nav-item')].map((el) => {
+        const r = el.getBoundingClientRect();
+        return { left: r.left, right: r.right, height: r.height };
+      });
+      const stripe = document.querySelector('.spine-tri-stripe')?.getBoundingClientRect();
+      return { overflow, navLinks, stripeLeft: stripe?.left ?? null };
+    });
+
+    expect(metrics.overflow).toBeLessThanOrEqual(1);
+    for (const link of metrics.navLinks) {
+      expect(link.right).toBeLessThanOrEqual(width + 1);
+      if (width <= 820) {
+        expect(link.height).toBeGreaterThanOrEqual(44);
+      } else if (metrics.stripeLeft !== null) {
+        expect(link.right).toBeLessThanOrEqual(metrics.stripeLeft + 1);
+      }
+    }
+  }
+
+  // Mobile 390px touch targets >= 44px
+  await page.setViewportSize({ width: 390, height: 844 });
+  for (const loc of [
+    page.getByRole('button', { name: 'Clear', exact: true }),
+    page.getByRole('button', { name: 'Add' }),
+    page.getByRole('button', { name: /Filter Meals/ }),
+    page.getByRole('button', { name: /Filter Recipes/ }),
+    page.locator('.hide-toggle'),
+  ]) {
+    const box = await loc.boundingBox();
+    expect(box!.height).toBeGreaterThanOrEqual(44);
+  }
+
+  expect(errors).toEqual([]);
+});
