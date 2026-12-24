@@ -1,5 +1,10 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { initRouter, router } from '$lib/state/router.svelte';
 import { parseLocation } from '$lib/state/routes';
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
 
 describe('Navigation API path router parsing', () => {
   it('parses root, recipes, meals, query modes, and sync deep links without hashes', () => {
@@ -31,5 +36,61 @@ describe('Navigation API path router parsing', () => {
       name: 'sync',
       code: 'AB12CD34',
     });
+  });
+
+  it('intercepts push navigations but never intercepts reload navigations', () => {
+    const listeners = new Set<EventListener>();
+    const fakeNav = {
+      addEventListener: vi.fn((type: string, cb: EventListener) => {
+        if (type === 'navigate') listeners.add(cb);
+      }),
+      removeEventListener: vi.fn((type: string, cb: EventListener) => {
+        if (type === 'navigate') listeners.delete(cb);
+      }),
+      navigate: vi.fn(),
+    };
+    vi.stubGlobal('window', {
+      location: {
+        origin: 'https://mize.example',
+        pathname: '/',
+        search: '',
+      },
+      navigation: fakeNav,
+    });
+
+    const cleanup = initRouter();
+
+    const reloadIntercept = vi.fn();
+    const reloadEvent = {
+      canIntercept: true,
+      navigationType: 'reload',
+      hashChange: false,
+      downloadRequest: null,
+      formData: null,
+      destination: { url: 'https://mize.example/meals' },
+      intercept: reloadIntercept,
+    } as unknown as Event;
+
+    for (const cb of listeners) cb(reloadEvent);
+    expect(reloadIntercept).not.toHaveBeenCalled();
+
+    const pushIntercept = vi.fn((opts?: { handler?: () => void }) => {
+      opts?.handler?.();
+    });
+    const pushEvent = {
+      canIntercept: true,
+      navigationType: 'push',
+      hashChange: false,
+      downloadRequest: null,
+      formData: null,
+      destination: { url: 'https://mize.example/meals' },
+      intercept: pushIntercept,
+    } as unknown as Event;
+
+    for (const cb of listeners) cb(pushEvent);
+    expect(pushIntercept).toHaveBeenCalledOnce();
+    expect(router.route).toEqual({ name: 'meals' });
+
+    cleanup();
   });
 });

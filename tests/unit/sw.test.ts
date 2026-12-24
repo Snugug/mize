@@ -119,4 +119,60 @@ describe('service worker prompt-mode controller', () => {
 
     cleanup();
   });
+
+  it('reloads once when an uncontrolled page activates a waiting worker without controllerchange', async () => {
+    const waitingListeners = new Map<string, Set<EventListener>>();
+    const waiting = {
+      state: 'installed',
+      postMessage: vi.fn(),
+      addEventListener: vi.fn((type: string, cb: EventListener) => {
+        if (!waitingListeners.has(type)) waitingListeners.set(type, new Set());
+        waitingListeners.get(type)!.add(cb);
+      }),
+      removeEventListener: vi.fn((type: string, cb: EventListener) => {
+        waitingListeners.get(type)?.delete(cb);
+      }),
+    } as unknown as ServiceWorker;
+
+    const reg = {
+      waiting,
+      installing: null,
+      update: vi.fn().mockResolvedValue(undefined),
+      addEventListener: vi.fn(),
+    } as unknown as ServiceWorkerRegistration;
+
+    const reload = vi.fn();
+    vi.stubGlobal('window', { location: { reload } });
+    vi.stubGlobal('document', {
+      visibilityState: 'visible',
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    });
+    Object.defineProperty(navigator, 'serviceWorker', {
+      configurable: true,
+      value: {
+        controller: null,
+        register: vi.fn().mockResolvedValue(reg),
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+      },
+    });
+
+    const cleanup = initServiceWorker();
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(swState.needRefresh).toBe(true);
+    await applyUpdate();
+    expect(waiting.postMessage).toHaveBeenCalledWith({ type: 'SKIP_WAITING' });
+    expect(reload).not.toHaveBeenCalled();
+
+    (waiting as unknown as { state: string }).state = 'activated';
+    for (const cb of waitingListeners.get('statechange') ?? []) {
+      cb(new Event('statechange'));
+    }
+    expect(reload).toHaveBeenCalledOnce();
+
+    cleanup();
+  });
 });

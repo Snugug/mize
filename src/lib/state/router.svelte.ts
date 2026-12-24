@@ -7,6 +7,7 @@ export { href, parseLocation, type Route };
 
 interface NavigateEventLike extends Event {
   readonly canIntercept: boolean;
+  readonly navigationType?: 'push' | 'replace' | 'reload' | 'traverse';
   readonly hashChange: boolean;
   readonly downloadRequest: string | null;
   readonly formData: FormData | null;
@@ -44,6 +45,7 @@ export function initRouter(): () => void {
     const event = rawEvent as NavigateEventLike;
     if (
       !event.canIntercept ||
+      event.navigationType === 'reload' ||
       event.hashChange ||
       event.downloadRequest !== null ||
       event.formData !== null

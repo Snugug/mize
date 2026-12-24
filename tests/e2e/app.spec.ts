@@ -124,3 +124,59 @@ test('shows Cream + Terracotta update prompt as desktop pill and mobile docked s
 
   expect(errors).toEqual([]);
 });
+
+test('Reload button on update prompt activates the waiting service worker and performs a full document reload', async ({
+  context,
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on('pageerror', (err) => errors.push(err.message));
+
+  let swVersion = 1;
+  await context.route('**/sw.js', async (route) => {
+    const response = await route.fetch();
+    const body = await response.text();
+    await route.fulfill({
+      response,
+      headers: {
+        ...response.headers(),
+        'cache-control': 'no-cache',
+      },
+      body: `${body}\n// e2e-sw-version-${swVersion}\n`,
+    });
+  });
+
+  await page.goto('/');
+  await page.waitForFunction(() => navigator.serviceWorker.ready.then(() => true));
+
+  // Reload once so the document is controlled by SW v1
+  await page.reload();
+  await page.waitForFunction(() => Boolean(navigator.serviceWorker.controller));
+
+  await page.evaluate(() => {
+    (window as unknown as { __beforeUpdateReload?: boolean }).__beforeUpdateReload = true;
+  });
+
+  // Serve SW v2 and trigger an update check
+  swVersion = 2;
+  await page.evaluate(async () => {
+    const reg = await navigator.serviceWorker.getRegistration();
+    await reg?.update();
+  });
+
+  const prompt = page.getByRole('region', { name: 'App update' });
+  await expect(prompt).toBeVisible();
+
+  // Clicking Reload must activate v2 AND perform a full browser document reload (not SPA intercept)
+  await Promise.all([
+    page.waitForEvent('load'),
+    prompt.getByRole('button', { name: 'Reload' }).click(),
+  ]);
+
+  const markerAfterReload = await page.evaluate(
+    () => (window as unknown as { __beforeUpdateReload?: boolean }).__beforeUpdateReload,
+  );
+  expect(markerAfterReload).toBeUndefined();
+  await expect(prompt).toBeHidden();
+  expect(errors).toEqual([]);
+});
