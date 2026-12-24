@@ -12,6 +12,8 @@ export type ResourceTag =
   | 'pressure-cooker'
   | 'stand-mixer';
 
+export type InactiveKind = 'oven' | 'stovetop' | 'chill' | 'counter' | 'other';
+
 export type MakeAheadSource = 'required' | 'explicit' | 'inferred' | 'none';
 
 export type TaskReasonKind =
@@ -53,6 +55,9 @@ export interface PrepTask {
   activeMinutes: number;
   inactiveMinutes: number;
   restMinutes: number;
+  restMinMinutes: number;
+  restMaxMinutes: number;
+  inactiveKind: InactiveKind;
   activeSpan?: TimeSpan;
   inactiveSpan?: TimeSpan;
   restSpan?: TimeSpan;
@@ -115,6 +120,9 @@ export interface AnalyzedStep {
   activeMinutes: number;
   inactiveMinutes: number;
   restMinutes: number;
+  restMinMinutes: number;
+  restMaxMinutes: number;
+  inactiveKind: InactiveKind;
   activeSpan?: TimeSpan;
   inactiveSpan?: TimeSpan;
   restSpan?: TimeSpan;

@@ -229,6 +229,17 @@ describe('planner culinary signal extraction & estimation', () => {
     const steps = analyzeRecipeSteps(recipe, 1);
     expect(steps[0].ovenTempF).toBe(356);
     expect(steps[0].resources).toContain('oven');
+    expect(steps[0].inactiveKind).toBe('oven');
     expect(steps[1].resources).toContain('broiler');
+
+    const soup = makeRecipe('r-soup', 'Simmered Soup', [
+      makeGroup('g1', { procedure: 'Simmer gently on the stovetop for 45 minutes.' }),
+    ]);
+    expect(analyzeRecipeSteps(soup, 1)[0].inactiveKind).toBe('stovetop');
+
+    const chill = makeRecipe('r-chill', 'Cold Brine', [
+      makeGroup('g1', { procedure: 'Refrigerate and brine for 24 hours.' }),
+    ]);
+    expect(analyzeRecipeSteps(chill, 1)[0].inactiveKind).toBe('chill');
   });
 });

@@ -48,7 +48,11 @@ export function propagateEarlierInRecipe(
 }
 
 function usesOven(step: ScheduledStep): boolean {
-  return step.resources.includes('oven') || step.resources.includes('broiler');
+  if (step.resources.includes('broiler')) return true;
+  if (step.inactiveMinutes > 0) {
+    return step.inactiveKind === 'oven';
+  }
+  return step.resources.includes('oven');
 }
 
 function ovenIntervalFor(step: ScheduledStep): OvenInterval | undefined {
@@ -130,11 +134,13 @@ export function resolveOvenConflicts(
         b.tempF ? `${b.tempF}°F ${b.step.recipeName}` : b.step.recipeName,
       );
 
-      const newEnd = (step.endMinutesBeforeServe ?? 0) + delta;
-      // Only auto-shift when the dish cools to room temp or fits within its own explicit rest window
+      // A dish's rest window [restMin, restMax] leaves the oven free and can expand up to restMax
+      // so other oven dishes overlap safely during the rest period.
+      const totalRestAfterShift =
+        step.restMinMinutes + (step.endMinutesBeforeServe ?? 0) + delta;
       const canShiftSafely =
         step.isRoomTempOrCold ||
-        (step.restMinutes > 0 && newEnd <= step.restMinutes);
+        (step.restMaxMinutes > 0 && totalRestAfterShift <= step.restMaxMinutes);
 
       if (
         !step.pinnedTime &&

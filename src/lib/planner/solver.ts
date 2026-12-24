@@ -30,16 +30,21 @@ function stepMinTotal(step: ScheduledStep): number {
   return (
     spanMin(step.activeSpan, step.activeMinutes) +
     spanMin(step.inactiveSpan, step.inactiveMinutes) +
-    spanMin(step.restSpan, step.restMinutes)
+    step.restMinMinutes
   );
 }
 
 function stepMaxTotal(step: ScheduledStep): number {
-  return (
-    spanMax(step.activeSpan, step.activeMinutes) +
-    spanMax(step.inactiveSpan, step.inactiveMinutes) +
-    spanMax(step.restSpan, step.restMinutes)
-  );
+  const actMax = spanMax(step.activeSpan, step.activeMinutes);
+  const inactMin = spanMin(step.inactiveSpan, step.inactiveMinutes);
+  const inactMax = spanMax(step.inactiveSpan, step.inactiveMinutes);
+  // Required rest is restMin; flexible rest up to restMax absorbs early finish rather than stacking on max cook.
+  const maxWithMinRest = actMax + inactMax + step.restMinMinutes;
+  if (step.restMaxMinutes > step.restMinMinutes) {
+    const capForFastCook = actMax + inactMin + step.restMaxMinutes;
+    return Math.min(maxWithMinRest, capForFastCook);
+  }
+  return maxWithMinRest;
 }
 
 export function solveDayZeroSchedule(

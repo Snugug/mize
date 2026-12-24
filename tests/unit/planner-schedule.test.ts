@@ -158,7 +158,7 @@ describe('meal prep planner schedule & mutations', () => {
     expect(gratinBake?.conflict?.kind).toBe('oven-temp');
   });
 
-  it('places a 3–4 hr cook + 30–75 min rest Prime Rib in a bounded 1-hour window using p80 instead of a vague "Before X" bucket', () => {
+  it('uses flexible rest headroom so a 3–4 hr cook + 30–75 min rest Prime Rib schedules 3–4 hr ahead and lets high-heat sides overlap during rest', () => {
     const primeRib = makeRecipe(
       'r-rib',
       'Prime Rib Roast',
@@ -171,22 +171,42 @@ describe('meal prep planner schedule & mutations', () => {
       ],
       ['oven'],
     );
-    const plan = buildPrepPlan({
+    const soloPlan = buildPrepPlan({
       items: [{ recipe: primeRib, scale: 1 }],
       serveDate: '2026-12-25',
       serveTime: '19:00',
     });
-    const day0 = plan.days.find((d) => d.dayOffset === 0)!;
+    const day0 = soloPlan.days.find((d) => d.dayOffset === 0)!;
     expect(day0.windows).toHaveLength(1);
     const win = day0.windows[0];
-    // p80(180..240)=228 + p80(30..75)=66 -> 294 min before 7:00 PM = 2:06 PM -> bounded 2:00 PM–3:00 PM (4–5 hr before)
-    expect(win.id).toBe('day0:hr4');
-    expect(win.label).toMatch(/2:00\s*PM–3:00\s*PM/i);
-    expect(win.label).not.toMatch(/Before/i);
-    expect(win.sublabel).toBe('4–5 hr before');
-    expect(win.tasks[0].startMinutesBeforeServe).toBe(294);
+    // Flexible rest (30–75 min) absorbs cook variance: p50(180..240)=210 + restMin(30) = 240 -> 3–4 hr before (3:00–4:00 PM)
+    expect(win.id).toBe('day0:hr3');
+    expect(win.label).toMatch(/3:00\s*PM–4:00\s*PM/i);
+    expect(win.sublabel).toBe('3–4 hr before');
+    expect(win.tasks[0].startMinutesBeforeServe).toBe(240);
     expect(win.tasks[0].startRangeMinBefore).toBe(210);
-    expect(win.tasks[0].startRangeMaxBefore).toBe(315);
+    expect(win.tasks[0].startRangeMaxBefore).toBe(255);
+
+    // A 35-min 425°F side dish overlaps inside Prime Rib's 30–75 min rest window with zero oven clash
+    const hotSide = makeRecipe(
+      'r-side',
+      'Roasted Carrots',
+      [makeGroup('g-carrots', 'Roast Carrots', 'Roast at 425°F for 35 minutes and serve immediately.')],
+      ['oven'],
+    );
+    const pairedPlan = buildPrepPlan({
+      items: [
+        { recipe: primeRib, scale: 1 },
+        { recipe: hotSide, scale: 1 },
+      ],
+      serveDate: '2026-12-25',
+      serveTime: '19:00',
+    });
+    expect(pairedPlan.conflictCount).toBe(0);
+    const allTasks = pairedPlan.days.flatMap((d) => d.windows.flatMap((w) => w.tasks));
+    const ribTask = allTasks.find((t) => t.id === 'r-rib:g-roast')!;
+    // Prime Rib shifts just 15 min earlier (total rest = 45 min <= 75 min max) so carrots roast during rest
+    expect(ribTask.startMinutesBeforeServe).toBe(255);
   });
 
   it('never moves a Prime Rib roast to the day before or fabricates a reheat step', () => {

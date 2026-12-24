@@ -211,13 +211,13 @@ export function analyzeRecipeSteps(
   const count = recipe.groups.length;
 
   return recipe.groups.map((group, groupIndex) => {
-    const dur = resolveStepDurations(group, scale);
     const stepText = `${group.title ?? ''} ${group.procedure}`;
     const fullText = `${recipe.name} ${stepText}`;
     const serveImmediately = SERVE_IMMEDIATELY_RE.test(stepText);
     const hasHeatVerb = HEAT_VERB_RE.test(stepText);
     const ovenTempF = extractOvenTemp(group.procedure, hasOvenEquip);
     const resources = extractResources(group.procedure, ovenTempF);
+    const dur = resolveStepDurations(group, scale, ovenTempF !== undefined);
 
     const waitSchedule = Math.max(dur.inactiveMinutes, dur.restMinutes);
     const requiredDaysBefore =
@@ -254,7 +254,7 @@ export function analyzeRecipeSteps(
     const { holdMinutes, isRoomTempOrCold } = computeHoldMinutes(
       stepText,
       fullText,
-      dur.restMinutes,
+      dur.restMaxMinutes,
       serveImmediately,
     );
 
@@ -273,6 +273,9 @@ export function analyzeRecipeSteps(
       activeMinutes: dur.activeMinutes,
       inactiveMinutes: dur.inactiveMinutes,
       restMinutes: dur.restMinutes,
+      restMinMinutes: dur.restMinMinutes,
+      restMaxMinutes: dur.restMaxMinutes,
+      inactiveKind: dur.inactiveKind,
       activeSpan: dur.activeSpan,
       inactiveSpan: dur.inactiveSpan,
       restSpan: dur.restSpan,

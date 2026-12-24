@@ -1,14 +1,18 @@
 /**
- * Deterministic step duration resolution (using p80 of time ranges),
- * mandatory overnight detection, and untimed prep estimation.
+ * Deterministic step duration resolution, inactive-phase classification,
+ * flexible rest modeling, mandatory overnight detection, and untimed prep estimation.
  */
 import { mergeParsedTimes, splitProcedureLines } from '$lib/nlp';
 import type { RecipeGroup, TimeSpan } from '$lib/types';
+import type { InactiveKind } from './types';
 
 export interface ResolvedDurations {
   activeMinutes: number;
   inactiveMinutes: number;
   restMinutes: number;
+  restMinMinutes: number;
+  restMaxMinutes: number;
+  inactiveKind: InactiveKind;
   activeSpan?: TimeSpan;
   inactiveSpan?: TimeSpan;
   restSpan?: TimeSpan;
@@ -32,15 +36,41 @@ const NIGHT_BEFORE_RE = /\bthe\s+night\s+before\b/i;
 const WAIT_VERB_RE =
   /\b(chill\w*|refrigerat\w*|fridge|brin\w*|dry[\s-]brin\w*|marinat\w*|soak\w*|proof\w*|cold[\s-]proof\w*|rise|rising|rest\w*|thaw\w*|defrost\w*|steep\w*|ferment\w*|cur(?:e|ing)|freeze|freezing|sit|stand)\b/i;
 
+const CHILL_INACTIVE_RE =
+  /\b(refrigerat\w*|fridge|chill\w*|freeze|freezing|cold[\s-]proof\w*|brin\w*|dry[\s-]brin\w*|marinat\w*|cur(?:e|ing))\b/i;
+const OVEN_INACTIVE_RE =
+  /\b(bake|baking|roast|roasting|broil|broiling|oven|convection)\b/i;
+const STOVETOP_INACTIVE_RE =
+  /\b(simmer\w*|boil\w*|poach\w*|steam\w*|slow[\s-]cook\w*|pressure[\s-]cook\w*|brais\w*)\b/i;
+const COUNTER_INACTIVE_RE =
+  /\b(proof\w*|rise|rising|steep\w*|soak\w*|room\s+temperature|temper\w*|thaw\w*|defrost\w*|ferment\w*)\b/i;
+
 /**
- * Pick the 80th percentile of a TimeSpan range so scheduling neither cuts it too tight
- * at the bare minimum nor assumes the absolute worst-case maximum.
+ * Pick a percentile (default p80) of a TimeSpan range.
  */
-export function pickRangeMinutes(span?: TimeSpan): number {
+export function pickRangeMinutes(
+  span?: TimeSpan,
+  percentile = RANGE_PERCENTILE,
+): number {
   if (!span) return 0;
   const min = Math.max(0, span.minMinutes);
   const max = Math.max(min, span.maxMinutes ?? min);
-  return Math.round(min + (max - min) * RANGE_PERCENTILE);
+  return Math.round(min + (max - min) * percentile);
+}
+
+export function classifyInactiveKind(
+  procedure: string,
+  inactiveMinutes: number,
+  hasOvenTemp: boolean,
+): InactiveKind {
+  if (inactiveMinutes >= LONG_WAIT_MIN && CHILL_INACTIVE_RE.test(procedure)) {
+    return 'chill';
+  }
+  if (hasOvenTemp || OVEN_INACTIVE_RE.test(procedure)) return 'oven';
+  if (STOVETOP_INACTIVE_RE.test(procedure)) return 'stovetop';
+  if (CHILL_INACTIVE_RE.test(procedure)) return 'chill';
+  if (COUNTER_INACTIVE_RE.test(procedure)) return 'counter';
+  return 'other';
 }
 
 function detectImplicitOvernight(procedure: string, existingWaitMax: number): boolean {
@@ -80,6 +110,7 @@ function estimateUntimedActiveMinutes(group: RecipeGroup, scale: number): number
 export function resolveStepDurations(
   group: RecipeGroup,
   scale: number,
+  hasOvenTemp = false,
 ): ResolvedDurations {
   const hasAnyTimes = Boolean(
     group.times.active || group.times.inactive || group.times.rest,
@@ -94,21 +125,29 @@ export function resolveStepDurations(
         })()
       : group.times;
 
-  let activeMinutes = pickRangeMinutes(effectiveTimes.active);
-  let inactiveMinutes = pickRangeMinutes(effectiveTimes.inactive);
-  const restMinutes = pickRangeMinutes(effectiveTimes.rest);
-
   let activeSpan = effectiveTimes.active;
   let inactiveSpan = effectiveTimes.inactive;
   const restSpan = effectiveTimes.rest;
 
+  const restMinMinutes = restSpan ? Math.max(0, Math.round(restSpan.minMinutes)) : 0;
+  const restMaxMinutes = restSpan
+    ? Math.max(restMinMinutes, Math.round(restSpan.maxMinutes ?? restSpan.minMinutes))
+    : 0;
+  const hasFlexibleRest = restMaxMinutes > restMinMinutes;
+
+  let activeMinutes = pickRangeMinutes(activeSpan);
+  // When a step has a flexible rest cushion (e.g. 30–75 min rest after a 3–4 hr roast),
+  // rest absorbs cooking variance: schedule cook at p50 + restMin instead of double-buffering p80 + p80.
+  let inactiveMinutes =
+    hasFlexibleRest && inactiveSpan && (inactiveSpan.maxMinutes ?? 0) < LONG_WAIT_MIN
+      ? pickRangeMinutes(inactiveSpan, 0.5)
+      : pickRangeMinutes(inactiveSpan);
+  const restMinutes = restMinMinutes;
+
   const inactiveMax = Math.round(
-    effectiveTimes.inactive?.maxMinutes ?? effectiveTimes.inactive?.minMinutes ?? 0,
+    inactiveSpan?.maxMinutes ?? inactiveSpan?.minMinutes ?? 0,
   );
-  const restMax = Math.round(
-    effectiveTimes.rest?.maxMinutes ?? effectiveTimes.rest?.minMinutes ?? 0,
-  );
-  let waitMaxMinutes = Math.max(inactiveMax, restMax);
+  let waitMaxMinutes = Math.max(inactiveMax, restMaxMinutes);
 
   const implicitOvernight = detectImplicitOvernight(
     group.procedure,
@@ -130,10 +169,19 @@ export function resolveStepDurations(
     }
   }
 
+  const inactiveKind = classifyInactiveKind(
+    group.procedure,
+    inactiveMinutes,
+    hasOvenTemp,
+  );
+
   return {
     activeMinutes,
     inactiveMinutes,
     restMinutes,
+    restMinMinutes,
+    restMaxMinutes,
+    inactiveKind,
     activeSpan,
     inactiveSpan,
     restSpan,
