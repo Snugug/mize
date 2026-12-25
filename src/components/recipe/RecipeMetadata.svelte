@@ -26,7 +26,7 @@
   <div class="meta-row">
     <span class="diff">{recipe.difficulty}</span>
     <span class="dot" aria-hidden="true">·</span>
-    <span class="yield tabular">{scaleYield(recipe.yield, scale)}</span>
+    <span class="yield tabular fractions">{scaleYield(recipe.yield, scale)}</span>
     {#if totalTime}
       <span class="dot" aria-hidden="true">·</span>
       <span class="total-time tabular">{totalTime}</span>

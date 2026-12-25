@@ -121,7 +121,7 @@
     font-weight: var(--font-title-weight);
     font-synthesis-weight: none;
     font-variant-ligatures: common-ligatures discretionary-ligatures contextual;
-    font-variant-numeric: diagonal-fractions ordinal;
+    font-variant-numeric: ordinal;
     font-feature-settings: var(--font-title-features);
     font-size: 0.95rem;
     line-height: 1.25;

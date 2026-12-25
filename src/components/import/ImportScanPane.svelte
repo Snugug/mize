@@ -132,7 +132,7 @@
     font-weight: var(--font-body-weight);
     color: var(--ink-muted);
     font-variant-numeric: lining-nums tabular-nums;
-    font-feature-settings: 'frac' 0, 'lnum' 1, 'tnum' 1;
+    font-feature-settings: 'lnum' 1, 'tnum' 1;
   }
 
   .pages-grid {

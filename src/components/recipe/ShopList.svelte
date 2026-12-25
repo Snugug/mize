@@ -94,6 +94,7 @@
                 class={[
                   'shop-amount',
                   'tabular',
+                  'fractions',
                   !(item.alternatives || item.amountSummary) && 'empty-amt',
                 ]}
               >
@@ -103,7 +104,7 @@
                 {#if item.alternatives}
                   <span class="alt-choice">
                     {#each item.alternatives as alt, i}
-                      {#if i > 0}{' '}<em class="or-sep">or</em>{' '}{/if}{#if alt.amountSummary}<strong class="alt-qty tabular">{alt.amountSummary}</strong>{' '}{/if}{alt.displayName}
+                      {#if i > 0}{' '}<em class="or-sep">or</em>{' '}{/if}{#if alt.amountSummary}<strong class="alt-qty tabular fractions">{alt.amountSummary}</strong>{' '}{/if}{alt.displayName}
                     {/each}
                   </span>
                 {:else}

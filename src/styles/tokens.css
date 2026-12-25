@@ -67,11 +67,12 @@
   --font-wordmark-features: 'liga' 1;
   --font-title: 'krete', serif;
   --font-title-weight: 700;
-  --font-title-features: 'dlig' 1, 'frac' 1, 'liga' 1, 'ordn' 1, 'salt' 1, 'ss01' 1;
+  --font-title-features: 'dlig' 1, 'liga' 1, 'ordn' 1, 'salt' 1, 'ss01' 1;
   --font-body: 'abacaxi-latin-variable', sans-serif;
   --font-body-weight: 300;
   --font-body-bold-weight: 500;
-  --font-body-features: 'frac' 1, 'lnum' 1, 'ordn' 1, 'ss01' 1, 'ss02' 1, 'tnum' 1;
+  --font-body-features: 'lnum' 1, 'ordn' 1, 'ss01' 1, 'ss02' 1, 'tnum' 1;
+  --font-fraction-features: 'frac' 1, 'lnum' 1, 'ss01' 1, 'ss02' 1, 'tnum' 1;
 
   --radius-sm: 0px;
   --radius-md: 2px;

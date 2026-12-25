@@ -11,7 +11,7 @@ html {
   font-weight: var(--font-body-weight);
   font-kerning: normal;
   font-variant-ligatures: common-ligatures contextual;
-  font-variant-numeric: lining-nums tabular-nums diagonal-fractions ordinal;
+  font-variant-numeric: lining-nums tabular-nums ordinal;
   font-feature-settings: var(--font-body-features);
   line-height: 1.5;
   -webkit-text-size-adjust: 100%;
@@ -58,7 +58,7 @@ h2 {
   font-weight: var(--font-title-weight);
   font-synthesis-weight: none;
   font-variant-ligatures: common-ligatures discretionary-ligatures contextual;
-  font-variant-numeric: diagonal-fractions ordinal;
+  font-variant-numeric: ordinal;
   font-feature-settings: var(--font-title-features);
 }
 
@@ -120,7 +120,13 @@ button {
 }
 
 .tabular {
-  font-variant-numeric: tabular-nums;
+  font-variant-numeric: lining-nums tabular-nums;
+}
+
+/* Opt-in diagonal fractions strictly for read-only culinary quantities, yields, and steps */
+.fractions {
+  font-variant-numeric: lining-nums tabular-nums diagonal-fractions;
+  font-feature-settings: var(--font-fraction-features);
 }
 
 .sr-only {

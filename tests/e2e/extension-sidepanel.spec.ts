@@ -331,7 +331,7 @@ for (const viewport of [
   });
 }
 
-test('model download percentage disables frac locally while keeping global fractions intact', async ({
+test('inputs, URLs, and model download percentage never inherit OpenType frac or diagonal-fractions', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 380, height: 760 });
@@ -348,7 +348,6 @@ test('model download percentage disables frac locally while keeping global fract
         };
         Object.assign(ev, { loaded: 0.26, total: 1 });
         monitor.dispatchEvent(ev);
-        // Keep download pending so progress UI stays visible for inspection
         await new Promise(() => {});
       },
     };
@@ -357,22 +356,45 @@ test('model download percentage disables frac locally while keeping global fract
   await page.goto('/sidepanel.html');
   await page.getByRole('button', { name: 'Download model' }).click();
 
-  const pctEl = page.locator('.progress-pct');
+  const pctEl = page.locator('.status-meta');
   await expect(pctEl).toHaveText('26%');
 
-  const styles = await page.evaluate(() => {
+  const downloadStyles = await page.evaluate(() => {
     const root = getComputedStyle(document.documentElement);
-    const pct = getComputedStyle(document.querySelector('.progress-pct')!);
+    const pct = getComputedStyle(document.querySelector('.status-meta')!);
     return {
+      rootVariant: root.fontVariantNumeric,
       rootFeatures: root.fontFeatureSettings,
       pctVariant: pct.fontVariantNumeric,
       pctFeatures: pct.fontFeatureSettings,
     };
   });
 
-  expect(styles.rootFeatures).toContain('"frac"');
-  expect(styles.pctVariant).not.toContain('diagonal-fractions');
-  expect(styles.pctFeatures).toContain('"frac" 0');
+  expect(downloadStyles.rootVariant).not.toContain('diagonal-fractions');
+  expect(downloadStyles.rootFeatures).not.toContain('frac');
+  expect(downloadStyles.pctVariant).not.toContain('diagonal-fractions');
+  expect(downloadStyles.pctFeatures).not.toContain('frac');
+
+  // Also verify Yield, Ingredients, and Source URL inputs never receive `frac`
+  await page.getByRole('button', { name: 'Cancel' }).click();
+  await page.goto('/sidepanel.html');
+  await page.getByRole('button', { name: 'Import ungrouped' }).click();
+  await expect(page.getByLabel('Yield')).toBeVisible();
+
+  const inputStyles = await page.evaluate(() => {
+    const yieldEl = getComputedStyle(document.getElementById('ext-recipe-yield')!);
+    const sourceEl = getComputedStyle(document.getElementById('ext-recipe-source')!);
+    const ingEl = getComputedStyle(document.querySelector('textarea')!);
+    return [yieldEl, sourceEl, ingEl].map((s) => ({
+      variant: s.fontVariantNumeric,
+      features: s.fontFeatureSettings,
+    }));
+  });
+
+  for (const s of inputStyles) {
+    expect(s.variant).not.toContain('diagonal-fractions');
+    expect(s.features).not.toContain('frac');
+  }
 });
 
 test('built content-extract.js evaluates as a classic script returning ScrapedPage completion value', async ({

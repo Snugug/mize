@@ -19,7 +19,7 @@
     </div>
     <div class="ledger-cell">
       <span class="ledger-k">Yield</span>
-      <span class="ledger-v tabular">{yieldText}</span>
+      <span class="ledger-v tabular fractions">{yieldText}</span>
     </div>
     {#if totalTime}
       <div class="ledger-cell">

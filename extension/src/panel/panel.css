@@ -2,18 +2,29 @@
 @import '$styles/base.css';
 @import '$styles/controls.css';
 
-/* Offline extension font overrides: readable system weights & standard OpenType features */
+/* Offline extension font overrides: readable system weights & safe numeric features
+ * (never enables `frac` or `ordinal` on system fonts, preventing superscript digits in inputs/URLs/percentages) */
 :root {
   --font-wordmark: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
   --font-wordmark-weight: 800;
   --font-wordmark-features: 'liga' 1;
   --font-title: Georgia, 'Iowan Old Style', 'Palatino Linotype', serif;
   --font-title-weight: 700;
-  --font-title-features: 'liga' 1, 'frac' 1;
+  --font-title-features: 'liga' 1;
   --font-body: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
   --font-body-weight: 400;
   --font-body-bold-weight: 600;
-  --font-body-features: 'lnum' 1, 'tnum' 1, 'frac' 1;
+  --font-body-features: 'lnum' 1, 'tnum' 1;
+  --font-fraction-features: 'lnum' 1, 'tnum' 1;
+}
+
+html {
+  font-variant-numeric: lining-nums tabular-nums;
+}
+
+h1,
+h2 {
+  font-variant-numeric: lining-nums;
 }
 
 html,
