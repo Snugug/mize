@@ -39,9 +39,10 @@
 
   const ICON_CHOICES: ReadonlyArray<{ name: RecipeIconName; label: string }> = [
     { name: 'book-download', label: 'Book + Download icon' },
-    { name: 'book-attach', label: 'Book + Attach File (bottom-right) icon' },
-    { name: 'book-attach-top', label: 'Book + Attach File (top-right) icon' },
+    { name: 'book-attach', label: 'Book + Attach File icon' },
     { name: 'book-clip', label: 'Book + Content Cut icon' },
+    { name: 'book-bookmark-left', label: 'Book + Bookmark (top-left) icon' },
+    { name: 'book-bookmark-right', label: 'Book + Bookmark (top-right) icon' },
   ];
 
   let statusHeadingEl = $state<HTMLHeadingElement | undefined>(undefined);

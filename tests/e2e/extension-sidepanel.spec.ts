@@ -263,11 +263,12 @@ for (const viewport of [
     expect(maskIds.length).toBeGreaterThanOrEqual(2);
     expect(new Set(maskIds).size).toBe(maskIds.length);
 
-    // Switch between all 4 composite icons live with zero layout shift on the main button
+    // Switch between all 5 composite icons live with zero layout shift on the main button
     for (const label of [
-      'Book + Attach File (bottom-right) icon',
-      'Book + Attach File (top-right) icon',
+      'Book + Attach File icon',
       'Book + Content Cut icon',
+      'Book + Bookmark (top-left) icon',
+      'Book + Bookmark (top-right) icon',
       'Book + Download icon',
     ]) {
       await page.getByRole('button', { name: label }).click();

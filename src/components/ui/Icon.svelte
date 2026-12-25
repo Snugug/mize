@@ -64,8 +64,9 @@ import { COMPOSITE_BOOK_SVGS } from './composite-icons';
     | 'book'
     | 'book-download'
     | 'book-attach'
-    | 'book-attach-top'
     | 'book-clip'
+    | 'book-bookmark-left'
+    | 'book-bookmark-right'
     | 'restaurant'
     | 'utensils'
     | 'cart'
@@ -145,8 +146,9 @@ import { COMPOSITE_BOOK_SVGS } from './composite-icons';
     book: menuBookSvg,
     'book-download': COMPOSITE_BOOK_SVGS['book-download'],
     'book-attach': COMPOSITE_BOOK_SVGS['book-attach'],
-    'book-attach-top': COMPOSITE_BOOK_SVGS['book-attach-top'],
     'book-clip': COMPOSITE_BOOK_SVGS['book-clip'],
+    'book-bookmark-left': COMPOSITE_BOOK_SVGS['book-bookmark-left'],
+    'book-bookmark-right': COMPOSITE_BOOK_SVGS['book-bookmark-right'],
     restaurant: restaurantSvg,
     utensils: skilletSvg,
     flame: cookingSvg,
