@@ -22,5 +22,6 @@
       "$styles/*": ["./src/styles/*"]
     }
   },
-  "include": ["src/**/*.ts", "src/**/*.svelte", "tests/**/*.ts"]
+  "include": ["src/**/*.ts", "src/**/*.svelte", "tests/**/*.ts"],
+  "exclude": ["tests/unit/extension/**"]
 }

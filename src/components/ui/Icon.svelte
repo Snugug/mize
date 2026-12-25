@@ -54,6 +54,7 @@ import addPhotoSvg from '@material-symbols/svg-400/rounded/add_photo_alternate.s
 import lockSvg from '@material-symbols/svg-400/rounded/lock.svg?raw';
 import shareSvg from '@material-symbols/svg-400/rounded/share.svg?raw';
 import contentPasteSvg from '@material-symbols/svg-400/rounded/content_paste.svg?raw';
+import contentCopySvg from '@material-symbols/svg-400/rounded/content_copy.svg?raw';
 import attachMoneySvg from '@material-symbols/svg-400/rounded/attach_money.svg?raw';
 import moneyOffSvg from '@material-symbols/svg-400/rounded/money_off.svg?raw';
 import menuSvg from '@material-symbols/svg-400/rounded/menu.svg?raw';
@@ -111,6 +112,7 @@ import menuSvg from '@material-symbols/svg-400/rounded/menu.svg?raw';
     | 'lock'
     | 'share'
     | 'paste'
+    | 'copy'
     | 'money'
     | 'money-off'
     | 'menu';
@@ -185,6 +187,7 @@ import menuSvg from '@material-symbols/svg-400/rounded/menu.svg?raw';
     lock: lockSvg,
     share: shareSvg,
     paste: contentPasteSvg,
+    copy: contentCopySvg,
     money: attachMoneySvg,
     'money-off': moneyOffSvg,
     menu: menuSvg,

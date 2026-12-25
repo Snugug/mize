@@ -4,6 +4,7 @@
 import { compressAndHashImage } from '$lib/media/image';
 import type { ImportedRecipeFields } from '$lib/import/schema';
 import { parseYieldString } from '$lib/nlp';
+import { emptyGroup } from '$lib/recipe/group';
 import {
   cookbook,
   removeRecipe,
@@ -24,14 +25,7 @@ import type {
   RecipeRecord,
 } from '$lib/types';
 
-export function emptyGroup(): RecipeGroup {
-  return {
-    id: crypto.randomUUID(),
-    ingredients: [],
-    procedure: '',
-    times: {},
-  };
-}
+export { emptyGroup };
 
 export class RecipeEditorController {
   hydrated = $state(false);

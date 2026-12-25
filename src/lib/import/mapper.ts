@@ -7,7 +7,7 @@ import {
   parseProcedureTimes,
   parseYieldString,
 } from '$lib/nlp';
-import { emptyGroup } from '$lib/state/recipe-editor.svelte';
+import { emptyGroup } from '$lib/recipe/group';
 import type { Difficulty, GroupTimes, RecipeGroup, TimeSpan } from '$lib/types';
 import type {
   ExtractedGroup,

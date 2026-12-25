@@ -1,0 +1,14 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "types": ["vite/client"]
+  },
+  "include": [
+    "src/**/*.ts",
+    "src/**/*.svelte",
+    "extension/**/*.ts",
+    "extension/**/*.svelte",
+    "tests/unit/extension/**/*.ts"
+  ],
+  "exclude": []
+}
