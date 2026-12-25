@@ -78,8 +78,9 @@
   );
   const activeExcludedOptionalIds = $derived(
     controlledExcludedOptionalIds ??
-      standaloneEntry?.excludedOptionalGroupIds ??
-      session.excludedOptionalGroupIds,
+      (standaloneEntry
+        ? (standaloneEntry.excludedOptionalGroupIds ?? [])
+        : session.excludedOptionalGroupIds),
   );
   const resolved = $derived(
     baseRecipe

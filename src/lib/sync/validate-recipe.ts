@@ -96,6 +96,7 @@ function sanitizeVariant(value: unknown): RecipeVariant | undefined {
       if (!isSafeId(rawId) || seenSkipped.has(rawId)) continue;
       seenSkipped.add(rawId);
       skippedGroupIds.push(rawId);
+      delete overrides[rawId];
     }
   }
 

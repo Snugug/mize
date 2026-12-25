@@ -55,6 +55,24 @@
       (ins) => ins.afterGroupId === baseGroupId,
     );
   }
+
+  function baseSlotIndex(baseGroupId: string, fallback: number): number {
+    return slotIndexMap.get(`base:${baseGroupId}`) ?? fallback;
+  }
+
+  const slotIndexMap = $derived.by(() => {
+    const map = new Map<string, number>();
+    let n = 0;
+    for (const ins of leadingInserted) map.set(`ins:${ins.group.id}`, n++);
+    for (const bg of baseGroups) {
+      map.set(`base:${bg.id}`, n++);
+      for (const ins of variant.insertedGroups) {
+        if (ins.afterGroupId === bg.id) map.set(`ins:${ins.group.id}`, n++);
+      }
+    }
+    for (const ins of orphanedInserted) map.set(`ins:${ins.group.id}`, n++);
+    return map;
+  });
 </script>
 
 <div class="variant-steps">
@@ -69,10 +87,10 @@
     </button>
   </div>
 
-  {#each leadingInserted as ins, i (ins.group.id)}
+  {#each leadingInserted as ins (ins.group.id)}
     <GroupEditor
       group={ins.group}
-      index={i}
+      index={slotIndexMap.get(`ins:${ins.group.id}`) ?? 0}
       total={1}
       syncKey={`${revision}:${variant.id}:ins:${ins.group.id}`}
       accent="inserted"
@@ -84,10 +102,10 @@
   {/each}
 
   {#each baseGroups as baseGroup, idx (baseGroup.id)}
-    {#if Object.hasOwn(variant.overrides, baseGroup.id)}
+    {#if !skippedSet.has(baseGroup.id) && Object.hasOwn(variant.overrides, baseGroup.id)}
       <GroupEditor
         group={{ id: baseGroup.id, ...variant.overrides[baseGroup.id] }}
-        index={idx}
+        index={baseSlotIndex(baseGroup.id, idx)}
         total={baseGroups.length}
         syncKey={`${revision}:${variant.id}:ov:${baseGroup.id}`}
         accent="override"
@@ -99,7 +117,7 @@
           <button
             type="button"
             class="btn btn-ghost btn-icon revert-btn"
-            aria-label={`Revert ${baseGroup.title?.trim() || `Step ${idx + 1}`} to base`}
+            aria-label={`Revert ${baseGroup.title?.trim() || `Step ${baseSlotIndex(baseGroup.id, idx) + 1}`} to base`}
             title="Revert to base step"
             onclick={() => onResetOverride(baseGroup.id)}
           >
@@ -110,7 +128,7 @@
     {:else}
       <InheritedGroupCard
         group={baseGroup}
-        index={idx}
+        index={baseSlotIndex(baseGroup.id, idx)}
         skipped={skippedSet.has(baseGroup.id)}
         onCustomize={() => onCustomizeBase(baseGroup)}
         onSkip={() => onSkipBase(baseGroup.id)}
@@ -118,10 +136,10 @@
       />
     {/if}
 
-    {#each insertedAfter(baseGroup.id) as ins, j (ins.group.id)}
+    {#each insertedAfter(baseGroup.id) as ins (ins.group.id)}
       <GroupEditor
         group={ins.group}
-        index={idx + j + 1}
+        index={slotIndexMap.get(`ins:${ins.group.id}`) ?? idx + 1}
         total={1}
         syncKey={`${revision}:${variant.id}:ins:${ins.group.id}`}
         accent="inserted"
@@ -146,10 +164,10 @@
     {/if}
   {/each}
 
-  {#each orphanedInserted as ins, k (ins.group.id)}
+  {#each orphanedInserted as ins (ins.group.id)}
     <GroupEditor
       group={ins.group}
-      index={baseGroups.length + k}
+      index={slotIndexMap.get(`ins:${ins.group.id}`) ?? baseGroups.length}
       total={1}
       syncKey={`${revision}:${variant.id}:ins:${ins.group.id}`}
       accent="inserted"

@@ -9,6 +9,7 @@
   import GroupEditor from '$components/recipe/GroupEditor.svelte';
   import RecipeEditorHeader from '$components/recipe/RecipeEditorHeader.svelte';
   import RecipeMetaForm from '$components/recipe/RecipeMetaForm.svelte';
+  import VariantDialogs from '$components/recipe/VariantDialogs.svelte';
   import VariantEditorBar from '$components/recipe/VariantEditorBar.svelte';
   import VariantStepsEditor from '$components/recipe/VariantStepsEditor.svelte';
   import ImportRecipeDialog from '$components/import/ImportRecipeDialog.svelte';
@@ -23,6 +24,8 @@
   const editor = new RecipeEditorController();
   let confirmingDelete = $state(false);
   let importOpen = $state(false);
+  let addVariantOpen = $state(false);
+  let variantSettingsOpen = $state(false);
 
   $effect(() => {
     void cookbook.ready;
@@ -186,10 +189,8 @@
     variants={editor.variants}
     activeVariantId={editor.activeVariantId ?? null}
     onSelect={(id) => editor.selectVariant(id ?? undefined)}
-    onCreate={(name, equip) => editor.createVariant(name, equip)}
-    onRename={(vid, name) => editor.renameVariant(vid, name)}
-    onEquipment={(vid, equip) => editor.setVariantEquipment(vid, equip)}
-    onDelete={(vid) => editor.deleteVariant(vid)}
+    onOpenAdd={() => (addVariantOpen = true)}
+    onOpenSettings={() => (variantSettingsOpen = true)}
   />
 
   {#key `${editor.revision}:${editor.activeVariantId ?? 'base'}`}
@@ -265,6 +266,18 @@
 </form>
 
 <!-- Rendered outside <form class="editor"> so modal forms are never nested -->
+<VariantDialogs
+  addOpen={addVariantOpen}
+  settingsOpen={variantSettingsOpen}
+  {activeVariant}
+  onCloseAdd={() => (addVariantOpen = false)}
+  onCloseSettings={() => (variantSettingsOpen = false)}
+  onCreate={(name, equip) => editor.createVariant(name, equip)}
+  onRename={(vid, name) => editor.renameVariant(vid, name)}
+  onEquipment={(vid, equip) => editor.setVariantEquipment(vid, equip)}
+  onDelete={(vid) => editor.deleteVariant(vid)}
+/>
+
 <ImportRecipeDialog
   open={importOpen}
   hasExistingContent={editor.hasContent()}

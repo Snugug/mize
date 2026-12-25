@@ -55,6 +55,7 @@ export class RecipeEditorController {
 
   private recipeId: string | undefined;
   private initializedKey = '';
+  private lastInitialVariantId: string | undefined;
   private loadSeq = 0;
   private autosaver = createDraftAutosaver(() => this.snapshotDraft(), 300);
 
@@ -115,7 +116,13 @@ export class RecipeEditorController {
 
   load(recipeId?: string, initialVariantId?: string): void {
     const key = draftKeyFor(recipeId);
-    if (key === this.initializedKey) return;
+    if (key === this.initializedKey) {
+      if (initialVariantId !== this.lastInitialVariantId) {
+        this.lastInitialVariantId = initialVariantId;
+        this.activeVariantId = this.resolveValidVariantId(initialVariantId);
+      }
+      return;
+    }
     const existing = recipeId
       ? cookbook.recipes.find((r) => r.id === recipeId)
       : undefined;
@@ -123,6 +130,7 @@ export class RecipeEditorController {
 
     this.recipeId = recipeId;
     this.initializedKey = key;
+    this.lastInitialVariantId = initialVariantId;
     const seq = ++this.loadSeq;
     this.hydrated = false;
     this.hasActiveDraft = false;

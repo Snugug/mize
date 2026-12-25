@@ -63,6 +63,7 @@ export class RecipeViewSession {
       params;
 
     if (initialSession && initialSession.key === sessionKey) {
+      this.loadSeq += 1;
       this.loadedSessionKey = sessionKey;
       this.apply(initialSession, controlledScale, controlledExcluded);
       return;
@@ -210,12 +211,17 @@ export class RecipeViewSession {
       persist: () => void;
     },
   ): Promise<void> {
+    const seq = this.loadSeq;
     return toggleViewShopKey({
       ...ctx,
       key,
       localCheckedKeys: this.checkedShopKeys,
-      setLocalCheckedKeys: (next) => (this.checkedShopKeys = next),
-      persistLocal: ctx.persist,
+      setLocalCheckedKeys: (next) => {
+        if (this.loadSeq === seq) this.checkedShopKeys = next;
+      },
+      persistLocal: () => {
+        if (this.loadSeq === seq) ctx.persist();
+      },
     });
   }
 
@@ -229,11 +235,16 @@ export class RecipeViewSession {
     excludedOptionalGroupIds: readonly string[];
     persist: () => void;
   }): Promise<void> {
+    const seq = this.loadSeq;
     return resetViewShopKeys({
       ...ctx,
       localCheckedCount: this.checkedShopKeys.length,
-      clearLocalCheckedKeys: () => (this.checkedShopKeys = []),
-      persistLocal: ctx.persist,
+      clearLocalCheckedKeys: () => {
+        if (this.loadSeq === seq) this.checkedShopKeys = [];
+      },
+      persistLocal: () => {
+        if (this.loadSeq === seq) ctx.persist();
+      },
     });
   }
 }
