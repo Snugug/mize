@@ -4,11 +4,13 @@ import {
   createVariantRecord,
   customizeBaseStepInList,
   insertVariantStepInList,
+  isOverrideEquivalentToBase,
   normalizeVariantsForSave,
   pruneVariantsForRemovedBaseGroup,
   resetVariantOverrideInList,
   restoreBaseStepInList,
   skipBaseStepInList,
+  toStepOverride,
   updateVariantOverrideInList,
 } from '$lib/state/recipe-editor-variants';
 import type { RecipeDraftRecord, RecipeGroup, RecipeVariant } from '$lib/types';
@@ -173,6 +175,51 @@ describe('recipe-editor-variants', () => {
     expect(normalized[0].insertedGroups).toEqual([
       { afterGroupId: 'g1', group: realIns },
     ]);
+  });
+
+  it('detects base-equivalent overrides ignoring blank newlines and trailing whitespace, and strips no-op overrides on save', () => {
+    const base = makeGroup('g1', 'Steep Dairy', {
+      procedure: 'Heat cream.\nSteep vanilla.',
+    });
+    const identical = toStepOverride(base);
+    expect(isOverrideEquivalentToBase(identical, base)).toBe(true);
+
+    // Extra blank lines and trailing whitespace still match base
+    const whitespaceOnly = {
+      ...toStepOverride(base),
+      title: 'Steep Dairy   ',
+      ingredients: [
+        { ...base.ingredients[0], raw: '1 cup cream   ' },
+      ],
+      procedure: 'Heat cream.   \n\nSteep vanilla.  \n\n',
+      times: { active: { minMinutes: 10 }, manualFields: { active: true } },
+    };
+    expect(isOverrideEquivalentToBase(whitespaceOnly, base)).toBe(true);
+
+    // Actual wording, optional, or time change is not equivalent
+    expect(
+      isOverrideEquivalentToBase(
+        { ...identical, procedure: 'Heat cream.\nSteep coffee.' },
+        base,
+      ),
+    ).toBe(false);
+    expect(
+      isOverrideEquivalentToBase({ ...identical, optional: true }, base),
+    ).toBe(false);
+    expect(
+      isOverrideEquivalentToBase(
+        { ...identical, times: { active: { minMinutes: 20 } } },
+        base,
+      ),
+    ).toBe(false);
+
+    // normalizeVariantsForSave drops no-op overrides while keeping real ones
+    const v1: RecipeVariant = {
+      ...createVariantRecord('Coffee'),
+      overrides: { g1: whitespaceOnly },
+    };
+    const saved = normalizeVariantsForSave([v1], [base], [base]);
+    expect(saved[0].overrides).toEqual({});
   });
 
   it('treats a draft with variants as meaningful', () => {

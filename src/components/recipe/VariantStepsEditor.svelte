@@ -1,16 +1,17 @@
 <script lang="ts">
   /**
    * Step stack rendered in RecipeEditorView when editing an active variant:
-   * open-but-disabled inherited base step editors (with edit/skip actions),
-   * compact skipped base step cards (with restore action), customized base step
-   * editors (with revert action), inserted variant-only step editors, and slim
-   * + Insert Step hairlines.
+   * open-but-disabled inherited base step editors (with edit/lock & skip/revert actions),
+   * compact skipped base step cards (with restore action), inserted variant-only step
+   * editors, and slim + Insert Step hairlines.
    */
   import { tick } from 'svelte';
+  import { isOverrideEquivalentToBase } from '$lib/state/recipe-editor-variants';
   import type { RecipeGroup, RecipeVariant } from '$lib/types';
   import Icon from '$components/ui/Icon.svelte';
   import GroupEditor from './GroupEditor.svelte';
   import InheritedGroupCard from './InheritedGroupCard.svelte';
+  import VariantStepActions from './VariantStepActions.svelte';
 
   interface Props {
     baseGroups: RecipeGroup[];
@@ -70,6 +71,14 @@
     );
   }
 
+  function isBaseModified(baseGroup: RecipeGroup): boolean {
+    if (!isBaseOverridden(baseGroup.id)) return false;
+    return !isOverrideEquivalentToBase(
+      variant.overrides[baseGroup.id],
+      baseGroup,
+    );
+  }
+
   function effectiveBaseGroup(baseGroup: RecipeGroup): RecipeGroup {
     return isBaseOverridden(baseGroup.id)
       ? { id: baseGroup.id, ...variant.overrides[baseGroup.id] }
@@ -83,12 +92,12 @@
     );
   }
 
-  async function handleCustomize(baseGroup: RecipeGroup): Promise<void> {
-    onCustomizeBase(baseGroup);
-    await tick();
-    document
-      .getElementById(`ing-${baseGroup.id}`)
-      ?.focus({ preventScroll: true });
+  function handleToggleEdit(baseGroup: RecipeGroup): void {
+    if (!isBaseOverridden(baseGroup.id)) {
+      onCustomizeBase(baseGroup);
+    } else if (!isBaseModified(baseGroup)) {
+      onResetOverride(baseGroup.id);
+    }
   }
 
   async function handleResetOverride(baseGroupId: string): Promise<void> {
@@ -186,39 +195,15 @@
         }}
       >
         {#snippet headerExtra()}
-          <div class="variant-step-actions" role="group" aria-label="Step actions">
-            {#if isBaseOverridden(baseGroup.id)}
-              <button
-                type="button"
-                class="btn btn-ghost btn-icon variant-act-btn"
-                aria-label={`Revert ${baseStepLabel(baseGroup, idx)} to base`}
-                title="Revert to base step"
-                onclick={() => handleResetOverride(baseGroup.id)}
-              >
-                <Icon name="reset" size={18} />
-              </button>
-            {:else}
-              <button
-                type="button"
-                class="btn btn-ghost btn-icon variant-act-btn"
-                data-customize-btn={baseGroup.id}
-                aria-label={`Customize ${baseStepLabel(baseGroup, idx)}`}
-                title="Customize step"
-                onclick={() => handleCustomize(baseGroup)}
-              >
-                <Icon name="edit" size={18} />
-              </button>
-              <button
-                type="button"
-                class="btn btn-ghost btn-icon variant-act-btn"
-                aria-label={`Skip ${baseStepLabel(baseGroup, idx)}`}
-                title="Skip step"
-                onclick={() => handleSkip(baseGroup.id)}
-              >
-                <Icon name="eye-off" size={18} />
-              </button>
-            {/if}
-          </div>
+          <VariantStepActions
+            groupId={baseGroup.id}
+            stepLabel={baseStepLabel(baseGroup, idx)}
+            unlocked={isBaseOverridden(baseGroup.id)}
+            modified={isBaseModified(baseGroup)}
+            onToggleEdit={() => handleToggleEdit(baseGroup)}
+            onRevert={() => handleResetOverride(baseGroup.id)}
+            onSkip={() => handleSkip(baseGroup.id)}
+          />
         {/snippet}
       </GroupEditor>
     {/if}
@@ -306,26 +291,5 @@
     border-style: solid;
     border-color: var(--accent);
     color: var(--accent);
-  }
-
-  .variant-step-actions {
-    display: inline-flex;
-    align-items: center;
-    justify-content: flex-end;
-    gap: 0.25rem;
-    min-inline-size: calc(var(--ctrl-h, 2.5rem) * 2 + 0.25rem);
-    flex-shrink: 0;
-  }
-
-  .variant-act-btn {
-    min-inline-size: var(--ctrl-h, 2.5rem);
-    min-block-size: var(--ctrl-h, 2.5rem);
-    color: var(--ink-muted);
-  }
-
-  @media (max-width: 520px) {
-    .variant-step-actions {
-      margin-inline-start: auto;
-    }
   }
 </style>

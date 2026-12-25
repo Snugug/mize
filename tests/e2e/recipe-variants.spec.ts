@@ -110,7 +110,7 @@ test.describe('Recipe variants & optional steps', () => {
       });
     const beforeUnlock = await stepMetrics();
 
-    // Customize Step 1 for Coffee -> unlocks only Step 1 with 0px shift
+    // Customize Step 1 for Coffee -> unlocks only Step 1 with 0px shift, edit button stays visible & allows re-lock
     await page.getByRole('button', { name: 'Customize Steep & Heat Dairy' }).click();
     await expect(page.getByLabel('Ingredients').first()).toBeEnabled();
     await expect(page.getByLabel('Procedure').first()).toBeEnabled();
@@ -123,6 +123,27 @@ test.describe('Recipe variants & optional steps', () => {
     expect(Math.abs(afterUnlock.s1TitleW - beforeUnlock.s1TitleW)).toBeLessThanOrEqual(0.5);
     expect(Math.abs(afterUnlock.s2DocY - beforeUnlock.s2DocY)).toBeLessThanOrEqual(0.5);
 
+    // Edit button stays visible as "Lock Steep & Heat Dairy" when unchanged or whitespace/newline-equivalent
+    const lockStep1Btn = page.getByRole('button', { name: 'Lock Steep & Heat Dairy' });
+    await expect(lockStep1Btn).toBeVisible();
+    await expect(lockStep1Btn).toHaveAttribute('aria-pressed', 'true');
+    await expect(lockStep1Btn).toBeEnabled();
+
+    // Add trailing spaces + blank newlines -> still equivalent to base -> re-lock works
+    await page
+      .getByLabel('Procedure')
+      .first()
+      .fill('Combine dairy and vanilla bean; steep 20 minutes.   \n\n');
+    await expect(lockStep1Btn).toBeEnabled();
+    await lockStep1Btn.click();
+    await expect(page.getByLabel('Ingredients').first()).toBeDisabled();
+    await expect(page.getByLabel('Procedure').first()).toBeDisabled();
+    await expect(page.getByLabel('Procedure').first()).toHaveValue(
+      'Combine dairy and vanilla bean; steep 20 minutes.',
+    );
+
+    // Unlock Step 1 again and make a real change -> edit button stays visible (disabled) and Revert appears
+    await page.getByRole('button', { name: 'Customize Steep & Heat Dairy' }).click();
     await page
       .getByLabel('Ingredients')
       .first()
@@ -131,6 +152,12 @@ test.describe('Recipe variants & optional steps', () => {
       .getByLabel('Procedure')
       .first()
       .fill('Combine dairy and coffee beans; steep 30 minutes.');
+    await expect(
+      page.getByRole('button', { name: 'Steep & Heat Dairy customized' }),
+    ).toBeDisabled();
+    await expect(
+      page.getByRole('button', { name: 'Revert Steep & Heat Dairy to base' }),
+    ).toBeEnabled();
 
     // Insert optional middle step "Chocolate Chip Filling" after Step 1
     await page.getByRole('button', { name: 'Insert Step' }).nth(1).click();

@@ -276,11 +276,12 @@ All UI components strictly preserve the locked visual and UX design, Mize's 1970
   - Clean Mize flat checkbox `☐ Optional` in `.step-card-head` beside the title input (works on base steps, customized variant steps, and inserted variant steps).
   - `GroupEditor` supports `accent?: 'override' | 'inserted'`, `showReorder` (base: `total > 1`; variant overridden/inserted: `false`), `allowRemove` (base: `total > 1`; variant overridden: `false`; variant inserted: `true`), and `headerExtra` snippet (`reset` icon button on overridden base steps).
   - **Stale textarea protection**: Key the step list container by `${editor.revision}:${editor.activeVariantId ?? 'base'}` and pass `syncKey` into `GroupEditor` so local `ingredientText` and `GroupTimeControls` draft state always re-sync when switching variants or resetting an override.
-- **Inherited & Skipped Base Steps (`VariantStepsEditor.svelte`, `GroupEditor.svelte`, `InheritedGroupCard.svelte`)**:
+- **Inherited & Skipped Base Steps (`VariantStepsEditor.svelte`, `VariantStepActions.svelte`, `GroupEditor.svelte`, `InheritedGroupCard.svelte`)**:
   - Active inherited base steps render fully open in `GroupEditor` (`disabled={true}`, dashed border, muted recessed fields) so all base ingredients, procedures, optional state, and times are immediately readable without clicking first, while every form control remains disabled until unlocked.
-  - Header action slot keeps icon-only buttons enabled with hover `title` (reserving identical slot width for `0px` shift on unlock/revert):
-    - Inherited: `edit` (`title="Customize step"` — clones full base step into `variant.overrides[id]` and unlocks `GroupEditor` in place with `0px` layout shift) and `eye-off` (`title="Skip step"` — adds to `skippedGroupIds`).
-    - Overridden: `reset` (`title="Revert to base step"` — removes override and re-locks `GroupEditor` in place with `0px` shift).
+  - Header action slot (`VariantStepActions.svelte`) keeps the `edit` (pencil) toggle button permanently visible in slot 1 alongside a fixed-width slot 2 (`0px` shift across all transitions):
+    - Locked (inherited): `edit` (`aria-pressed="false"`, `title="Customize step"` — unlocks `GroupEditor` in place) + `eye-off` (`title="Skip step"`).
+    - Unlocked & identical to base (unchanged, or matching base after ignoring blank/trailing newlines and trailing whitespace): `edit` stays highlighted and clickable (`aria-pressed="true"`, `title="Lock step"` — re-locks the step back to inherited) + `eye-off` (`title="Skip step"`).
+    - Unlocked & modified from base: `edit` stays visible in its active-disabled state (`aria-pressed="true"`, `disabled`, `title="Revert to base to lock"`) + `reset` (`title="Revert to base step"` — discards changes and re-locks the step). Saving also strips any base-equivalent no-op overrides.
   - Skipped base steps collapse to `InheritedGroupCard` (compact dashed card with dimmed strikethrough title and `eye` `title="Restore step"`).
   - Slim `+ Insert Step` dividers between base steps insert a variant-only step anchored after that base step; the bottom `+ Add Step` button appends after the last base step when editing a variant.
 - **Editor Lifecycle (`recipe-editor.svelte.ts`, `recipe-editor-variants.ts`, `drafts.svelte.ts`)**:

@@ -269,7 +269,6 @@ export class RecipeEditorController {
   resetVariantOverride(variantId: string, baseGroupId: string): void {
     this.mutateVariants(
       vOps.resetVariantOverrideInList(this.variants, variantId, baseGroupId),
-      true,
     );
   }
 

@@ -3,9 +3,11 @@
  * normalization helpers for RecipeEditorController.
  */
 import type {
+  MakeAheadSpec,
   RecipeGroup,
   RecipeVariant,
   RecipeVariantStepOverride,
+  TimeSpan,
 } from '$lib/types';
 
 export function parseEquipmentList(input: string): string[] {
@@ -29,6 +31,52 @@ function dedupeEquipment(items?: readonly string[]): string[] {
 
 function clonePlain<T>(value: T): T {
   return JSON.parse(JSON.stringify(value)) as T;
+}
+
+function normalizeTextLines(text: string): string {
+  return text
+    .replace(/\r\n?/g, '\n')
+    .split('\n')
+    .map((line) => line.trimEnd())
+    .filter((line) => line.length > 0)
+    .join('\n');
+}
+
+function sameTimeSpan(a?: TimeSpan, b?: TimeSpan): boolean {
+  if (!a && !b) return true;
+  if (!a || !b) return false;
+  return a.minMinutes === b.minMinutes && a.maxMinutes === b.maxMinutes;
+}
+
+function sameMakeAhead(a?: MakeAheadSpec, b?: MakeAheadSpec): boolean {
+  if (!a && !b) return true;
+  if (!a || !b) return false;
+  return (
+    a.daysAhead === b.daysAhead &&
+    (a.note ?? '').trimEnd() === (b.note ?? '').trimEnd()
+  );
+}
+
+/**
+ * Returns true when a variant step override is identical to its base step
+ * after ignoring blank/trailing newlines and trailing whitespace.
+ */
+export function isOverrideEquivalentToBase(
+  override: RecipeVariantStepOverride,
+  base: RecipeGroup,
+): boolean {
+  return (
+    (override.title ?? '').trimEnd() === (base.title ?? '').trimEnd() &&
+    Boolean(override.optional) === Boolean(base.optional) &&
+    normalizeTextLines(override.ingredients.map((i) => i.raw).join('\n')) ===
+      normalizeTextLines(base.ingredients.map((i) => i.raw).join('\n')) &&
+    normalizeTextLines(override.procedure) ===
+      normalizeTextLines(base.procedure) &&
+    sameTimeSpan(override.times.active, base.times.active) &&
+    sameTimeSpan(override.times.inactive, base.times.inactive) &&
+    sameTimeSpan(override.times.rest, base.times.rest) &&
+    sameMakeAhead(override.makeAhead, base.makeAhead)
+  );
 }
 
 export function toStepOverride(group: RecipeGroup): RecipeVariantStepOverride {
@@ -243,6 +291,7 @@ export function normalizeVariantsForSave(
   if (variants.length === 0) return [];
 
   const survivingIds = new Set(survivingBaseGroups.map((g) => g.id));
+  const survivingById = new Map(survivingBaseGroups.map((g) => [g.id, g]));
   let workingGroups = [...originalBaseGroups];
   let workingVariants: RecipeVariant[] = variants.map((v) => clonePlain(v));
 
@@ -261,7 +310,10 @@ export function normalizeVariantsForSave(
     const equipment = dedupeEquipment(v.equipment);
     const overrides: Record<string, RecipeVariantStepOverride> = {};
     for (const [groupId, ov] of Object.entries(v.overrides)) {
-      if (survivingIds.has(groupId)) overrides[groupId] = ov;
+      const baseGroup = survivingById.get(groupId);
+      if (baseGroup && !isOverrideEquivalentToBase(ov, baseGroup)) {
+        overrides[groupId] = ov;
+      }
     }
     const skippedGroupIds = v.skippedGroupIds.filter((id) =>
       survivingIds.has(id),
