@@ -252,34 +252,12 @@ for (const viewport of [
       0,
     );
 
-    // Header also renders the composite icon button with unique SVG mask ID
+    // Header also renders the bookmark-book icon button
     const headerAction = page
       .getByRole('banner')
       .getByRole('button', { name: 'Download Recipe' });
     await expect(headerAction).toBeVisible();
-    const maskIds = await page.evaluate(() =>
-      Array.from(document.querySelectorAll('mask[id]'), (el) => el.id),
-    );
-    expect(maskIds.length).toBeGreaterThanOrEqual(2);
-    expect(new Set(maskIds).size).toBe(maskIds.length);
-
-    // Switch between all 5 composite icons live with zero layout shift on the main button
-    for (const label of [
-      'Book + Attach File icon',
-      'Book + Content Cut icon',
-      'Book + Bookmark (top-left) icon',
-      'Book + Bookmark (top-right) icon',
-      'Book + Download icon',
-    ]) {
-      await page.getByRole('button', { name: label }).click();
-      await expect(page.getByRole('button', { name: label })).toHaveAttribute(
-        'aria-pressed',
-        'true',
-      );
-      const afterBox = await startBtn.boundingBox();
-      expect(afterBox?.width).toBeCloseTo(btnBox?.width ?? 0, 1);
-      expect(afterBox?.y).toBeCloseTo(btnBox?.y ?? 0, 1);
-    }
+    await expect(page.locator('.icon-switcher')).toHaveCount(0);
 
     const callsBeforeStart = await page.evaluate(
       () =>
@@ -467,6 +445,8 @@ test('generation can be aborted via Stop and slow photo switch only shows Prepar
   await page.goto('/sidepanel.html');
   await page.getByRole('main').getByRole('button', { name: 'Download Recipe' }).click();
   await expect(page.getByRole('heading', { name: 'Grouping recipe…' })).toBeVisible();
+  await expect(page.locator('.status-card')).toHaveCount(0);
+  await expect(page.locator('progress.loading-spinner')).toBeVisible();
 
   // Click Stop -> aborts active Prompt API generation and returns cleanly to idle
   await page.getByRole('button', { name: 'Stop' }).click();

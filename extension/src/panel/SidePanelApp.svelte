@@ -1,6 +1,5 @@
 <script lang="ts">
   import { onDestroy, onMount } from 'svelte';
-  import type { RecipeIconName } from '$components/ui/composite-icons';
   import ActionFooter from './components/ActionFooter.svelte';
   import PanelHeader from './components/PanelHeader.svelte';
   import RecipeDraftEditor from './components/RecipeDraftEditor.svelte';
@@ -9,7 +8,6 @@
   import { SidePanelController } from './controller.svelte';
 
   const ctrl = new SidePanelController();
-  let recipeIcon = $state<RecipeIconName>('book-download');
 
   onMount(() => {
     void ctrl.init();
@@ -30,7 +28,6 @@
   <div class="header-anchor">
     <PanelHeader
       host={ctrl.tabHost}
-      {recipeIcon}
       {busy}
       highlightAction={ctrl.tabChanged}
       onDownloadRecipe={() => void ctrl.scrapeAndGroup()}
@@ -61,13 +58,11 @@
     {:else}
       <StatusPanel
         view={ctrl.view}
-        {recipeIcon}
         availability={ctrl.availability}
         errorMessage={ctrl.errorMessage}
         downloadPercent={ctrl.downloadPercent}
         downloading={ctrl.downloading}
         hasStructuredFallback={ctrl.hasStructuredFallback}
-        onSelectIcon={(icon) => (recipeIcon = icon)}
         onStart={() => void ctrl.scrapeAndGroup()}
         onCancel={() => ctrl.cancelActive()}
         onRetry={() => void ctrl.scrapeAndGroup()}

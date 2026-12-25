@@ -58,15 +58,11 @@ import contentCopySvg from '@material-symbols/svg-400/rounded/content_copy.svg?r
 import attachMoneySvg from '@material-symbols/svg-400/rounded/attach_money.svg?raw';
 import moneyOffSvg from '@material-symbols/svg-400/rounded/money_off.svg?raw';
 import menuSvg from '@material-symbols/svg-400/rounded/menu.svg?raw';
-import { COMPOSITE_BOOK_SVGS } from './composite-icons';
+import { BOOK_BOOKMARK_SVG } from './composite-icons';
 
   export type IconName =
     | 'book'
-    | 'book-download'
-    | 'book-attach'
-    | 'book-clip'
-    | 'book-bookmark-left'
-    | 'book-bookmark-right'
+    | 'book-bookmark'
     | 'restaurant'
     | 'utensils'
     | 'cart'
@@ -129,8 +125,6 @@ import { COMPOSITE_BOOK_SVGS } from './composite-icons';
   }
 
   const { name, size = 18 }: Props = $props();
-  const uid = $props.id();
-  const maskId = `icon-mask-${uid}`;
 
   const STEAM_PATHS =
     '<path d="M302-900q-28-40 0-80t0-80M442-900q-28-45 0-90t0-90M582-900q-28-40 0-80t0-80" fill="none" stroke="currentColor" stroke-width="58" stroke-linecap="round"/>';
@@ -144,11 +138,7 @@ import { COMPOSITE_BOOK_SVGS } from './composite-icons';
 
   const SVGS: Record<IconName, string> = {
     book: menuBookSvg,
-    'book-download': COMPOSITE_BOOK_SVGS['book-download'],
-    'book-attach': COMPOSITE_BOOK_SVGS['book-attach'],
-    'book-clip': COMPOSITE_BOOK_SVGS['book-clip'],
-    'book-bookmark-left': COMPOSITE_BOOK_SVGS['book-bookmark-left'],
-    'book-bookmark-right': COMPOSITE_BOOK_SVGS['book-bookmark-right'],
+    'book-bookmark': BOOK_BOOKMARK_SVG,
     restaurant: restaurantSvg,
     utensils: skilletSvg,
     flame: cookingSvg,
@@ -212,7 +202,7 @@ import { COMPOSITE_BOOK_SVGS } from './composite-icons';
   aria-hidden="true"
   style={`--icon-size: ${size}px;`}
 >
-  {@html SVGS[name].replaceAll('__MASK_ID__', maskId)}
+  {@html SVGS[name]}
 </span>
 
 <style>

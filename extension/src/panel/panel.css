@@ -1,6 +1,7 @@
 @import '$styles/tokens.css';
 @import '$styles/base.css';
 @import '$styles/controls.css';
+@import './progress-indicators.css';
 
 /* Offline extension font overrides: readable system weights & safe numeric features
  * (never enables `frac` or `ordinal` on system fonts, preventing superscript digits in inputs/URLs/percentages) */

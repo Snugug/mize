@@ -1,22 +1,14 @@
 <script lang="ts">
   import Icon from '$components/ui/Icon.svelte';
-  import type { RecipeIconName } from '$components/ui/composite-icons';
 
   interface Props {
     host: string;
-    recipeIcon: RecipeIconName;
     busy: boolean;
     highlightAction: boolean;
     onDownloadRecipe: () => void;
   }
 
-  const {
-    host,
-    recipeIcon,
-    busy,
-    highlightAction,
-    onDownloadRecipe,
-  }: Props = $props();
+  const { host, busy, highlightAction, onDownloadRecipe }: Props = $props();
 </script>
 
 <header class="panel-header on-dark">
@@ -37,7 +29,7 @@
       title="Download Recipe"
       onclick={onDownloadRecipe}
     >
-      <Icon name={recipeIcon} size={22} />
+      <Icon name="book-bookmark" size={22} />
     </button>
   </div>
 </header>
