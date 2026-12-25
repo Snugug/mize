@@ -1,46 +1,57 @@
 <script lang="ts">
   /**
-   * Header action group for a non-skipped base step inside a variant editor.
-   * Keeps the edit (pencil) toggle visible in all states: unlocks when locked,
-   * re-locks when unlocked and equivalent to base, and stays active-disabled
-   * alongside Revert when modified from base.
+   * Header action group for a non-skipped base step inside a variant editor:
+   * 1. Tri-state icon button cycling locked (lock) -> unlocked (lock-open-right)
+   *    -> customized (reset), always clickable with explicit accessible name
+   *    and state description.
+   * 2. Independent secondary Skip (eye-off) action available in every state.
    */
-  import Icon from '$components/ui/Icon.svelte';
+  import Icon, { type IconName } from '$components/ui/Icon.svelte';
+
+  export type VariantStepEditState = 'locked' | 'unlocked' | 'modified';
 
   interface Props {
     groupId: string;
     stepLabel: string;
-    unlocked: boolean;
-    modified: boolean;
-    onToggleEdit: () => void;
-    onRevert: () => void;
+    state: VariantStepEditState;
+    onCycleState: () => void;
     onSkip: () => void;
   }
 
-  const {
-    groupId,
-    stepLabel,
-    unlocked,
-    modified,
-    onToggleEdit,
-    onRevert,
-    onSkip,
-  }: Props = $props();
+  const { groupId, stepLabel, state, onCycleState, onSkip }: Props = $props();
 
-  const editAriaLabel = $derived(
-    !unlocked
-      ? `Customize ${stepLabel}`
-      : modified
-        ? `${stepLabel} customized`
-        : `Lock ${stepLabel}`,
+  const descId = $derived(`step-state-desc-${groupId}`);
+
+  const iconName = $derived<IconName>(
+    state === 'locked'
+      ? 'lock'
+      : state === 'unlocked'
+        ? 'lock-open-right'
+        : 'reset',
   );
 
-  const editTitle = $derived(
-    !unlocked
-      ? 'Customize step'
-      : modified
-        ? 'Revert to base to lock'
-        : 'Lock step',
+  const actionAriaLabel = $derived(
+    state === 'locked'
+      ? `Unlock ${stepLabel}`
+      : state === 'unlocked'
+        ? `Lock ${stepLabel}`
+        : `Reset ${stepLabel} to base`,
+  );
+
+  const actionTitle = $derived(
+    state === 'locked'
+      ? 'Unlock step'
+      : state === 'unlocked'
+        ? 'Lock step'
+        : 'Reset step to base',
+  );
+
+  const stateDescription = $derived(
+    state === 'locked'
+      ? 'Step is locked to base recipe'
+      : state === 'unlocked'
+        ? 'Step is unlocked and matches base recipe'
+        : 'Step is customized from base recipe',
   );
 </script>
 
@@ -52,39 +63,29 @@
       'btn-ghost',
       'btn-icon',
       'variant-act-btn',
-      unlocked && 'is-editing',
+      state === 'unlocked' && 'is-unlocked',
+      state === 'modified' && 'is-modified',
     ]}
-    data-customize-btn={groupId}
-    aria-pressed={unlocked}
-    disabled={modified}
-    aria-label={editAriaLabel}
-    title={editTitle}
-    onclick={onToggleEdit}
+    data-step-state-btn={groupId}
+    data-step-state={state}
+    aria-label={actionAriaLabel}
+    aria-describedby={descId}
+    title={actionTitle}
+    onclick={onCycleState}
   >
-    <Icon name="edit" size={18} />
+    <Icon name={iconName} size={18} />
   </button>
+  <span id={descId} class="sr-only">{stateDescription}</span>
 
-  {#if modified}
-    <button
-      type="button"
-      class="btn btn-ghost btn-icon variant-act-btn"
-      aria-label={`Revert ${stepLabel} to base`}
-      title="Revert to base step"
-      onclick={onRevert}
-    >
-      <Icon name="reset" size={18} />
-    </button>
-  {:else}
-    <button
-      type="button"
-      class="btn btn-ghost btn-icon variant-act-btn"
-      aria-label={`Skip ${stepLabel}`}
-      title="Skip step"
-      onclick={onSkip}
-    >
-      <Icon name="eye-off" size={18} />
-    </button>
-  {/if}
+  <button
+    type="button"
+    class="btn btn-ghost btn-icon variant-act-btn"
+    aria-label={`Skip ${stepLabel}`}
+    title="Skip step"
+    onclick={onSkip}
+  >
+    <Icon name="eye-off" size={18} />
+  </button>
 </div>
 
 <style>
@@ -93,7 +94,6 @@
     align-items: center;
     justify-content: flex-end;
     gap: 0.25rem;
-    min-inline-size: calc(var(--ctrl-h, 2.5rem) * 2 + 0.25rem);
     flex-shrink: 0;
   }
 
@@ -103,21 +103,12 @@
     color: var(--ink-muted);
   }
 
-  .variant-act-btn.is-editing {
-    background: var(--accent-soft);
-    border-color: var(--accent);
+  .variant-act-btn.is-unlocked {
+    color: var(--ink);
+  }
+
+  .variant-act-btn.is-modified {
     color: var(--accent);
-  }
-
-  .variant-act-btn.is-editing:hover:not(:disabled) {
-    background: var(--accent);
-    border-color: var(--accent);
-    color: var(--accent-ink);
-  }
-
-  .variant-act-btn.is-editing:disabled {
-    opacity: 0.72;
-    border-color: color-mix(in srgb, var(--accent) 45%, transparent);
   }
 
   @media (max-width: 520px) {

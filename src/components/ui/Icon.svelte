@@ -52,6 +52,7 @@ import visibilitySvg from '@material-symbols/svg-400/rounded/visibility.svg?raw'
 import visibilityOffSvg from '@material-symbols/svg-400/rounded/visibility_off.svg?raw';
 import addPhotoSvg from '@material-symbols/svg-400/rounded/add_photo_alternate.svg?raw';
 import lockSvg from '@material-symbols/svg-400/rounded/lock.svg?raw';
+import lockOpenRightSvg from '@material-symbols/svg-400/rounded/lock_open_right.svg?raw';
 import shareSvg from '@material-symbols/svg-400/rounded/share.svg?raw';
 import contentPasteSvg from '@material-symbols/svg-400/rounded/content_paste.svg?raw';
 import attachMoneySvg from '@material-symbols/svg-400/rounded/attach_money.svg?raw';
@@ -109,6 +110,7 @@ import menuSvg from '@material-symbols/svg-400/rounded/menu.svg?raw';
     | 'eye-off'
     | 'photo-add'
     | 'lock'
+    | 'lock-open-right'
     | 'share'
     | 'paste'
     | 'money'
@@ -183,6 +185,7 @@ import menuSvg from '@material-symbols/svg-400/rounded/menu.svg?raw';
     'eye-off': visibilityOffSvg,
     'photo-add': addPhotoSvg,
     lock: lockSvg,
+    'lock-open-right': lockOpenRightSvg,
     share: shareSvg,
     paste: contentPasteSvg,
     money: attachMoneySvg,

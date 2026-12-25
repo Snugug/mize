@@ -11,7 +11,9 @@
   import Icon from '$components/ui/Icon.svelte';
   import GroupEditor from './GroupEditor.svelte';
   import InheritedGroupCard from './InheritedGroupCard.svelte';
-  import VariantStepActions from './VariantStepActions.svelte';
+  import VariantStepActions, {
+    type VariantStepEditState,
+  } from './VariantStepActions.svelte';
 
   interface Props {
     baseGroups: RecipeGroup[];
@@ -40,6 +42,8 @@
     onUpdateInserted,
     onRemoveInserted,
   }: Props = $props();
+
+  let liveStatus = $state('');
 
   const skippedSet = $derived(new Set(variant.skippedGroupIds));
   const knownBaseIds = $derived(new Set(baseGroups.map((g) => g.id)));
@@ -71,12 +75,14 @@
     );
   }
 
-  function isBaseModified(baseGroup: RecipeGroup): boolean {
-    if (!isBaseOverridden(baseGroup.id)) return false;
-    return !isOverrideEquivalentToBase(
+  function baseStepState(baseGroup: RecipeGroup): VariantStepEditState {
+    if (!isBaseOverridden(baseGroup.id)) return 'locked';
+    return isOverrideEquivalentToBase(
       variant.overrides[baseGroup.id],
       baseGroup,
-    );
+    )
+      ? 'unlocked'
+      : 'modified';
   }
 
   function effectiveBaseGroup(baseGroup: RecipeGroup): RecipeGroup {
@@ -92,40 +98,48 @@
     );
   }
 
-  function handleToggleEdit(baseGroup: RecipeGroup): void {
-    if (!isBaseOverridden(baseGroup.id)) {
+  function announce(message: string): void {
+    liveStatus = '';
+    queueMicrotask(() => {
+      liveStatus = message;
+    });
+  }
+
+  function handleCycleStepState(baseGroup: RecipeGroup, fallback: number): void {
+    const label = baseStepLabel(baseGroup, fallback);
+    const current = baseStepState(baseGroup);
+    if (current === 'locked') {
       onCustomizeBase(baseGroup);
-    } else if (!isBaseModified(baseGroup)) {
+      announce(`${label} unlocked for editing`);
+    } else if (current === 'unlocked') {
       onResetOverride(baseGroup.id);
+      announce(`${label} locked to base recipe`);
+    } else {
+      onResetOverride(baseGroup.id);
+      announce(`${label} reset to base recipe and locked`);
     }
   }
 
-  async function handleResetOverride(baseGroupId: string): Promise<void> {
-    onResetOverride(baseGroupId);
+  async function handleSkip(baseGroup: RecipeGroup, fallback: number): Promise<void> {
+    const label = baseStepLabel(baseGroup, fallback);
+    onSkipBase(baseGroup.id);
+    announce(`${label} skipped`);
     await tick();
     document
       .querySelector<HTMLButtonElement>(
-        `[data-customize-btn="${CSS.escape(baseGroupId)}"]`,
+        `[data-restore-btn="${CSS.escape(baseGroup.id)}"]`,
       )
       ?.focus({ preventScroll: true });
   }
 
-  async function handleSkip(baseGroupId: string): Promise<void> {
-    onSkipBase(baseGroupId);
+  async function handleRestore(baseGroup: RecipeGroup, fallback: number): Promise<void> {
+    const label = baseStepLabel(baseGroup, fallback);
+    onRestoreBase(baseGroup.id);
+    announce(`${label} restored`);
     await tick();
     document
       .querySelector<HTMLButtonElement>(
-        `[data-restore-btn="${CSS.escape(baseGroupId)}"]`,
-      )
-      ?.focus({ preventScroll: true });
-  }
-
-  async function handleRestore(baseGroupId: string): Promise<void> {
-    onRestoreBase(baseGroupId);
-    await tick();
-    document
-      .querySelector<HTMLButtonElement>(
-        `[data-customize-btn="${CSS.escape(baseGroupId)}"]`,
+        `[data-step-state-btn="${CSS.escape(baseGroup.id)}"]`,
       )
       ?.focus({ preventScroll: true });
   }
@@ -146,6 +160,9 @@
 </script>
 
 <div class="variant-steps">
+  <div class="sr-only" role="status" aria-live="polite" aria-atomic="true">
+    {liveStatus}
+  </div>
   <div class="insert-divider">
     <button
       type="button"
@@ -176,7 +193,7 @@
       <InheritedGroupCard
         group={baseGroup}
         index={baseSlotIndex(baseGroup.id, idx)}
-        onRestore={() => handleRestore(baseGroup.id)}
+        onRestore={() => handleRestore(baseGroup, idx)}
       />
     {:else}
       <GroupEditor
@@ -198,11 +215,9 @@
           <VariantStepActions
             groupId={baseGroup.id}
             stepLabel={baseStepLabel(baseGroup, idx)}
-            unlocked={isBaseOverridden(baseGroup.id)}
-            modified={isBaseModified(baseGroup)}
-            onToggleEdit={() => handleToggleEdit(baseGroup)}
-            onRevert={() => handleResetOverride(baseGroup.id)}
-            onSkip={() => handleSkip(baseGroup.id)}
+            state={baseStepState(baseGroup)}
+            onCycleState={() => handleCycleStepState(baseGroup, idx)}
+            onSkip={() => handleSkip(baseGroup, idx)}
           />
         {/snippet}
       </GroupEditor>
