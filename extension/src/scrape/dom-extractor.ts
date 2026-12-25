@@ -1,0 +1,250 @@
+/**
+ * Pure DOM recipe scraper: JSON-LD -> Microdata -> cleaned readable text + dish image candidates.
+ */
+import {
+  cleanHtmlText,
+  extractJsonLdRecipe,
+  parseIsoDurationMinutes,
+  resolveHttpUrl,
+} from './jsonld';
+import type { ScrapedPage, StructuredRecipeHint } from './types';
+
+const MAX_PAGE_TEXT_CHARS = 14000;
+const MAX_IMAGE_CANDIDATES = 8;
+
+const NOISE_SELECTORS = [
+  'script',
+  'style',
+  'noscript',
+  'svg',
+  'iframe',
+  'nav',
+  'header',
+  'footer',
+  'aside',
+  '[role="navigation"]',
+  '[aria-hidden="true"]',
+  '#comments',
+  '.comments',
+  '[class*="comment-list" i]',
+  '[class*="newsletter" i]',
+  '[class*="sidebar" i]',
+].join(', ');
+
+const BAD_IMAGE_RE =
+  /(?:avatar|gravatar|logo|icon|sprite|badge|emoji|pixel|tracking|spacer|placeholder|spinner|loading|\.svg(?:\?|$))/i;
+
+function readMicrodataProp(root: Element, prop: string): string | undefined {
+  const el = root.querySelector(`[itemprop="${prop}"]`);
+  if (!el) return undefined;
+  const val =
+    el.getAttribute('content') ??
+    el.getAttribute('datetime') ??
+    el.textContent ??
+    '';
+  const clean = cleanHtmlText(val);
+  return clean || undefined;
+}
+
+function readMicrodataList(root: Element, selectors: string[]): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const sel of selectors) {
+    for (const el of root.querySelectorAll(sel)) {
+      const raw = el.getAttribute('content') ?? el.textContent ?? '';
+      const clean = cleanHtmlText(raw);
+      if (clean && !seen.has(clean)) {
+        seen.add(clean);
+        out.push(clean);
+      }
+    }
+  }
+  return out;
+}
+
+function extractMicrodataRecipe(
+  doc: Document,
+  pageUrl: string,
+): { hint: StructuredRecipeHint | null; images: string[] } {
+  const root = doc.querySelector('[itemtype*="schema.org/Recipe" i]');
+  if (!root) return { hint: null, images: [] };
+
+  const ingredients = readMicrodataList(root, [
+    '[itemprop="recipeIngredient"]',
+    '[itemprop="ingredients"]',
+  ]);
+  const steps = readMicrodataList(root, ['[itemprop="recipeInstructions"]']);
+
+  const images: string[] = [];
+  for (const el of root.querySelectorAll('[itemprop="image"]')) {
+    const src =
+      el.getAttribute('content') ??
+      el.getAttribute('src') ??
+      el.getAttribute('data-src') ??
+      '';
+    const resolved = resolveHttpUrl(src, pageUrl);
+    if (resolved) images.push(resolved);
+  }
+
+  const hint: StructuredRecipeHint = {
+    name: readMicrodataProp(root, 'name'),
+    author: readMicrodataProp(root, 'author'),
+    description: readMicrodataProp(root, 'description'),
+    yieldText: readMicrodataProp(root, 'recipeYield'),
+    prepMinutes: parseIsoDurationMinutes(readMicrodataProp(root, 'prepTime')),
+    cookMinutes: parseIsoDurationMinutes(readMicrodataProp(root, 'cookTime')),
+    totalMinutes: parseIsoDurationMinutes(readMicrodataProp(root, 'totalTime')),
+    ingredients,
+    instructions: steps.length > 0 ? [{ steps }] : [],
+    equipment: readMicrodataList(root, ['[itemprop="tool"]']),
+    keywords: [],
+  };
+
+  if (
+    !hint.name &&
+    hint.ingredients.length === 0 &&
+    hint.instructions.length === 0
+  ) {
+    return { hint: null, images: [] };
+  }
+
+  return { hint, images };
+}
+
+function pickBestSrcsetUrl(srcset: string | null): string | null {
+  if (!srcset) return null;
+  let bestUrl: string | null = null;
+  let bestWidth = -1;
+  for (const candidate of srcset.split(',')) {
+    const parts = candidate.trim().split(/\s+/);
+    const url = parts[0];
+    if (!url) continue;
+    const descriptor = parts[1] ?? '';
+    const widthMatch = /^(\d+)w$/i.exec(descriptor);
+    const width = widthMatch ? Number(widthMatch[1]) : 0;
+    if (width >= bestWidth) {
+      bestWidth = width;
+      bestUrl = url;
+    }
+  }
+  return bestUrl;
+}
+
+function collectImageCandidates(
+  doc: Document,
+  pageUrl: string,
+  prioritized: string[],
+): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+
+  const pushUrl = (raw: string | null | undefined, checkHeuristics = false): void => {
+    if (!raw || out.length >= MAX_IMAGE_CANDIDATES) return;
+    const resolved = resolveHttpUrl(raw, pageUrl);
+    if (!resolved || seen.has(resolved)) return;
+    if (checkHeuristics && BAD_IMAGE_RE.test(resolved)) return;
+    seen.add(resolved);
+    out.push(resolved);
+  };
+
+  for (const url of prioritized) pushUrl(url, false);
+
+  for (const sel of [
+    'meta[property="og:image"]',
+    'meta[property="og:image:secure_url"]',
+    'meta[name="twitter:image"]',
+  ]) {
+    pushUrl(doc.querySelector(sel)?.getAttribute('content'), true);
+  }
+
+  const scope =
+    doc.querySelector('article') ?? doc.querySelector('main') ?? doc.body;
+  if (scope) {
+    const scored: Array<{ url: string; area: number }> = [];
+    for (const img of scope.querySelectorAll('img')) {
+      const clsAndAlt = `${img.className} ${img.getAttribute('alt') ?? ''}`;
+      if (BAD_IMAGE_RE.test(clsAndAlt)) continue;
+
+      const rawSrc =
+        img.getAttribute('data-lazy-src') ??
+        img.getAttribute('data-src') ??
+        pickBestSrcsetUrl(img.getAttribute('srcset')) ??
+        img.currentSrc ??
+        img.getAttribute('src');
+      if (!rawSrc) continue;
+      const resolved = resolveHttpUrl(rawSrc, pageUrl);
+      if (!resolved || BAD_IMAGE_RE.test(resolved)) continue;
+
+      const attrW = Number(img.getAttribute('width') ?? 0);
+      const attrH = Number(img.getAttribute('height') ?? 0);
+      const width = img.naturalWidth || attrW;
+      const height = img.naturalHeight || attrH;
+      if (width < 300 || height < 200) continue;
+
+      scored.push({ url: resolved, area: width * height });
+    }
+    scored.sort((a, b) => b.area - a.area);
+    for (const item of scored) pushUrl(item.url, false);
+  }
+
+  return out;
+}
+
+function extractReadableText(doc: Document): string {
+  const source =
+    doc.querySelector('article') ?? doc.querySelector('main') ?? doc.body;
+  if (!source) return '';
+
+  const clone = source.cloneNode(true) as Element;
+  for (const noise of clone.querySelectorAll(NOISE_SELECTORS)) {
+    noise.remove();
+  }
+
+  const raw = (clone as HTMLElement).innerText || clone.textContent || '';
+  const cleaned = raw
+    .replace(/\r\n?/g, '\n')
+    .split('\n')
+    .map((line) => line.replace(/[ \t]+/g, ' ').trim())
+    .filter(Boolean)
+    .join('\n');
+
+  return cleaned.slice(0, MAX_PAGE_TEXT_CHARS);
+}
+
+export function extractRecipeFromDocument(
+  doc: Document,
+  pageUrl: string,
+): ScrapedPage {
+  let originHost = '';
+  try {
+    originHost = new URL(pageUrl).hostname.replace(/^www\./, '');
+  } catch {
+    originHost = '';
+  }
+
+  const jsonLdScripts = Array.from(
+    doc.querySelectorAll('script[type="application/ld+json"]'),
+    (el) => el.textContent ?? '',
+  );
+  const fromJsonLd = extractJsonLdRecipe(jsonLdScripts, pageUrl);
+  const fromMicrodata = fromJsonLd.hint
+    ? { hint: null, images: [] }
+    : extractMicrodataRecipe(doc, pageUrl);
+
+  const structured = fromJsonLd.hint ?? fromMicrodata.hint;
+  const prioritizedImages = [...fromJsonLd.images, ...fromMicrodata.images];
+  const imageCandidates = collectImageCandidates(
+    doc,
+    pageUrl,
+    prioritizedImages,
+  );
+
+  return {
+    url: pageUrl,
+    title: cleanHtmlText(doc.title ?? ''),
+    originHost,
+    structured,
+    pageText: extractReadableText(doc),
+    imageCandidates,
+  };
+}
