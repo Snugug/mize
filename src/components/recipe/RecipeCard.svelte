@@ -89,6 +89,23 @@
           <Icon name="cart" size={18} />
         </a>
       </div>
+
+      {#if recipe.variants?.length}
+        <div
+          class="card-variants"
+          role="group"
+          aria-label={`${recipe.name} variants`}
+        >
+          {#each recipe.variants as v (v.id)}
+            <a
+              href={href(`/recipe/${recipe.id}?v=${encodeURIComponent(v.id)}`)}
+              class="card-variant-chip"
+            >
+              {v.name}
+            </a>
+          {/each}
+        </div>
+      {/if}
     </div>
   </div>
 
@@ -187,6 +204,39 @@
   .card-title a:focus-visible {
     outline: none;
     box-shadow: none;
+  }
+
+  /* Never elevate the container so empty space beside chips still opens the base recipe */
+  .card-variants {
+    grid-column: 1 / -1;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.3rem;
+    padding-block-start: 0.15rem;
+  }
+
+  .card-variant-chip {
+    position: relative;
+    z-index: 1;
+    display: inline-flex;
+    align-items: center;
+    min-block-size: 1.65rem;
+    padding: 0.1rem 0.5rem;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    background: var(--surface-bright);
+    color: var(--ink-muted);
+    font-size: 0.78rem;
+    font-weight: var(--font-body-bold-weight);
+    line-height: 1.2;
+    text-decoration: none;
+    transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
+  }
+
+  .card-variant-chip:hover {
+    background: var(--accent-soft);
+    border-color: var(--accent);
+    color: var(--accent);
   }
 
   .card-actions {

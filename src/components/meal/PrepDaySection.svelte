@@ -15,14 +15,14 @@
 
   interface Props {
     day: PrepDay;
-    recipeMap: Map<string, RecipeRecord>;
+    recipeMap: ReadonlyMap<string, RecipeRecord>;
     sessionsByRecipe: Record<string, CookSessionRecord>;
     serveDate?: string;
     onSetOverride: (taskId: string, next: MealStepOverride | null) => void;
-    onToggleStepAll: (recipeId: string, group: RecipeGroup, scale: number) => void;
-    onToggleIngredient: (recipeId: string, ingredientId: string, scale: number) => void;
-    onToggleProcedureLine: (recipeId: string, lineKey: string, scale: number) => void;
-    onOpenRecipe: (recipeId: string) => void;
+    onToggleStepAll: (entryKey: string, group: RecipeGroup, scale: number) => void;
+    onToggleIngredient: (entryKey: string, ingredientId: string, scale: number) => void;
+    onToggleProcedureLine: (entryKey: string, lineKey: string, scale: number) => void;
+    onOpenRecipe: (entryKey: string) => void;
   }
 
   const {
@@ -38,7 +38,9 @@
   }: Props = $props();
 
   function lookupGroup(task: PrepTask): RecipeGroup | undefined {
-    return recipeMap.get(task.recipeId)?.groups.find((g) => g.id === task.groupId);
+    return recipeMap
+      .get(task.entryKey)
+      ?.groups.find((g) => g.id === task.groupId);
   }
 
   const doneCount = $derived.by(() => {
@@ -46,7 +48,10 @@
     for (const win of day.windows) {
       for (const task of win.tasks) {
         const group = lookupGroup(task);
-        if (group && isGroupComplete(group, sessionsByRecipe[task.recipeId]).allDone) {
+        if (
+          group &&
+          isGroupComplete(group, sessionsByRecipe[task.entryKey]).allDone
+        ) {
           done += 1;
         }
       }
@@ -94,16 +99,16 @@
           <PrepTaskCard
             {task}
             group={lookupGroup(task)}
-            session={sessionsByRecipe[task.recipeId]}
+            session={sessionsByRecipe[task.entryKey]}
             {serveDate}
             onToggleStepAll={() => {
               const g = lookupGroup(task);
-              if (g) onToggleStepAll(task.recipeId, g, task.scale);
+              if (g) onToggleStepAll(task.entryKey, g, task.scale);
             }}
             onToggleIngredient={(ingId) =>
-              onToggleIngredient(task.recipeId, ingId, task.scale)}
+              onToggleIngredient(task.entryKey, ingId, task.scale)}
             onToggleProcedureLine={(lineKey) =>
-              onToggleProcedureLine(task.recipeId, lineKey, task.scale)}
+              onToggleProcedureLine(task.entryKey, lineKey, task.scale)}
             {onSetOverride}
             {onOpenRecipe}
           />

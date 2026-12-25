@@ -1,18 +1,13 @@
 <script lang="ts">
-  import { database } from '$lib/db/client';
   import { aggregateIngredients } from '$lib/nlp';
+  import { recipeEntryKey, resolveRecipeVariant } from '$lib/recipe/variants';
   import { cookbook } from '$lib/state/cookbook.svelte';
   import {
     getGroceryRecipeEntry,
-    getIncludedMealsForRecipe,
     getRecipeShopCheckedKeys,
-    readRecipeSession,
-    resetRecipeShopKeys,
-    setGroceryRecipeScale,
-    toggleRecipeInGroceryList,
-    toggleRecipeShopKey,
-    writeRecipeSession,
   } from '$lib/state/grocery.svelte';
+  import { buildRecipeDetailUrl } from '$lib/state/recipe-view-helpers';
+  import { RecipeViewSession } from '$lib/state/recipe-view-session.svelte';
   import { href, navigate } from '$lib/state/router.svelte';
   import type { CookSessionRecord, RecipeRecord } from '$lib/types';
   import CookTable from '$components/recipe/CookTable.svelte';
@@ -23,11 +18,14 @@
 
   interface Props {
     recipeId: string;
+    variantId?: string;
     initialMode?: 'cook' | 'shop';
     sessionKeyOverride?: string;
     initialSession?: CookSessionRecord;
     controlledScale?: number;
     onControlledScaleChange?: (next: number) => void;
+    controlledExcludedOptionalIds?: readonly string[];
+    onControlledExcludedOptionalChange?: (next: string[]) => void;
     onStepsChange?: (doneCount: number) => void;
     onSessionChange?: (session: CookSessionRecord) => void;
     syncRoute?: boolean;
@@ -36,52 +34,72 @@
 
   const {
     recipeId,
+    variantId,
     initialMode = 'cook',
     sessionKeyOverride,
     initialSession,
     controlledScale,
     onControlledScaleChange,
+    controlledExcludedOptionalIds,
+    onControlledExcludedOptionalChange,
     onStepsChange,
     onSessionChange,
     syncRoute = true,
     embedded = false,
   }: Props = $props();
 
-  const recipe = $derived<RecipeRecord | undefined>(
+  const session = new RecipeViewSession();
+
+  const baseRecipe = $derived<RecipeRecord | undefined>(
     cookbook.recipes.find((r) => r.id === recipeId),
   );
   const imageUrl = $derived(
-    recipe?.imageHash ? cookbook.imageUrls[recipe.imageHash] : undefined,
+    baseRecipe?.imageHash ? cookbook.imageUrls[baseRecipe.imageHash] : undefined,
   );
+  const effectiveVariantId = $derived(
+    variantId && baseRecipe?.variants?.some((v) => v.id === variantId)
+      ? variantId
+      : undefined,
+  );
+  const entryKey = $derived(recipeEntryKey(recipeId, effectiveVariantId));
+  const sessionKey = $derived(sessionKeyOverride ?? `recipe:${entryKey}`);
+  const isStandaloneSession = $derived(!embedded && !sessionKeyOverride);
 
   let mode = $state<'cook' | 'shop'>('cook');
   $effect(() => {
     mode = initialMode;
   });
 
-  let scale = $state(1);
-  let checkedIngredientIds = $state<string[]>([]);
-  let checkedGroupIds = $state<string[]>([]);
-  let checkedShopKeys = $state<string[]>([]);
-
   const standaloneEntry = $derived(
-    embedded ? undefined : getGroceryRecipeEntry(recipeId),
+    embedded ? undefined : getGroceryRecipeEntry(recipeId, effectiveVariantId),
   );
   const activeScale = $derived(
-    controlledScale ?? standaloneEntry?.scale ?? scale,
+    controlledScale ?? standaloneEntry?.scale ?? session.scale,
   );
-  const sessionKey = $derived(sessionKeyOverride ?? `recipe:${recipeId}`);
-  const hasCookProgress = $derived(
-    checkedIngredientIds.length > 0 || checkedGroupIds.length > 0,
+  const activeExcludedOptionalIds = $derived(
+    controlledExcludedOptionalIds ??
+      standaloneEntry?.excludedOptionalGroupIds ??
+      session.excludedOptionalGroupIds,
+  );
+  const resolved = $derived(
+    baseRecipe
+      ? resolveRecipeVariant(
+          baseRecipe,
+          effectiveVariantId,
+          activeExcludedOptionalIds,
+        )
+      : undefined,
   );
 
   const shopItems = $derived(
-    recipe
+    resolved
       ? aggregateIngredients([
           {
-            recipeName: recipe.name,
+            recipeName: resolved.displayName,
             scale: activeScale,
-            ingredients: recipe.groups.flatMap((g) => g.ingredients),
+            ingredients: resolved.activeRecipe.groups.flatMap(
+              (g) => g.ingredients,
+            ),
           },
         ])
       : [],
@@ -89,130 +107,89 @@
 
   const shopLink = $derived(
     embedded
-      ? { linked: false, checkedKeys: checkedShopKeys }
-      : getRecipeShopCheckedKeys(recipeId, checkedShopKeys),
+      ? {
+          linked: false,
+          checkedKeys: session.checkedShopKeys,
+          linkedKeys: new Set<string>(),
+        }
+      : getRecipeShopCheckedKeys(recipeId, session.checkedShopKeys, {
+          variantId: effectiveVariantId,
+          excludedOptionalGroupIds: activeExcludedOptionalIds,
+        }),
   );
-  const effectiveCheckedShopKeys = $derived(shopLink.checkedKeys);
 
   $effect(() => {
-    const key = sessionKey;
-    const rid = recipeId;
-    const isStandaloneSession = !embedded && !sessionKeyOverride;
-    if (initialSession && initialSession.key === key) {
-      if (controlledScale === undefined) scale = initialSession.scale || 1;
-      checkedIngredientIds = [...initialSession.checkedIngredientIds];
-      checkedGroupIds = [...initialSession.checkedGroupIds];
-      checkedShopKeys = [...initialSession.checkedShopKeys];
-      return;
-    }
-    const loader = isStandaloneSession
-      ? readRecipeSession(rid)
-      : database.getSession(key);
-    void loader.then((saved) => {
-      if (key !== sessionKey) return;
-      if (saved) {
-        if (controlledScale === undefined) scale = saved.scale || 1;
-        checkedIngredientIds = saved.checkedIngredientIds ?? [];
-        checkedGroupIds = saved.checkedGroupIds ?? [];
-        checkedShopKeys = saved.checkedShopKeys ?? [];
-      } else {
-        if (controlledScale === undefined) scale = 1;
-        checkedIngredientIds = [];
-        checkedGroupIds = [];
-        checkedShopKeys = [];
-      }
+    session.sync({
+      sessionKey,
+      entryKey,
+      isStandaloneSession,
+      initialSession,
+      controlledScale: controlledScale !== undefined,
+      controlledExcluded: controlledExcludedOptionalIds !== undefined,
+      getCurrentSessionKey: () => sessionKey,
     });
   });
 
-  function persistSession(scaleOverride?: number): void {
-    const record: CookSessionRecord = {
-      key: sessionKey,
+  function persist(
+    scaleOverride?: number,
+    excludedOverride?: readonly string[],
+  ): void {
+    session.persist({
+      sessionKey,
       scale: scaleOverride ?? activeScale,
-      checkedIngredientIds: [...checkedIngredientIds],
-      checkedGroupIds: [...checkedGroupIds],
       checkedShopKeys: standaloneEntry
-        ? [...standaloneEntry.checkedShopKeys]
-        : [...checkedShopKeys],
-      updatedAt: Date.now(),
-    };
-    onSessionChange?.(record);
-    if (!embedded && !sessionKeyOverride) {
-      void writeRecipeSession(record);
-    } else {
-      void database.putSession(record);
-    }
-    onStepsChange?.(checkedGroupIds.length);
-  }
-
-  function handleScaleChange(next: number): void {
-    if (onControlledScaleChange) onControlledScaleChange(next);
-    else scale = next;
-    if (!embedded && standaloneEntry) {
-      void setGroceryRecipeScale(recipeId, next, { mirrorSession: false });
-    }
-    persistSession(next);
-  }
-
-  function toggleItem(list: string[], value: string): string[] {
-    return list.includes(value)
-      ? list.filter((v) => v !== value)
-      : [...list, value];
-  }
-
-  function handleToggleGroceryList(): void {
-    if (!recipe) return;
-    if (standaloneEntry) {
-      // Preserve synced scale & checkmarks locally before disconnecting standalone entry
-      scale = activeScale;
-      checkedShopKeys = [...standaloneEntry.checkedShopKeys];
-      void toggleRecipeInGroceryList(recipe.id);
-      return;
-    }
-    const seed =
-      getIncludedMealsForRecipe(recipe.id).length > 0
-        ? undefined
-        : checkedShopKeys;
-    void toggleRecipeInGroceryList(recipe.id, activeScale, seed);
-  }
-
-  async function handleShopToggle(key: string): Promise<void> {
-    if (!embedded && shopLink.linked) {
-      const next = await toggleRecipeShopKey(recipeId, key, activeScale);
-      if (standaloneEntry) checkedShopKeys = next;
-      return;
-    }
-    checkedShopKeys = toggleItem(checkedShopKeys, key);
-    persistSession();
-  }
-
-  async function handleShopReset(): Promise<void> {
-    if (!embedded && shopLink.linked) {
-      await resetRecipeShopKeys(recipeId, activeScale);
-      if (standaloneEntry) checkedShopKeys = [];
-      return;
-    }
-    checkedShopKeys = [];
-    persistSession();
+        ? standaloneEntry.checkedShopKeys
+        : session.checkedShopKeys,
+      excludedOptionalGroupIds: excludedOverride ?? activeExcludedOptionalIds,
+      isStandaloneSession,
+      onSessionChange,
+      onStepsChange,
+    });
   }
 
   function switchMode(next: 'cook' | 'shop'): void {
     mode = next;
     if (syncRoute) {
-      navigate(`/recipe/${recipeId}${next === 'shop' ? '?mode=shop' : ''}`);
+      navigate(
+        buildRecipeDetailUrl(recipeId, {
+          mode: next,
+          variantId: effectiveVariantId,
+        }),
+      );
     }
   }
 </script>
 
-{#if recipe}
+{#if baseRecipe && resolved}
   <article class="recipe-view">
     {#if !embedded}
-      <RecipeHero {recipe} {imageUrl} scale={activeScale}>
+      <RecipeHero
+        recipe={resolved.activeRecipe}
+        {imageUrl}
+        scale={activeScale}
+        variants={baseRecipe.variants ?? []}
+        activeVariantId={effectiveVariantId}
+        onSelectVariant={(vId) => {
+          if (syncRoute) {
+            navigate(buildRecipeDetailUrl(recipeId, { mode, variantId: vId }));
+          }
+        }}
+      >
         {#snippet actions()}
           <RecipeHeroActions
-            {recipe}
+            recipe={baseRecipe}
             scale={activeScale}
+            variantId={effectiveVariantId}
+            excludedOptionalGroupIds={activeExcludedOptionalIds}
             inGroceryList={Boolean(standaloneEntry)}
-            onToggleGroceryList={handleToggleGroceryList}
+            onToggleGroceryList={() =>
+              session.toggleGroceryList({
+                recipeId: baseRecipe.id,
+                variantId: effectiveVariantId,
+                standaloneEntry,
+                activeScale,
+                activeExcludedOptionalIds,
+              })}
           />
         {/snippet}
       </RecipeHero>
@@ -222,19 +199,34 @@
       {embedded}
       {mode}
       scale={activeScale}
-      yieldSpec={recipe.yield}
-      {hasCookProgress}
+      yieldSpec={baseRecipe.yield}
+      hasCookProgress={session.hasCookProgress}
       onModeChange={switchMode}
-      onScaleChange={handleScaleChange}
+      onScaleChange={(next) =>
+        session.changeScale(next, {
+          recipeId,
+          variantId: effectiveVariantId,
+          embedded,
+          standalone: Boolean(standaloneEntry),
+          onControlledScaleChange,
+          persist,
+        })}
       onResetProgress={() => {
-        checkedIngredientIds = [];
-        checkedGroupIds = [];
-        persistSession();
+        session.resetCookProgress();
+        persist();
       }}
     >
       {#snippet embeddedTitle()}
         <h2 class="embedded-title">
-          <a href={href(`/recipe/${recipe.id}`)}>{recipe.name}</a>
+          <a
+            href={href(
+              buildRecipeDetailUrl(baseRecipe.id, {
+                variantId: effectiveVariantId,
+              }),
+            )}
+          >
+            {resolved.displayName}
+          </a>
         </h2>
       {/snippet}
     </RecipeToolbar>
@@ -245,29 +237,62 @@
         aria-labelledby={embedded ? undefined : 'tab-cook'}
       >
         <CookTable
-          recipeName={recipe.name}
-          groups={recipe.groups}
+          recipeName={resolved.displayName}
+          groups={resolved.allGroups}
           scale={activeScale}
-          {checkedIngredientIds}
-          {checkedGroupIds}
+          checkedIngredientIds={session.checkedIngredientIds}
+          checkedGroupIds={session.checkedGroupIds}
+          excludedOptionalGroupIds={activeExcludedOptionalIds}
           onToggleIngredient={(id) => {
-            checkedIngredientIds = toggleItem(checkedIngredientIds, id);
-            persistSession();
+            session.toggleIngredient(id);
+            persist();
           }}
           onToggleGroup={(id) => {
-            checkedGroupIds = toggleItem(checkedGroupIds, id);
-            persistSession();
+            session.toggleGroup(id);
+            persist();
           }}
+          onToggleOptionalGroup={(groupId) =>
+            session.toggleOptionalGroup(groupId, {
+              recipeId,
+              variantId: effectiveVariantId,
+              embedded,
+              standalone: Boolean(standaloneEntry),
+              activeExcludedOptionalIds,
+              onControlledExcludedOptionalChange,
+              persist,
+            })}
         />
       </div>
     {:else}
       <div role="tabpanel" aria-labelledby="tab-shop">
         <RecipeShopSection
-          recipeId={recipe.id}
+          recipeId={baseRecipe.id}
+          scopeKey={`recipe:${entryKey}`}
           items={shopItems}
-          checkedKeys={effectiveCheckedShopKeys}
-          onToggle={(key) => void handleShopToggle(key)}
-          onReset={() => void handleShopReset()}
+          checkedKeys={shopLink.checkedKeys}
+          onToggle={(key) =>
+            void session.toggleShopKey(key, {
+              recipeId,
+              variantId: effectiveVariantId,
+              embedded,
+              linked: shopLink.linked,
+              linkedKeys: shopLink.linkedKeys,
+              standalone: Boolean(standaloneEntry),
+              activeScale,
+              excludedOptionalGroupIds: activeExcludedOptionalIds,
+              persist,
+            })}
+          onReset={() =>
+            void session.resetShopKeys({
+              recipeId,
+              variantId: effectiveVariantId,
+              embedded,
+              linked: shopLink.linked,
+              standalone: Boolean(standaloneEntry),
+              activeScale,
+              excludedOptionalGroupIds: activeExcludedOptionalIds,
+              persist,
+            })}
         />
       </div>
     {/if}

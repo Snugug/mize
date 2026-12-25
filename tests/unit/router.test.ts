@@ -38,6 +38,37 @@ describe('Navigation API path router parsing', () => {
     });
   });
 
+  it('parses optional variant query parameters on recipe detail, edit, and meal detail routes', () => {
+    expect(parseLocation('/recipe/abc', '?v=coffee')).toEqual({
+      name: 'recipe-detail',
+      id: 'abc',
+      mode: 'cook',
+      variantId: 'coffee',
+    });
+    expect(parseLocation('/recipe/abc', '?mode=shop&v=coffee')).toEqual({
+      name: 'recipe-detail',
+      id: 'abc',
+      mode: 'shop',
+      variantId: 'coffee',
+    });
+    expect(parseLocation('/recipe/abc/edit', '?v=coffee')).toEqual({
+      name: 'recipe-edit',
+      id: 'abc',
+      variantId: 'coffee',
+    });
+    expect(parseLocation('/recipe/abc', '?v=')).toEqual({
+      name: 'recipe-detail',
+      id: 'abc',
+      mode: 'cook',
+    });
+    expect(parseLocation('/meal/m1', '?r=abc::coffee')).toEqual({
+      name: 'meal-detail',
+      id: 'm1',
+      mode: 'cook',
+      recipeId: 'abc::coffee',
+    });
+  });
+
   it('intercepts push navigations but never intercepts reload navigations', () => {
     const listeners = new Set<EventListener>();
     const fakeNav = {

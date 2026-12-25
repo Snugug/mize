@@ -95,14 +95,20 @@ export class MealSessionsController {
 
   syncFromRecipeView(recipeId: string, session: CookSessionRecord): void {
     this.localVersions.set(recipeId, (this.localVersions.get(recipeId) ?? 0) + 1);
+    const copy: CookSessionRecord = {
+      ...session,
+      checkedIngredientIds: [...session.checkedIngredientIds],
+      checkedGroupIds: [...session.checkedGroupIds],
+      checkedShopKeys: [...session.checkedShopKeys],
+    };
+    if (session.excludedOptionalGroupIds?.length) {
+      copy.excludedOptionalGroupIds = [...session.excludedOptionalGroupIds];
+    } else {
+      delete copy.excludedOptionalGroupIds;
+    }
     this.sessionsByRecipe = {
       ...this.sessionsByRecipe,
-      [recipeId]: {
-        ...session,
-        checkedIngredientIds: [...session.checkedIngredientIds],
-        checkedGroupIds: [...session.checkedGroupIds],
-        checkedShopKeys: [...session.checkedShopKeys],
-      },
+      [recipeId]: copy,
     };
   }
 
@@ -128,6 +134,9 @@ export class MealSessionsController {
       checkedIngredientIds: [...(existing?.checkedIngredientIds ?? [])],
       checkedGroupIds: [...(existing?.checkedGroupIds ?? [])],
       checkedShopKeys: [...(existing?.checkedShopKeys ?? [])],
+      ...(existing?.excludedOptionalGroupIds?.length
+        ? { excludedOptionalGroupIds: [...existing.excludedOptionalGroupIds] }
+        : {}),
       updatedAt: Date.now(),
     };
     updater(next);

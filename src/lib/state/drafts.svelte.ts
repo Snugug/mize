@@ -15,6 +15,7 @@ export function isDraftMeaningful(draft: RecipeDraftRecord): boolean {
   if (draft.source.trim()) return true;
   if (draft.equipmentInput.trim()) return true;
   if (draft.imageHash) return true;
+  if ((draft.variants?.length ?? 0) > 0) return true;
   return draft.groups.some(
     (g) =>
       Boolean(g.title?.trim()) ||

@@ -5,8 +5,8 @@
 export type Route =
   | { name: 'library' }
   | { name: 'recipe-new' }
-  | { name: 'recipe-detail'; id: string; mode: 'cook' | 'shop' }
-  | { name: 'recipe-edit'; id: string }
+  | { name: 'recipe-detail'; id: string; mode: 'cook' | 'shop'; variantId?: string }
+  | { name: 'recipe-edit'; id: string; variantId?: string }
   | { name: 'meals' }
   | { name: 'grocery' }
   | {
@@ -42,8 +42,13 @@ export function parseLocation(pathname: string, search = ''): Route {
   }
   if (segments[0] === 'recipe') {
     if (segments[1] === 'new') return { name: 'recipe-new' };
+    const variantId = params.get('v')?.trim() || undefined;
     if (segments[1] && segments[2] === 'edit') {
-      return { name: 'recipe-edit', id: decodeURIComponent(segments[1]) };
+      return {
+        name: 'recipe-edit',
+        id: decodeURIComponent(segments[1]),
+        ...(variantId ? { variantId } : {}),
+      };
     }
     if (segments[1]) {
       const mode = params.get('mode') === 'shop' ? 'shop' : 'cook';
@@ -51,6 +56,7 @@ export function parseLocation(pathname: string, search = ''): Route {
         name: 'recipe-detail',
         id: decodeURIComponent(segments[1]),
         mode,
+        ...(variantId ? { variantId } : {}),
       };
     }
   }

@@ -111,7 +111,7 @@
         class="btn btn-ghost btn-icon open-btn"
         aria-label={`Open ${task.recipeName} in Cook view`}
         title={`Open ${task.recipeName}`}
-        onclick={() => onOpenRecipe(task.recipeId)}
+        onclick={() => onOpenRecipe(task.entryKey)}
       >
         <Icon name="link" size={17} />
       </button>

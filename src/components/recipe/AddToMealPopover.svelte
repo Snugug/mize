@@ -14,19 +14,29 @@
   interface Props {
     recipeId: string;
     scale?: number;
+    variantId?: string;
+    excludedOptionalGroupIds?: readonly string[];
   }
 
-  const { recipeId, scale = 1 }: Props = $props();
+  const {
+    recipeId,
+    scale = 1,
+    variantId,
+    excludedOptionalGroupIds,
+  }: Props = $props();
 
   const uid = $props.id();
   const popoverId = `add-meal-pop-${uid}`;
   let newMealName = $state('');
   let creating = $state(false);
 
-  const memberIds = $derived(new Set(getMealIdsForRecipe(recipeId)));
+  const memberIds = $derived(new Set(getMealIdsForRecipe(recipeId, variantId)));
 
   async function handleToggle(mealId: string): Promise<void> {
-    await toggleRecipeInMeal(mealId, recipeId, scale);
+    await toggleRecipeInMeal(mealId, recipeId, scale, {
+      variantId,
+      excludedOptionalGroupIds,
+    });
   }
 
   async function handleCreate(e: SubmitEvent): Promise<void> {
@@ -35,7 +45,10 @@
     if (!trimmed || creating) return;
     creating = true;
     try {
-      await createMealWithRecipe(trimmed, recipeId, scale);
+      await createMealWithRecipe(trimmed, recipeId, scale, {
+        variantId,
+        excludedOptionalGroupIds,
+      });
       newMealName = '';
     } finally {
       creating = false;

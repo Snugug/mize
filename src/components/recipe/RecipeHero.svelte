@@ -2,21 +2,37 @@
   import type { Snippet } from 'svelte';
   import { updateRecipeMeta } from '$lib/state/cookbook.svelte';
   import { formatSourceDisplay } from '$lib/ui/source';
-  import type { RecipeRecord } from '$lib/types';
+  import type { RecipeRecord, RecipeVariant } from '$lib/types';
   import Icon from '$components/ui/Icon.svelte';
   import StarRating from '$components/ui/StarRating.svelte';
   import RecipeMetadata from '$components/recipe/RecipeMetadata.svelte';
+  import VariantPicker from '$components/recipe/VariantPicker.svelte';
 
   interface Props {
     recipe: RecipeRecord;
     imageUrl?: string;
     scale: number;
+    variants?: RecipeVariant[];
+    activeVariantId?: string;
+    onSelectVariant?: (variantId?: string) => void;
     actions?: Snippet;
   }
 
-  const { recipe, imageUrl, scale, actions }: Props = $props();
+  const {
+    recipe,
+    imageUrl,
+    scale,
+    variants = [],
+    activeVariantId,
+    onSelectVariant,
+    actions,
+  }: Props = $props();
 
   const sourceDisplay = $derived(formatSourceDisplay(recipe.source));
+  const variantItems = $derived([
+    { id: null, label: recipe.name },
+    ...variants.map((v) => ({ id: v.id, label: v.name })),
+  ]);
 </script>
 
 <header class={['hero', 'on-dark', Boolean(imageUrl) && 'has-image']}>
@@ -75,6 +91,18 @@
       </div>
     </div>
   </div>
+
+  {#if variants.length > 0 && onSelectVariant}
+    <div class="variant-strip">
+      <VariantPicker
+        items={variantItems}
+        activeId={activeVariantId ?? null}
+        ariaLabel={`${recipe.name} variants`}
+        tone="dark"
+        onSelect={(id) => onSelectVariant(id ?? undefined)}
+      />
+    </div>
+  {/if}
 </header>
 
 <style>
@@ -245,5 +273,11 @@
 
   .hero.has-image .hero-meta {
     border-block-start-color: rgb(250 244 232 / 0.24);
+  }
+
+  .variant-strip {
+    padding: 0.6rem var(--space-4);
+    background: var(--spine-surface);
+    border-block-start: 1px solid var(--spine-border);
   }
 </style>

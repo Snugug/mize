@@ -3,18 +3,22 @@
   import { getImageFileFromDataTransfer } from '$lib/media/image-transfer';
   import { cookbook } from '$lib/state/cookbook.svelte';
   import { RecipeEditorController } from '$lib/state/recipe-editor.svelte';
+  import { buildRecipeDetailUrl } from '$lib/state/recipe-view-helpers';
   import { navigate } from '$lib/state/router.svelte';
   import Icon from '$components/ui/Icon.svelte';
   import GroupEditor from '$components/recipe/GroupEditor.svelte';
   import RecipeEditorHeader from '$components/recipe/RecipeEditorHeader.svelte';
   import RecipeMetaForm from '$components/recipe/RecipeMetaForm.svelte';
+  import VariantEditorBar from '$components/recipe/VariantEditorBar.svelte';
+  import VariantStepsEditor from '$components/recipe/VariantStepsEditor.svelte';
   import ImportRecipeDialog from '$components/import/ImportRecipeDialog.svelte';
 
   interface Props {
     recipeId?: string;
+    initialVariantId?: string;
   }
 
-  const { recipeId }: Props = $props();
+  const { recipeId, initialVariantId }: Props = $props();
 
   const editor = new RecipeEditorController();
   let confirmingDelete = $state(false);
@@ -22,7 +26,7 @@
 
   $effect(() => {
     void cookbook.ready;
-    editor.load(recipeId);
+    editor.load(recipeId, initialVariantId);
   });
 
   const onVisibility = (): void => {
@@ -69,13 +73,24 @@
     editor.name.trim() || (recipeId ? 'Edit Recipe' : 'New Recipe'),
   );
 
+  const activeVariant = $derived(
+    editor.activeVariantId
+      ? editor.variants.find((v) => v.id === editor.activeVariantId)
+      : undefined,
+  );
+
   const existingEquipment = $derived.by(() => {
     const seen = new Map<string, string>();
-    for (const r of cookbook.recipes) {
-      for (const eq of r.equipment) {
+    const add = (list?: readonly string[]) => {
+      if (!list) return;
+      for (const eq of list) {
         const key = eq.trim().toLowerCase();
         if (key && !seen.has(key)) seen.set(key, eq.trim());
       }
+    };
+    for (const r of cookbook.recipes) {
+      add(r.equipment);
+      for (const v of r.variants ?? []) add(v.equipment);
     }
     return [...seen.values()].sort((a, b) => a.localeCompare(b));
   });
@@ -90,13 +105,29 @@
     if (editor.hasActiveDraft) {
       await editor.discardDraft();
     }
-    navigate(recipeId ? `/recipe/${recipeId}` : '/');
+    if (!recipeId) {
+      navigate('/');
+      return;
+    }
+    const saved = cookbook.recipes.find((r) => r.id === recipeId);
+    const validVariantId =
+      editor.activeVariantId &&
+      saved?.variants?.some((v) => v.id === editor.activeVariantId)
+        ? editor.activeVariantId
+        : undefined;
+    navigate(buildRecipeDetailUrl(recipeId, { variantId: validVariantId }));
   }
 
   async function handleSubmit(e: SubmitEvent): Promise<void> {
     e.preventDefault();
     const id = await editor.commitSave();
-    if (id) navigate(`/recipe/${id}`);
+    if (!id) return;
+    const validVariantId =
+      editor.activeVariantId &&
+      editor.variants.some((v) => v.id === editor.activeVariantId)
+        ? editor.activeVariantId
+        : undefined;
+    navigate(buildRecipeDetailUrl(id, { variantId: validVariantId }));
   }
 
   async function handleDelete(): Promise<void> {
@@ -150,20 +181,53 @@
     }}
   />
 
-  {#key editor.revision}
-    <div class="groups-stack">
-      {#each editor.groups as group, idx (group.id)}
-        <GroupEditor
-          {group}
-          index={idx}
-          total={editor.groups.length}
-          onChange={(next) => editor.updateGroup(idx, next)}
-          onMoveUp={() => editor.moveGroup(idx, idx - 1)}
-          onMoveDown={() => editor.moveGroup(idx, idx + 1)}
-          onRemove={() => editor.removeGroup(idx)}
-        />
-      {/each}
-    </div>
+  <VariantEditorBar
+    baseName={editor.name}
+    variants={editor.variants}
+    activeVariantId={editor.activeVariantId ?? null}
+    onSelect={(id) => editor.selectVariant(id ?? undefined)}
+    onCreate={(name, equip) => editor.createVariant(name, equip)}
+    onRename={(vid, name) => editor.renameVariant(vid, name)}
+    onEquipment={(vid, equip) => editor.setVariantEquipment(vid, equip)}
+    onDelete={(vid) => editor.deleteVariant(vid)}
+  />
+
+  {#key `${editor.revision}:${editor.activeVariantId ?? 'base'}`}
+    {#if activeVariant}
+      <VariantStepsEditor
+        baseGroups={editor.groups}
+        variant={activeVariant}
+        revision={editor.revision}
+        onCustomizeBase={(g) => editor.customizeBaseStep(activeVariant.id, g)}
+        onUpdateOverride={(gid, next) =>
+          editor.updateVariantOverride(activeVariant.id, gid, next)}
+        onResetOverride={(gid) =>
+          editor.resetVariantOverride(activeVariant.id, gid)}
+        onSkipBase={(gid) => editor.skipBaseStep(activeVariant.id, gid)}
+        onRestoreBase={(gid) => editor.restoreBaseStep(activeVariant.id, gid)}
+        onInsertStep={(afterId) =>
+          editor.insertVariantStep(activeVariant.id, afterId)}
+        onUpdateInserted={(gid, next) =>
+          editor.updateInsertedStep(activeVariant.id, gid, next)}
+        onRemoveInserted={(gid) =>
+          editor.removeInsertedStep(activeVariant.id, gid)}
+      />
+    {:else}
+      <div class="groups-stack">
+        {#each editor.groups as group, idx (group.id)}
+          <GroupEditor
+            {group}
+            index={idx}
+            total={editor.groups.length}
+            syncKey={`${editor.revision}:base:${group.id}`}
+            onChange={(next) => editor.updateGroup(idx, next)}
+            onMoveUp={() => editor.moveGroup(idx, idx - 1)}
+            onMoveDown={() => editor.moveGroup(idx, idx + 1)}
+            onRemove={() => editor.removeGroup(idx)}
+          />
+        {/each}
+      </div>
+    {/if}
   {/key}
 
   <div class="bottom-bar">

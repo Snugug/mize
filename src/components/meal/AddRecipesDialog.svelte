@@ -1,29 +1,33 @@
 <script lang="ts">
+  import { recipeEntryKey } from '$lib/recipe/variants';
   import { cookbook } from '$lib/state/cookbook.svelte';
   import Dialog from '$components/ui/Dialog.svelte';
 
   interface Props {
     open: boolean;
     title?: string;
-    selectedIds: string[];
+    selectedKeys: string[];
     onClose: () => void;
-    onToggleRecipe: (recipeId: string) => void;
+    onToggleRecipe: (recipeId: string, variantId?: string) => void;
   }
 
   const {
     open,
     title = 'Meal Recipes',
-    selectedIds,
+    selectedKeys,
     onClose,
     onToggleRecipe,
   }: Props = $props();
 
   let filter = $state('');
-  const selectedSet = $derived(new Set(selectedIds));
+  const selectedSet = $derived(new Set(selectedKeys));
   const list = $derived.by(() => {
     const q = filter.trim().toLowerCase();
     return cookbook.recipes.filter(
-      (r) => !q || r.name.toLowerCase().includes(q),
+      (r) =>
+        !q ||
+        r.name.toLowerCase().includes(q) ||
+        Boolean(r.variants?.some((v) => v.name.toLowerCase().includes(q))),
     );
   });
 </script>
@@ -55,6 +59,26 @@
                 />
                 <span>{recipe.name}</span>
               </label>
+
+              {#if recipe.variants?.length}
+                <ul class="variant-sublist">
+                  {#each recipe.variants as variant (variant.id)}
+                    <li>
+                      <label class="row row-variant">
+                        <input
+                          type="checkbox"
+                          checked={selectedSet.has(
+                            recipeEntryKey(recipe.id, variant.id),
+                          )}
+                          aria-label={`${recipe.name} — ${variant.name}`}
+                          onchange={() => onToggleRecipe(recipe.id, variant.id)}
+                        />
+                        <span>{variant.name}</span>
+                      </label>
+                    </li>
+                  {/each}
+                </ul>
+              {/if}
             </li>
           {/each}
         </ul>
@@ -79,8 +103,20 @@
     overflow-y: auto;
   }
 
-  .list li:not(:last-child) {
+  .list > li:not(:last-child) {
     border-block-end: 1px solid var(--border);
+  }
+
+  .variant-sublist {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    background: color-mix(in srgb, var(--surface-subtle) 45%, var(--surface));
+    border-block-start: 1px dashed var(--border);
+  }
+
+  .variant-sublist li:not(:last-child) {
+    border-block-end: 1px solid color-mix(in srgb, var(--border) 60%, transparent);
   }
 
   .row {
@@ -90,6 +126,13 @@
     padding: 0.65rem 0.85rem;
     min-block-size: 2.75rem;
     cursor: pointer;
+  }
+
+  .row-variant {
+    padding-inline-start: 2.15rem;
+    min-block-size: 2.5rem;
+    font-size: 0.92rem;
+    color: var(--ink-muted);
   }
 
   .row:hover {
@@ -105,6 +148,7 @@
     inline-size: 1.15rem;
     block-size: 1.15rem;
     accent-color: var(--accent);
+    flex-shrink: 0;
   }
 
   .empty {

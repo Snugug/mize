@@ -16,15 +16,23 @@
 
   interface Props {
     recipeId: string;
+    scopeKey?: string;
     items: readonly AggregatedIngredient[];
     checkedKeys: string[];
     onToggle: (canonicalKey: string) => void;
     onReset: () => void;
   }
 
-  const { recipeId, items, checkedKeys, onToggle, onReset }: Props = $props();
+  const {
+    recipeId,
+    scopeKey: scopeKeyProp,
+    items,
+    checkedKeys,
+    onToggle,
+    onReset,
+  }: Props = $props();
 
-  const scopeKey = $derived(`recipe:${recipeId}`);
+  const scopeKey = $derived(scopeKeyProp ?? `recipe:${recipeId}`);
   let searchQuery = $state('');
 
   $effect(() => {

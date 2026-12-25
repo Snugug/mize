@@ -5,6 +5,7 @@
    */
   import { shareRecipeFile } from '$lib/recipe/share';
   import { hasDraft, updateRecipeMeta } from '$lib/state/cookbook.svelte';
+  import { buildRecipeEditUrl } from '$lib/state/recipe-view-helpers';
   import { navigate } from '$lib/state/router.svelte';
   import type { RecipeRecord } from '$lib/types';
   import AddToMealPopover from '$components/recipe/AddToMealPopover.svelte';
@@ -13,11 +14,20 @@
   interface Props {
     recipe: RecipeRecord;
     scale: number;
+    variantId?: string;
+    excludedOptionalGroupIds?: readonly string[];
     inGroceryList: boolean;
     onToggleGroceryList: () => void;
   }
 
-  const { recipe, scale, inGroceryList, onToggleGroceryList }: Props = $props();
+  const {
+    recipe,
+    scale,
+    variantId,
+    excludedOptionalGroupIds,
+    inGroceryList,
+    onToggleGroceryList,
+  }: Props = $props();
 
   let sharing = $state(false);
 
@@ -43,7 +53,12 @@
   <Icon name={recipe.favorite ? 'heart-filled' : 'heart'} size={18} />
 </button>
 
-<AddToMealPopover recipeId={recipe.id} {scale} />
+<AddToMealPopover
+  recipeId={recipe.id}
+  {scale}
+  {variantId}
+  {excludedOptionalGroupIds}
+/>
 
 <button
   type="button"
@@ -77,7 +92,7 @@
   ]}
   aria-label={hasDraft(`recipe:${recipe.id}`) ? 'Edit Draft' : 'Edit'}
   title={hasDraft(`recipe:${recipe.id}`) ? 'Edit Draft' : 'Edit'}
-  onclick={() => navigate(`/recipe/${recipe.id}/edit`)}
+  onclick={() => navigate(buildRecipeEditUrl(recipe.id, variantId))}
 >
   <Icon name="edit" size={18} />
 </button>

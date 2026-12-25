@@ -80,9 +80,16 @@
     {:else if router.route.name === 'recipe-new'}
       <RecipeEditorView />
     {:else if router.route.name === 'recipe-edit'}
-      <RecipeEditorView recipeId={router.route.id} />
+      <RecipeEditorView
+        recipeId={router.route.id}
+        initialVariantId={router.route.variantId}
+      />
     {:else if router.route.name === 'recipe-detail'}
-      <RecipeView recipeId={router.route.id} initialMode={router.route.mode} />
+      <RecipeView
+        recipeId={router.route.id}
+        variantId={router.route.variantId}
+        initialMode={router.route.mode}
+      />
     {:else if router.route.name === 'meals'}
       <MealsView />
     {:else if router.route.name === 'grocery'}

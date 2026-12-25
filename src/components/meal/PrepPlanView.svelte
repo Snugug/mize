@@ -15,14 +15,14 @@
 
   interface Props {
     plan: PrepPlan;
-    recipeMap: Map<string, RecipeRecord>;
+    recipeMap: ReadonlyMap<string, RecipeRecord>;
     sessionsByRecipe: Record<string, CookSessionRecord>;
     serveDate?: string;
     onSetOverride: (taskId: string, next: MealStepOverride | null) => void;
-    onToggleStepAll: (recipeId: string, group: RecipeGroup, scale: number) => void;
-    onToggleIngredient: (recipeId: string, ingredientId: string, scale: number) => void;
-    onToggleProcedureLine: (recipeId: string, lineKey: string, scale: number) => void;
-    onOpenRecipe: (recipeId: string) => void;
+    onToggleStepAll: (entryKey: string, group: RecipeGroup, scale: number) => void;
+    onToggleIngredient: (entryKey: string, ingredientId: string, scale: number) => void;
+    onToggleProcedureLine: (entryKey: string, lineKey: string, scale: number) => void;
+    onOpenRecipe: (entryKey: string) => void;
   }
 
   const {

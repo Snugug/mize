@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { matchesVariantQuery } from '$lib/recipe/variants';
   import { cookbook, hasDraft } from '$lib/state/cookbook.svelte';
   import { navigate } from '$lib/state/router.svelte';
   import type { Difficulty, RecipeRecord } from '$lib/types';
@@ -25,8 +26,10 @@
     if (r.name.toLowerCase().includes(q)) return true;
     if (r.source.toLowerCase().includes(q)) return true;
     if (r.equipment.some((eq) => eq.toLowerCase().includes(q))) return true;
+    if (matchesVariantQuery(r, q)) return true;
     return r.groups.some(
       (g) =>
+        Boolean(g.title?.toLowerCase().includes(q)) ||
         g.procedure.toLowerCase().includes(q) ||
         g.ingredients.some((i) => i.raw.toLowerCase().includes(q)),
     );

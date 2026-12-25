@@ -1,38 +1,51 @@
 <script lang="ts">
   /**
-   * Framed cookbook step card pairing optional title, ingredients, procedure, and Polaroid time strip.
+   * Framed cookbook step card pairing optional title, Optional checkbox,
+   * ingredients, procedure, and Polaroid time strip.
    */
+  import type { Snippet } from 'svelte';
   import { mergeParsedTimes, parseIngredientBlock } from '$lib/nlp';
   import type { RecipeGroup } from '$lib/types';
-  import Icon from '$components/ui/Icon.svelte';
+  import GroupEditorHead from './GroupEditorHead.svelte';
   import GroupTimeControls from './GroupTimeControls.svelte';
 
   interface Props {
     group: RecipeGroup;
     index: number;
     total: number;
+    syncKey?: string;
+    accent?: 'override' | 'inserted';
+    showReorder?: boolean;
+    allowRemove?: boolean;
+    headerExtra?: Snippet;
     onChange: (next: RecipeGroup) => void;
-    onMoveUp: () => void;
-    onMoveDown: () => void;
-    onRemove: () => void;
+    onMoveUp?: () => void;
+    onMoveDown?: () => void;
+    onRemove?: () => void;
   }
 
   const {
     group,
     index,
     total,
+    syncKey,
+    accent,
+    showReorder = true,
+    allowRemove = false,
+    headerExtra,
     onChange,
     onMoveUp,
     onMoveDown,
     onRemove,
   }: Props = $props();
 
+  const effectiveSyncKey = $derived(syncKey ?? group.id);
   let ingredientText = $state('');
-  let lastGroupId = '';
+  let lastSyncKey = '';
 
   $effect(() => {
-    if (group.id !== lastGroupId) {
-      lastGroupId = group.id;
+    if (effectiveSyncKey !== lastSyncKey) {
+      lastSyncKey = effectiveSyncKey;
       ingredientText = group.ingredients.map((i) => i.raw).join('\n');
     }
   });
@@ -52,58 +65,37 @@
     const times = mergeParsedTimes(group.times, procedure);
     onChange({ ...group, procedure, times });
   }
+
+  function handleToggleOptional(): void {
+    const next: RecipeGroup = { ...group };
+    if (next.optional) delete next.optional;
+    else next.optional = true;
+    onChange(next);
+  }
 </script>
 
-<section class="step-card" aria-label={`Step ${index + 1}`}>
-  <header class="step-card-head">
-    <input
-      type="text"
-      name={`step-${index + 1}-title`}
-      class="step-title-input"
-      placeholder="Step title (optional)"
-      aria-label={`Step ${index + 1} title`}
-      value={group.title ?? ''}
-      oninput={(e) =>
-        onChange({
-          ...group,
-          title: (e.currentTarget as HTMLInputElement).value || undefined,
-        })}
-    />
-
-    {#if total > 1}
-      <div class="step-controls" role="group" aria-label="Step actions">
-        <button
-          type="button"
-          class="step-ctrl-btn"
-          disabled={index === 0}
-          aria-label="Move step up"
-          title="Move up"
-          onclick={onMoveUp}
-        >
-          <Icon name="arrow-up" size={18} />
-        </button>
-        <button
-          type="button"
-          class="step-ctrl-btn"
-          disabled={index === total - 1}
-          aria-label="Move step down"
-          title="Move down"
-          onclick={onMoveDown}
-        >
-          <Icon name="arrow-down" size={18} />
-        </button>
-        <button
-          type="button"
-          class="step-ctrl-btn ctrl-danger"
-          aria-label="Remove step"
-          title="Remove step"
-          onclick={onRemove}
-        >
-          <Icon name="trash" size={18} />
-        </button>
-      </div>
-    {/if}
-  </header>
+<section
+  class={[
+    'step-card',
+    accent === 'override' && 'accent-override',
+    accent === 'inserted' && 'accent-inserted',
+  ]}
+  aria-label={`Step ${index + 1}`}
+>
+  <GroupEditorHead
+    title={group.title}
+    optional={Boolean(group.optional)}
+    {index}
+    {total}
+    {showReorder}
+    {allowRemove}
+    {headerExtra}
+    onTitleChange={(title) => onChange({ ...group, title })}
+    onToggleOptional={handleToggleOptional}
+    {onMoveUp}
+    {onMoveDown}
+    {onRemove}
+  />
 
   <div class="step-card-body">
     <div class="card-col card-col-ing">
@@ -133,11 +125,13 @@
     </div>
   </div>
 
-  <GroupTimeControls
-    times={group.times}
-    stepIndex={index}
-    onUpdate={(times) => onChange({ ...group, times })}
-  />
+  {#key effectiveSyncKey}
+    <GroupTimeControls
+      times={group.times}
+      stepIndex={index}
+      onUpdate={(times) => onChange({ ...group, times })}
+    />
+  {/key}
 </section>
 
 <style>
@@ -148,113 +142,12 @@
     overflow: hidden;
   }
 
-  .step-card-head {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.5rem var(--space-3);
-    padding: 0.7rem var(--space-4);
-    background: var(--surface);
-    border-block-end: 1px solid var(--border);
+  .step-card.accent-override {
+    box-shadow: inset 4px 0 0 var(--accent);
   }
 
-  .step-title-input {
-    flex: 1 1 12rem;
-    min-inline-size: 0;
-    block-size: var(--ctrl-h, 2.5rem);
-    padding: 0 0.7rem;
-    border: 1.5px solid var(--ink-faint);
-    border-radius: var(--radius-md);
-    background: var(--surface-bright);
-    color: var(--ink);
-    font-family: var(--font-title);
-    font-weight: var(--font-title-weight);
-    font-synthesis-weight: none;
-    font-size: 1rem;
-  }
-
-  .step-title-input::placeholder {
-    font-family: var(--font-body);
-    font-weight: var(--font-body-weight);
-    font-size: 0.94rem;
-    color: var(--ink-faint);
-  }
-
-  .step-title-input:focus-visible {
-    border-color: var(--border-strong);
-  }
-
-  .step-controls {
-    display: inline-flex;
-    align-items: stretch;
-    block-size: var(--ctrl-h, 2.5rem);
-    flex-shrink: 0;
-  }
-
-  .step-ctrl-btn {
-    position: relative;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    inline-size: var(--ctrl-h, 2.5rem);
-    block-size: 100%;
-    padding: 0;
-    border: 1.5px solid var(--ink-faint);
-    border-radius: 0;
-    background: var(--surface);
-    color: var(--ink);
-    transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
-  }
-
-  .step-ctrl-btn + .step-ctrl-btn {
-    margin-inline-start: -1.5px;
-  }
-
-  .step-ctrl-btn:first-child {
-    border-start-start-radius: var(--radius-md);
-    border-end-start-radius: var(--radius-md);
-  }
-
-  .step-ctrl-btn:last-child {
-    border-start-end-radius: var(--radius-md);
-    border-end-end-radius: var(--radius-md);
-  }
-
-  .step-ctrl-btn:hover:not(:disabled) {
-    z-index: 1;
-    background: var(--surface-bright);
-    border-color: var(--accent);
-    color: var(--accent);
-  }
-
-  .step-ctrl-btn.ctrl-danger:hover:not(:disabled) {
-    z-index: 1;
-    background: var(--surface-bright);
-    border-color: var(--danger);
-    color: var(--danger);
-  }
-
-  .step-ctrl-btn:focus-visible {
-    z-index: 2;
-    outline: 2px solid var(--ink);
-    outline-offset: 2px;
-    box-shadow: 0 0 0 4px var(--surface);
-  }
-
-  .step-ctrl-btn:disabled {
-    background: var(--surface);
-    color: color-mix(in srgb, var(--ink-faint) 72%, var(--surface));
-    cursor: not-allowed;
-  }
-
-  @media (max-width: 520px) {
-    .step-title-input {
-      flex: 1 0 100%;
-    }
-
-    .step-controls {
-      margin-inline-start: auto;
-    }
+  .step-card.accent-inserted {
+    box-shadow: inset 4px 0 0 var(--active-time-soft);
   }
 
   .step-card-body {

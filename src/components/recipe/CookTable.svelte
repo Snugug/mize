@@ -12,8 +12,10 @@
     scale: number;
     checkedIngredientIds: string[];
     checkedGroupIds: string[];
+    excludedOptionalGroupIds?: readonly string[];
     onToggleIngredient: (id: string) => void;
     onToggleGroup: (id: string) => void;
+    onToggleOptionalGroup?: (groupId: string) => void;
   }
 
   const {
@@ -22,12 +24,15 @@
     scale,
     checkedIngredientIds,
     checkedGroupIds,
+    excludedOptionalGroupIds = [],
     onToggleIngredient,
     onToggleGroup,
+    onToggleOptionalGroup,
   }: Props = $props();
 
   const checkedIngSet = $derived(new Set(checkedIngredientIds));
   const checkedGrpSet = $derived(new Set(checkedGroupIds));
+  const excludedSet = $derived(new Set(excludedOptionalGroupIds));
 </script>
 
 <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
@@ -49,11 +54,16 @@
       <CookTableRow
         {group}
         index={idx}
+        isLast={idx === groups.length - 1}
         {scale}
         {checkedIngSet}
         checkedStepSet={checkedGrpSet}
+        excluded={Boolean(group.optional) && excludedSet.has(group.id)}
         {onToggleIngredient}
         onToggleStepLine={onToggleGroup}
+        onToggleOptional={onToggleOptionalGroup
+          ? () => onToggleOptionalGroup(group.id)
+          : undefined}
       />
     {/each}
   </table>
