@@ -6,11 +6,11 @@
     disabled: boolean;
     preparing: ExportAction | null;
     downloaded: boolean;
-    onSyncQr: () => void;
+    onSync: () => void;
     onDownload: () => void;
   }
 
-  const { disabled, preparing, downloaded, onSyncQr, onDownload }: Props =
+  const { disabled, preparing, downloaded, onSync, onDownload }: Props =
     $props();
 </script>
 
@@ -19,10 +19,10 @@
     type="button"
     class="btn btn-primary footer-btn"
     disabled={disabled || preparing !== null}
-    onclick={onSyncQr}
+    onclick={onSync}
   >
     <Icon name="sync" size={18} />
-    <span>{preparing === 'sync' ? 'Preparing…' : 'Sync QR'}</span>
+    <span>{preparing === 'sync' ? 'Preparing…' : 'Sync'}</span>
   </button>
 
   <button

@@ -76,14 +76,13 @@
       disabled={!ctrl.canExport}
       preparing={ctrl.sync.preparing}
       downloaded={ctrl.sync.downloaded}
-      onSyncQr={() => void ctrl.runExport('sync')}
+      onSync={() => void ctrl.runExport('sync')}
       onDownload={() => void ctrl.runExport('download')}
     />
   {/if}
 
   <SyncQrSheet
     open={ctrl.sync.open}
-    recipeName={ctrl.draft?.name ?? ''}
     syncState={ctrl.sync.state}
     onRetry={() => void ctrl.runExport('sync')}
     onClose={() => ctrl.sync.stop()}

@@ -355,32 +355,26 @@ for (const viewport of [
     expect(archive.recipes[0].groups).toHaveLength(3);
     expect(archive.images).toHaveLength(1);
 
-    // Open Sync QR modal dialog and verify exact QR SVG encoding
-    await page.getByRole('button', { name: 'Sync QR' }).click();
-    const dialog = page.locator('dialog.sync-dialog');
+    // Open Sync modal dialog matching Mize's Dialog + SyncDialog layout (no Copy button or domain)
+    await page.getByRole('button', { name: 'Sync', exact: true }).click();
+    const dialog = page.locator('dialog[open]');
     await expect(dialog).toBeVisible();
-    const qrBox = dialog.locator('.qr-box');
-    await expect(qrBox).toBeVisible();
+    await expect(dialog.getByRole('heading', { name: 'Sync' })).toBeVisible();
+    const codeDisplay = dialog.locator('.code-display');
+    await expect(codeDisplay).toBeVisible();
     const codeText = (await dialog.locator('.code-text').textContent()) ?? '';
     const rawCode = normalizeCode(codeText);
     expect(rawCode).toHaveLength(8);
     const expectedUrl = `https://mize.place/sync/${rawCode}`;
-    await expect(qrBox).toHaveAttribute('data-sync-url', expectedUrl);
+    await expect(codeDisplay).toHaveAttribute('data-sync-url', expectedUrl);
+    await expect(dialog).not.toContainText('mize.place');
+    await expect(dialog.getByRole('button', { name: /copy/i })).toHaveCount(0);
 
     const actualPath = await dialog
-      .locator('.qr-frame svg path')
+      .locator('.qr svg path')
       .getAttribute('d');
     const expectedMatch = /d="([^"]+)"/.exec(renderQrSvg(expectedUrl));
     expect(actualPath).toBe(expectedMatch?.[1]);
-
-    // Copy code without button shift
-    const copyBtn = dialog.getByRole('button', { name: 'Copy sync code' });
-    const copyBefore = await copyBtn.boundingBox();
-    await copyBtn.click();
-    const copiedBtn = dialog.getByRole('button', { name: 'Code copied' });
-    await expect(copiedBtn).toBeVisible();
-    const copyAfter = await copiedBtn.boundingBox();
-    expect(copyAfter?.width).toBeCloseTo(copyBefore?.width ?? 0, 1);
 
     await page.keyboard.press('Escape');
     await expect(dialog).toBeHidden();
@@ -473,7 +467,7 @@ test('generation can be aborted via Stop and slow photo switch only shows Prepar
   // Switch to the slow 2nd photo -> export buttons MUST remain enabled while loading in background!
   await page.getByRole('button', { name: 'Next photo' }).click();
   await expect(page.locator('.photo-count')).toHaveText('2/2');
-  const syncBtn = page.getByRole('button', { name: 'Sync QR' });
+  const syncBtn = page.getByRole('button', { name: 'Sync', exact: true });
   const dlBtn = page.getByRole('button', { name: '.mizerecipe' });
   await expect(syncBtn).toBeEnabled();
   await expect(dlBtn).toBeEnabled();
