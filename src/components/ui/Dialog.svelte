@@ -4,6 +4,11 @@
    * No manual role="dialog", aria-modal, focus trap, or JS light-dismiss fallback.
    */
   import type { Snippet } from 'svelte';
+  import {
+    closeModalDialog,
+    showModalDialog,
+    syncDialogCloseFocus,
+  } from '$lib/ui/focus-modality';
   import Icon from './Icon.svelte';
 
   interface Props {
@@ -22,14 +27,15 @@
   $effect(() => {
     if (!el) return;
     if (open && !el.open) {
-      el.showModal();
+      showModalDialog(el);
     } else if (!open && el.open) {
-      el.close();
+      closeModalDialog(el);
     }
   });
 
   function handleClose(): void {
     if (el) el.returnValue = '';
+    syncDialogCloseFocus();
     onClose();
   }
 </script>
@@ -48,7 +54,9 @@
       class="btn btn-ghost btn-icon"
       aria-label="Close"
       title="Close"
-      onclick={() => el?.close()}
+      onclick={() => {
+        if (el) closeModalDialog(el);
+      }}
     >
       <Icon name="close" />
     </button>

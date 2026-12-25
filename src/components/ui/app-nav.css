@@ -95,9 +95,11 @@
   transition: background-color 120ms ease, color 120ms ease;
 }
 
-.spine-rail .nav-item:hover {
-  background: var(--spine-surface);
-  color: var(--spine-ink);
+@media (hover: hover) {
+  .spine-rail .nav-item:hover {
+    background: var(--spine-surface);
+    color: var(--spine-ink);
+  }
 }
 
 .spine-rail .nav-item[aria-current='page'] {
@@ -128,10 +130,12 @@
   transition: background-color 120ms ease, color 120ms ease, border-color 120ms ease;
 }
 
-.spine-rail .spine-btn:hover {
-  background: var(--spine-surface);
-  border-color: var(--spine-border);
-  color: var(--spine-ink);
+@media (hover: hover) {
+  .spine-rail .spine-btn:hover {
+    background: var(--spine-surface);
+    border-color: var(--spine-border);
+    color: var(--spine-ink);
+  }
 }
 
 .spine-rail .wake-btn[aria-pressed='true'] {

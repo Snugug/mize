@@ -8,6 +8,11 @@
   import { onMount } from 'svelte';
   import { setWakeLock, wakeLock } from '$lib/pwa/wakelock.svelte';
   import { href } from '$lib/state/router.svelte';
+  import {
+    closeModalDialog,
+    showModalDialog,
+    syncDialogCloseFocus,
+  } from '$lib/ui/focus-modality';
   import Icon from './Icon.svelte';
   import './nav-drawer.css';
 
@@ -39,7 +44,7 @@
     opening = false;
     closing = false;
     if (dialogEl?.open) {
-      dialogEl.close();
+      closeModalDialog(dialogEl);
     }
     onExpandedChange(false);
   }
@@ -48,7 +53,7 @@
     if (!dialogEl || !scrollerEl || !sheetEl || dialogEl.open) return;
     opening = true;
     closing = false;
-    dialogEl.showModal();
+    showModalDialog(dialogEl);
     scrollerEl.scrollTo({ left: 0, behavior: 'instant' });
     requestAnimationFrame(() => {
       requestAnimationFrame(() => {
@@ -156,6 +161,7 @@
   aria-label="Navigation menu"
   onclick={handleDialogClick}
   oncancel={handleCancel}
+  onclose={syncDialogCloseFocus}
 >
   <div bind:this={scrollerEl} class="drawer-scroller">
     <div bind:this={sheetEl} class="drawer-sheet">

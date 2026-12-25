@@ -101,16 +101,22 @@ button {
 }
 
 /* Surface-proof dual focus ring: >= 12:1 contrast on light, colored, and dark espresso surfaces */
-:focus-visible {
+:focus-visible:not([data-pointer-focus]) {
   outline: 2px solid var(--ink);
   outline-offset: 2px;
   box-shadow: 0 0 0 4px var(--surface);
 }
 
-.on-dark :focus-visible {
+.on-dark :focus-visible:not([data-pointer-focus]) {
   outline: 2px solid var(--spine-ink);
   outline-offset: 2px;
   box-shadow: 0 0 0 4px var(--spine-bg);
+}
+
+:focus:not(:focus-visible),
+[data-pointer-focus]:focus,
+[data-pointer-focus]:focus-visible {
+  outline: none;
 }
 
 .tabular {
