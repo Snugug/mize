@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tick } from 'svelte';
   import Icon from '$components/ui/Icon.svelte';
   import type { PromptApiAvailability } from '../../ai/prompt-api';
   import type { PanelView } from '../controller.svelte';
@@ -28,40 +29,57 @@
     onDownloadModel,
     onUseFallback,
   }: Props = $props();
+
+  let statusHeadingEl = $state<HTMLHeadingElement | undefined>(undefined);
+
+  async function focusStatusAfterAction(action: () => void): Promise<void> {
+    action();
+    await tick();
+    statusHeadingEl?.focus();
+  }
 </script>
 
 <section class="status-card" aria-live="polite">
   {#if view === 'scraping' || view === 'grouping'}
     <div class="spinner" aria-hidden="true"></div>
-    <h2 class="status-title">
+    <h2 bind:this={statusHeadingEl} tabindex="-1" class="status-title">
       {view === 'scraping' ? 'Reading page…' : 'Grouping recipe…'}
     </h2>
-    <button type="button" class="btn btn-sm" onclick={onCancel}>Cancel</button>
+    <button
+      type="button"
+      class="btn btn-sm"
+      onclick={() => void focusStatusAfterAction(onCancel)}
+    >
+      Cancel
+    </button>
   {:else if view === 'model-download'}
-    <h2 class="status-title">
+    <h2 bind:this={statusHeadingEl} tabindex="-1" class="status-title">
       {downloading ? 'Downloading AI model…' : 'AI model required'}
     </h2>
     {#if downloading}
-      <div
-        class="progress-track"
-        role="progressbar"
+      <progress
+        class="progress-bar"
+        max="100"
+        value={downloadPercent ?? undefined}
         aria-label="AI model download progress"
-        aria-valuenow={downloadPercent ?? undefined}
-        aria-valuemin={0}
-        aria-valuemax={100}
-      >
-        <div
-          class="progress-fill"
-          style={`inline-size: ${downloadPercent ?? 12}%;`}
-        ></div>
-      </div>
+      ></progress>
       <p class="status-meta tabular">
         {downloadPercent !== null ? `${downloadPercent}%` : 'Preparing…'}
       </p>
-      <button type="button" class="btn btn-sm" onclick={onCancel}>Cancel</button>
+      <button
+        type="button"
+        class="btn btn-sm"
+        onclick={() => void focusStatusAfterAction(onCancel)}
+      >
+        Cancel
+      </button>
     {:else}
       <div class="status-actions">
-        <button type="button" class="btn btn-primary" onclick={onDownloadModel}>
+        <button
+          type="button"
+          class="btn btn-primary"
+          onclick={() => void focusStatusAfterAction(onDownloadModel)}
+        >
           {availability === 'downloading' ? 'Resume download' : 'Download model'}
         </button>
         {#if hasStructuredFallback}
@@ -73,9 +91,11 @@
     {/if}
   {:else if view === 'model-unavailable'}
     <Icon name="warning" size={24} />
-    <h2 class="status-title">Prompt API unavailable</h2>
+    <h2 bind:this={statusHeadingEl} tabindex="-1" class="status-title">
+      Prompt API unavailable
+    </h2>
     <p class="status-meta">
-      Enable Chrome's on-device Prompt API (Gemini Nano) in Chrome 138+.
+      Enable Chrome's on-device Prompt API (Gemini Nano) in Chrome 148+.
     </p>
     <div class="status-actions">
       {#if hasStructuredFallback}
@@ -87,12 +107,16 @@
     </div>
   {:else if view === 'unsupported-page'}
     <Icon name="book" size={24} />
-    <h2 class="status-title">Unsupported page</h2>
+    <h2 bind:this={statusHeadingEl} tabindex="-1" class="status-title">
+      Unsupported page
+    </h2>
     <p class="status-meta">{errorMessage || 'Open a recipe webpage to clip.'}</p>
     <button type="button" class="btn btn-sm" onclick={onRetry}>Retry</button>
   {:else if view === 'not-a-recipe'}
     <Icon name="warning" size={24} />
-    <h2 class="status-title">No recipe found</h2>
+    <h2 bind:this={statusHeadingEl} tabindex="-1" class="status-title">
+      No recipe found
+    </h2>
     <p class="status-meta">{errorMessage}</p>
     <div class="status-actions">
       {#if hasStructuredFallback}
@@ -104,7 +128,9 @@
     </div>
   {:else}
     <Icon name="warning" size={24} />
-    <h2 class="status-title">Could not clip recipe</h2>
+    <h2 bind:this={statusHeadingEl} tabindex="-1" class="status-title">
+      Could not clip recipe
+    </h2>
     <p class="status-meta">{errorMessage}</p>
     <button type="button" class="btn btn-primary btn-sm" onclick={onRetry}>
       Retry
@@ -128,6 +154,10 @@
 
   .status-title {
     font-size: 1.1rem;
+  }
+
+  .status-title:focus {
+    outline: none;
   }
 
   .status-meta {
@@ -158,19 +188,27 @@
     }
   }
 
-  .progress-track {
+  .progress-bar {
+    appearance: none;
     inline-size: 100%;
     max-inline-size: 14rem;
-    block-size: 0.5rem;
-    background: var(--surface-subtle);
+    block-size: 0.55rem;
     border: 1px solid var(--border-strong);
     border-radius: var(--radius-md);
+    background: var(--surface-subtle);
     overflow: hidden;
   }
 
-  .progress-fill {
-    block-size: 100%;
+  .progress-bar::-webkit-progress-bar {
+    background: var(--surface-subtle);
+  }
+
+  .progress-bar::-webkit-progress-value {
     background: var(--accent);
     transition: inline-size 160ms ease;
+  }
+
+  .progress-bar::-moz-progress-bar {
+    background: var(--accent);
   }
 </style>

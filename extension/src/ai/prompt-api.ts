@@ -1,6 +1,8 @@
 /**
- * Chrome on-device Prompt API (`LanguageModel`) wrapper:
- * availability checks, download progress monitoring, clamped params, quota fitting, and guaranteed destroy().
+ * Chrome on-device Prompt API (`LanguageModel`) wrapper aligned with Chrome 148+ guidance:
+ * availability checks, download progress monitoring, base-session cloning,
+ * contextWindow/contextUsage/measureContextUsage budgeting (with legacy fallback),
+ * signal strictly on prompt() (never create()), and guaranteed destroy().
  */
 import { PromptApiUnavailableError } from './recipe-schema';
 
@@ -18,8 +20,11 @@ const MODEL_IO = {
 
 const OUTPUT_TOKEN_RESERVE = 1200;
 
+let cachedBaseKey: string | null = null;
+let cachedBaseSession: LanguageModelSession | null = null;
+
 function getLanguageModel(): LanguageModelStatic | undefined {
-  return typeof globalThis.LanguageModel !== 'undefined'
+  return 'LanguageModel' in globalThis && globalThis.LanguageModel
     ? globalThis.LanguageModel
     : undefined;
 }
@@ -55,6 +60,12 @@ async function resolveSamplingOptions(
   };
 }
 
+export function destroyCachedPromptSession(): void {
+  cachedBaseSession?.destroy();
+  cachedBaseSession = null;
+  cachedBaseKey = null;
+}
+
 export async function checkPromptApiAvailability(): Promise<PromptApiAvailability> {
   const lm = getLanguageModel();
   if (!lm) return 'unsupported';
@@ -67,14 +78,12 @@ export async function checkPromptApiAvailability(): Promise<PromptApiAvailabilit
 
 export async function downloadPromptModel(options?: {
   onProgress?: (pct: number) => void;
-  signal?: AbortSignal;
 }): Promise<void> {
   const lm = getLanguageModel();
   if (!lm) throw new PromptApiUnavailableError();
 
   const session = await lm.create({
     ...MODEL_IO,
-    signal: options?.signal,
     monitor: attachDownloadMonitor(options?.onProgress),
   });
   session.destroy();
@@ -96,32 +105,59 @@ function isQuotaError(err: unknown): boolean {
   return name === 'QuotaExceededError' || /quota/i.test(message);
 }
 
-async function fitPromptToQuota(
+function getContextWindow(session: LanguageModelSession): number | undefined {
+  return typeof session.contextWindow === 'number'
+    ? session.contextWindow
+    : typeof session.inputQuota === 'number'
+      ? session.inputQuota
+      : undefined;
+}
+
+function getContextUsage(session: LanguageModelSession): number {
+  return typeof session.contextUsage === 'number'
+    ? session.contextUsage
+    : typeof session.inputUsage === 'number'
+      ? session.inputUsage
+      : 0;
+}
+
+async function measurePromptUsage(
+  session: LanguageModelSession,
+  input: string,
+  options: LanguageModelPromptOptions,
+): Promise<number | null> {
+  if (typeof session.measureContextUsage === 'function') {
+    return session.measureContextUsage(input, options);
+  }
+  if (typeof session.measureInputUsage === 'function') {
+    return session.measureInputUsage(input, options);
+  }
+  return null;
+}
+
+async function fitPromptToContextWindow(
   session: LanguageModelSession,
   initialPrompt: string,
   schema: Record<string, unknown>,
   signal?: AbortSignal,
   shrinkPrompt?: (ratio: number) => string,
 ): Promise<{ prompt: string; ratio: number }> {
-  if (
-    !shrinkPrompt ||
-    typeof session.measureInputUsage !== 'function' ||
-    typeof session.inputQuota !== 'number'
-  ) {
+  const windowSize = getContextWindow(session);
+  if (!shrinkPrompt || windowSize === undefined) {
     return { prompt: initialPrompt, ratio: 1 };
   }
 
   const remaining = Math.max(
     256,
-    session.inputQuota - (session.inputUsage ?? 0) - OUTPUT_TOKEN_RESERVE,
+    windowSize - getContextUsage(session) - OUTPUT_TOKEN_RESERVE,
   );
   let current = initialPrompt;
   let ratio = 1;
 
   for (let attempt = 0; attempt < 3; attempt++) {
-    let usage: number;
+    let usage: number | null;
     try {
-      usage = await session.measureInputUsage(current, {
+      usage = await measurePromptUsage(session, current, {
         responseConstraint: schema,
         signal,
       });
@@ -129,7 +165,7 @@ async function fitPromptToQuota(
       if (signal?.aborted) throw err;
       return { prompt: current, ratio };
     }
-    if (usage <= remaining) return { prompt: current, ratio };
+    if (usage === null || usage <= remaining) return { prompt: current, ratio };
     ratio *= Math.max(0.35, (remaining / usage) * 0.85);
     const next = shrinkPrompt(ratio);
     if (next.length >= current.length) return { prompt: current, ratio };
@@ -139,28 +175,76 @@ async function fitPromptToQuota(
   return { prompt: current, ratio };
 }
 
+async function acquireTaskSession(
+  lm: LanguageModelStatic,
+  systemPrompt: string,
+  onDownloadProgress?: (pct: number) => void,
+): Promise<LanguageModelSession> {
+  if (
+    cachedBaseSession &&
+    cachedBaseKey === systemPrompt &&
+    typeof cachedBaseSession.clone === 'function'
+  ) {
+    try {
+      return await cachedBaseSession.clone();
+    } catch {
+      destroyCachedPromptSession();
+    }
+  }
+
+  const sampling = await resolveSamplingOptions(lm);
+  const created = await lm.create({
+    ...MODEL_IO,
+    ...sampling,
+    initialPrompts: [{ role: 'system', content: systemPrompt }],
+    monitor: attachDownloadMonitor(onDownloadProgress),
+  });
+
+  if (typeof created.clone === 'function') {
+    destroyCachedPromptSession();
+    cachedBaseSession = created;
+    cachedBaseKey = systemPrompt;
+    try {
+      return await created.clone();
+    } catch {
+      destroyCachedPromptSession();
+      return lm.create({
+        ...MODEL_IO,
+        ...sampling,
+        initialPrompts: [{ role: 'system', content: systemPrompt }],
+      });
+    }
+  }
+
+  return created;
+}
+
 export async function runStructuredPrompt(
   args: RunStructuredPromptArgs,
 ): Promise<string> {
   const lm = getLanguageModel();
   if (!lm) throw new PromptApiUnavailableError();
+  if (args.signal?.aborted) {
+    throw new DOMException('Aborted', 'AbortError');
+  }
 
   const availability = await lm.availability(MODEL_IO);
   if (availability === 'unavailable') {
     throw new PromptApiUnavailableError();
   }
 
-  const sampling = await resolveSamplingOptions(lm);
-  const session = await lm.create({
-    ...MODEL_IO,
-    ...sampling,
-    initialPrompts: [{ role: 'system', content: args.systemPrompt }],
-    signal: args.signal,
-    monitor: attachDownloadMonitor(args.onDownloadProgress),
-  });
+  const session = await acquireTaskSession(
+    lm,
+    args.systemPrompt,
+    args.onDownloadProgress,
+  );
 
   try {
-    const fitted = await fitPromptToQuota(
+    if (args.signal?.aborted) {
+      throw new DOMException('Aborted', 'AbortError');
+    }
+
+    const fitted = await fitPromptToContextWindow(
       session,
       args.userPrompt,
       args.schema,
@@ -173,14 +257,28 @@ export async function runStructuredPrompt(
         signal: args.signal,
       });
     } catch (err) {
-      if (isQuotaError(err) && args.shrinkPrompt) {
-        const shorter = args.shrinkPrompt(fitted.ratio * 0.5);
-        if (shorter.length < fitted.prompt.length) {
-          return await session.prompt(shorter, {
-            responseConstraint: args.schema,
-            signal: args.signal,
-          });
+      if (isQuotaError(err)) {
+        if (args.shrinkPrompt) {
+          const shorter = args.shrinkPrompt(fitted.ratio * 0.5);
+          if (shorter.length < fitted.prompt.length) {
+            try {
+              return await session.prompt(shorter, {
+                responseConstraint: args.schema,
+                signal: args.signal,
+              });
+            } catch (retryErr) {
+              if (isQuotaError(retryErr)) {
+                throw new Error(
+                  'This page is too long for on-device AI. Try importing page metadata instead.',
+                );
+              }
+              throw retryErr;
+            }
+          }
         }
+        throw new Error(
+          'This page is too long for on-device AI. Try importing page metadata instead.',
+        );
       }
       throw err;
     }

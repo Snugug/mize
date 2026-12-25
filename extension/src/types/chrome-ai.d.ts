@@ -47,7 +47,6 @@ interface LanguageModelCreateOptions extends LanguageModelAvailabilityOptions {
   temperature?: number;
   topK?: number;
   initialPrompts?: LanguageModelMessage[];
-  signal?: AbortSignal;
   monitor?: (monitor: LanguageModelCreateMonitor) => void;
 }
 
@@ -58,16 +57,23 @@ interface LanguageModelPromptOptions {
 }
 
 interface LanguageModelSession {
+  readonly contextUsage?: number;
+  readonly contextWindow?: number;
   readonly inputUsage?: number;
   readonly inputQuota?: number;
   prompt(
     input: string | LanguageModelMessage[],
     options?: LanguageModelPromptOptions,
   ): Promise<string>;
+  measureContextUsage?(
+    input: string | LanguageModelMessage[],
+    options?: LanguageModelPromptOptions,
+  ): Promise<number>;
   measureInputUsage?(
     input: string | LanguageModelMessage[],
     options?: LanguageModelPromptOptions,
   ): Promise<number>;
+  clone?(): Promise<LanguageModelSession>;
   destroy(): void;
 }
 

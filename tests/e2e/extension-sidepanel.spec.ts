@@ -198,6 +198,15 @@ async function installExtensionMocks(page: Page): Promise<void> {
       ],
     });
 
+    const makeSession = () => ({
+      contextWindow: 4096,
+      contextUsage: 300,
+      measureContextUsage: async () => 250,
+      prompt: async () => aiResponse,
+      clone: async () => makeSession(),
+      destroy: () => {},
+    });
+
     (window as unknown as Record<string, unknown>).LanguageModel = {
       availability: async () => 'available',
       params: async () => ({
@@ -206,13 +215,7 @@ async function installExtensionMocks(page: Page): Promise<void> {
         defaultTemperature: 1,
         maxTemperature: 2,
       }),
-      create: async () => ({
-        inputQuota: 4096,
-        inputUsage: 300,
-        measureInputUsage: async () => 250,
-        prompt: async () => aiResponse,
-        destroy: () => {},
-      }),
+      create: async () => makeSession(),
     };
   });
 }

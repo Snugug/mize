@@ -8,6 +8,7 @@ import type { ImageRecord, RecipeGroup, RecipeRecord } from '$lib/types';
 import { groupScrapedRecipe } from '../ai/group-recipe';
 import {
   checkPromptApiAvailability,
+  destroyCachedPromptSession,
   downloadPromptModel,
   type PromptApiAvailability,
 } from '../ai/prompt-api';
@@ -120,6 +121,7 @@ export class SidePanelController {
   dispose(): void {
     this.disposed = true;
     this.activeAbort?.abort();
+    destroyCachedPromptSession();
     this.sync.stop();
     this.photo.dispose();
     this.tabWatcher?.dispose();
@@ -184,9 +186,6 @@ export class SidePanelController {
       if (avail === 'downloadable' || avail === 'downloading') {
         this.view = 'model-download';
         this.downloadPercent = null;
-        if (avail === 'downloading') {
-          void this.startModelDownload();
-        }
         return;
       }
 
@@ -210,7 +209,6 @@ export class SidePanelController {
 
     try {
       await downloadPromptModel({
-        signal: ac.signal,
         onProgress: (pct) => {
           if (!this.disposed && seq === this.runSeq) this.downloadPercent = pct;
         },

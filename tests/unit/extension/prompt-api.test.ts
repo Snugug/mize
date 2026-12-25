@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { groupScrapedRecipe } from '../../../extension/src/ai/group-recipe';
 import {
   checkPromptApiAvailability,
+  destroyCachedPromptSession,
   downloadPromptModel,
 } from '../../../extension/src/ai/prompt-api';
 import {
@@ -30,7 +31,9 @@ const SAMPLE_SCRAPED: ScrapedPage = {
     instructions: [
       {
         section: 'Pasta',
-        steps: ['Boil salted water and cook spaghetti until al dente, about 9 minutes.'],
+        steps: [
+          'Boil salted water and cook spaghetti until al dente, about 9 minutes.',
+        ],
       },
       {
         section: 'Garlic Butter Sauce',
@@ -57,7 +60,9 @@ const VALID_AI_JSON = JSON.stringify({
     {
       title: 'Cook Pasta',
       ingredients: ['1 lb spaghetti'],
-      procedureLines: ['Boil salted water and cook spaghetti 9 minutes until al dente.'],
+      procedureLines: [
+        'Boil salted water and cook spaghetti 9 minutes until al dente.',
+      ],
       activeMinutes: 3,
       inactiveMinutes: 9,
       restMinutes: 0,
@@ -84,10 +89,17 @@ describe('PROMPT_API_RECIPE_SCHEMA', () => {
   it('uses standard JSON Schema without Gemini-only propertyOrdering or minItems on groups/procedureLines', () => {
     const serialized = JSON.stringify(PROMPT_API_RECIPE_SCHEMA);
     expect(serialized).not.toContain('propertyOrdering');
-    const props = PROMPT_API_RECIPE_SCHEMA.properties as Record<string, Record<string, unknown>>;
+    const props = PROMPT_API_RECIPE_SCHEMA.properties as Record<
+      string,
+      Record<string, unknown>
+    >;
     expect(props.groups.minItems).toBeUndefined();
-    const itemProps = (props.groups.items as Record<string, Record<string, Record<string, unknown>>>)
-      .properties;
+    const itemProps = (
+      props.groups.items as Record<
+        string,
+        Record<string, Record<string, unknown>>
+      >
+    ).properties;
     expect(itemProps.procedureLines.minItems).toBeUndefined();
   });
 });
@@ -96,6 +108,7 @@ describe('Prompt API availability and grouping', () => {
   const originalLM = globalThis.LanguageModel;
 
   afterEach(() => {
+    destroyCachedPromptSession();
     globalThis.LanguageModel = originalLM;
   });
 
@@ -122,13 +135,15 @@ describe('Prompt API availability and grouping', () => {
     }
   });
 
-  it('passes MODEL_IO and clamped temperature+topK to create(), groups via Mize NLP, and destroys session', async () => {
+  it('passes MODEL_IO and clamped temperature+topK to create() without signal, passes signal to prompt(), and destroys session', async () => {
     const destroy = vi.fn();
-    const prompt = vi.fn().mockResolvedValue(`\`\`\`json\n${VALID_AI_JSON}\n\`\`\``);
+    const prompt = vi
+      .fn()
+      .mockResolvedValue(`\`\`\`json\n${VALID_AI_JSON}\n\`\`\``);
     const create = vi.fn().mockResolvedValue({
-      inputQuota: 4096,
-      inputUsage: 400,
-      measureInputUsage: vi.fn().mockResolvedValue(300),
+      contextWindow: 4096,
+      contextUsage: 400,
+      measureContextUsage: vi.fn().mockResolvedValue(300),
       prompt,
       destroy,
     });
@@ -145,9 +160,13 @@ describe('Prompt API availability and grouping', () => {
       create,
     };
 
-    const result = await groupScrapedRecipe(SAMPLE_SCRAPED);
+    const ac = new AbortController();
+    const result = await groupScrapedRecipe(SAMPLE_SCRAPED, {
+      signal: ac.signal,
+    });
 
-    expect(create).toHaveBeenCalledWith(
+    const createOpts = create.mock.calls[0][0] as Record<string, unknown>;
+    expect(createOpts).toEqual(
       expect.objectContaining({
         expectedInputs: [{ type: 'text', languages: ['en'] }],
         expectedOutputs: [{ type: 'text', languages: ['en'] }],
@@ -155,9 +174,13 @@ describe('Prompt API availability and grouping', () => {
         topK: 3,
       }),
     );
+    expect('signal' in createOpts).toBe(false);
     expect(prompt).toHaveBeenCalledWith(
       expect.any(String),
-      expect.objectContaining({ responseConstraint: PROMPT_API_RECIPE_SCHEMA }),
+      expect.objectContaining({
+        responseConstraint: PROMPT_API_RECIPE_SCHEMA,
+        signal: ac.signal,
+      }),
     );
     expect(destroy).toHaveBeenCalledTimes(1);
 
@@ -168,6 +191,42 @@ describe('Prompt API availability and grouping', () => {
     expect(result.groups).toHaveLength(2);
     expect(result.groups[0].ingredients[0].canonicalKey).toBe('spaghetti');
     expect(result.groups[1].ingredients).toHaveLength(3);
+  });
+
+  it('reuses base session via clone() across repeated scrapes and destroys clones + base cleanly', async () => {
+    const baseDestroy = vi.fn();
+    const cloneDestroys: ReturnType<typeof vi.fn>[] = [];
+    const clone = vi.fn().mockImplementation(async () => {
+      const destroy = vi.fn();
+      cloneDestroys.push(destroy);
+      return {
+        prompt: vi.fn().mockResolvedValue(VALID_AI_JSON),
+        destroy,
+      };
+    });
+    const create = vi.fn().mockResolvedValue({
+      prompt: vi.fn(),
+      clone,
+      destroy: baseDestroy,
+    });
+
+    globalThis.LanguageModel = {
+      availability: vi.fn().mockResolvedValue('available'),
+      create,
+    };
+
+    await groupScrapedRecipe(SAMPLE_SCRAPED);
+    await groupScrapedRecipe(SAMPLE_SCRAPED);
+
+    expect(create).toHaveBeenCalledTimes(1);
+    expect(clone).toHaveBeenCalledTimes(2);
+    expect(cloneDestroys).toHaveLength(2);
+    expect(cloneDestroys[0]).toHaveBeenCalledTimes(1);
+    expect(cloneDestroys[1]).toHaveBeenCalledTimes(1);
+    expect(baseDestroy).not.toHaveBeenCalled();
+
+    destroyCachedPromptSession();
+    expect(baseDestroy).toHaveBeenCalledTimes(1);
   });
 
   it('omits both temperature and topK when LanguageModel.params() returns null', async () => {
@@ -201,7 +260,7 @@ describe('Prompt API availability and grouping', () => {
           loaded: number;
           total: number;
         };
-        Object.assign(ev, { loaded: 50, total: 100 });
+        Object.assign(ev, { loaded: 0.5, total: 1 });
         monitor.dispatchEvent(ev);
         return { prompt: vi.fn(), destroy };
       }),
@@ -211,12 +270,17 @@ describe('Prompt API availability and grouping', () => {
     expect(progress).toEqual([50]);
     expect(destroy).toHaveBeenCalledTimes(1);
 
-    const notAllowed = new DOMException('Requires user gesture', 'NotAllowedError');
+    const notAllowed = new DOMException(
+      'Requires user gesture',
+      'NotAllowedError',
+    );
     globalThis.LanguageModel = {
       availability: vi.fn().mockResolvedValue('downloading'),
       create: vi.fn().mockRejectedValue(notAllowed),
     };
-    await expect(downloadPromptModel()).rejects.toThrow(/Requires user gesture/);
+    await expect(downloadPromptModel()).rejects.toThrow(
+      /Requires user gesture/,
+    );
   });
 
   it('throws NotARecipeError when model returns isRecipe: false and destroys session', async () => {
@@ -244,14 +308,17 @@ describe('Prompt API availability and grouping', () => {
     expect(destroy).toHaveBeenCalledTimes(1);
   });
 
-  it('shrinks prompt to fit remaining quota and retries once on QuotaExceededError', async () => {
+  it('shrinks prompt to fit Chrome 148 contextWindow/contextUsage and retries once on QuotaExceededError', async () => {
     const destroy = vi.fn();
-    const quotaErr = new DOMException('Prompt exceeds quota', 'QuotaExceededError');
+    const quotaErr = new DOMException(
+      'Prompt exceeds quota',
+      'QuotaExceededError',
+    );
     const prompt = vi
       .fn()
       .mockRejectedValueOnce(quotaErr)
       .mockResolvedValueOnce(VALID_AI_JSON);
-    const measureInputUsage = vi
+    const measureContextUsage = vi
       .fn()
       .mockResolvedValueOnce(3000)
       .mockResolvedValueOnce(800);
@@ -259,9 +326,9 @@ describe('Prompt API availability and grouping', () => {
     globalThis.LanguageModel = {
       availability: vi.fn().mockResolvedValue('available'),
       create: vi.fn().mockResolvedValue({
-        inputQuota: 2600,
-        inputUsage: 400,
-        measureInputUsage,
+        contextWindow: 2600,
+        contextUsage: 400,
+        measureContextUsage,
         prompt,
         destroy,
       }),
@@ -278,6 +345,26 @@ describe('Prompt API availability and grouping', () => {
     expect(prompt).toHaveBeenCalledTimes(2);
     expect(prompt.mock.calls[1][0].length).toBeLessThan(
       prompt.mock.calls[0][0].length,
+    );
+    expect(destroy).toHaveBeenCalledTimes(1);
+  });
+
+  it('surfaces an actionable message when QuotaExceededError persists after retry', async () => {
+    const destroy = vi.fn();
+    const quotaErr = new DOMException(
+      'Prompt exceeds quota',
+      'QuotaExceededError',
+    );
+    globalThis.LanguageModel = {
+      availability: vi.fn().mockResolvedValue('available'),
+      create: vi.fn().mockResolvedValue({
+        prompt: vi.fn().mockRejectedValue(quotaErr),
+        destroy,
+      }),
+    };
+
+    await expect(groupScrapedRecipe(SAMPLE_SCRAPED)).rejects.toThrow(
+      /too long for on-device AI/i,
     );
     expect(destroy).toHaveBeenCalledTimes(1);
   });
