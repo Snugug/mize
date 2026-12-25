@@ -241,7 +241,7 @@
       position: absolute;
       inset-inline: var(--space-4);
       inset-block-end: 0;
-      border-block-end: 1px dashed var(--border);
+      border-block-end: 1.5px dashed var(--border);
       pointer-events: none;
     }
 

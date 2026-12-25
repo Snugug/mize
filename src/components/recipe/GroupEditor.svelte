@@ -193,7 +193,7 @@
   }
 
   .card-col-ing {
-    border-block-end: 1px dashed var(--border);
+    border-block-end: 1.5px dashed var(--border);
   }
 
   @media (min-width: 720px) {
