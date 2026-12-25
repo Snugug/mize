@@ -247,10 +247,40 @@ for (const viewport of [
     );
     expect(overflow).toBeLessThanOrEqual(0);
 
-    // Semantic ARIA landmarks present
+    // Semantic ARIA landmarks & H1 heading present
     await expect(page.getByRole('banner')).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1, name: 'Mize' })).toBeVisible();
     await expect(page.getByRole('main')).toBeVisible();
     await expect(page.getByRole('contentinfo')).toBeVisible();
+
+    // Settings popover opens as overlay with zero shift on <main>, input width, or drawer height
+    const mainBoxBefore = await page.getByRole('main').boundingBox();
+    await page.getByRole('button', { name: 'Sync settings' }).click();
+    const originInput = page.getByLabel('Mize URL', { exact: true });
+    await expect(originInput).toBeVisible();
+    const mainBoxWithSettings = await page.getByRole('main').boundingBox();
+    expect(mainBoxWithSettings?.y).toBeCloseTo(mainBoxBefore?.y ?? 0, 1);
+
+    const inputWidthBefore = (await originInput.boundingBox())?.width ?? 0;
+    const popoverHeightBefore =
+      (await page.locator('#ext-settings-panel').boundingBox())?.height ?? 0;
+    await originInput.fill('http://example.com');
+    const inputWidthTyping = (await originInput.boundingBox())?.width ?? 0;
+    expect(inputWidthTyping).toBeCloseTo(inputWidthBefore, 1);
+
+    await page.getByRole('button', { name: 'Save' }).click();
+    await expect(page.locator('.settings-err')).toContainText('https://');
+    const popoverHeightError =
+      (await page.locator('#ext-settings-panel').boundingBox())?.height ?? 0;
+    expect(popoverHeightError).toBeCloseTo(popoverHeightBefore, 1);
+
+    await page.getByRole('button', { name: 'Sync settings' }).click();
+    await expect(originInput).toBeHidden();
+
+    // Keyboard Tab traversal reaches interactive controls
+    await page.keyboard.press('Tab');
+    const activeTag = await page.evaluate(() => document.activeElement?.tagName);
+    expect(['BUTTON', 'INPUT', 'TEXTAREA']).toContain(activeTag);
 
     // Layout stability on photo cycle and remove/restore
     const photoFrame = page.locator('.photo-frame');

@@ -4,7 +4,12 @@
  * manages `URL.createObjectURL` lifecycle, and exposes `ensureReady()` for export.
  */
 import type { ImageRecord } from '$lib/types';
-import { fetchDishImage } from '../scrape/image-fetch';
+import { fetchDishImage, type FetchDishImageOptions } from '../scrape/image-fetch';
+
+export type DishImageFetcher = (
+  url: string,
+  options?: FetchDishImageOptions,
+) => Promise<ImageRecord>;
 
 export class PhotoLoader {
   candidates = $state<string[]>([]);
@@ -14,16 +19,21 @@ export class PhotoLoader {
   record = $state<ImageRecord | null>(null);
   previewUrl = $state<string | null>(null);
 
+  private fetcher: DishImageFetcher;
   private abortController: AbortController | undefined;
   private inflight: Promise<void> | undefined;
   private seq = 0;
+
+  constructor(fetcher: DishImageFetcher = fetchDishImage) {
+    this.fetcher = fetcher;
+  }
 
   setCandidates(urls: string[]): void {
     this.candidates = [...urls];
     this.index = 0;
     this.removed = false;
     if (urls.length > 0) {
-      this.loadAt(0, true);
+      this.loadAt(0, 1);
     } else {
       this.clear();
     }
@@ -34,20 +44,22 @@ export class PhotoLoader {
     if (count <= 1) return;
     this.removed = false;
     const next = (this.index + delta + count) % count;
-    this.loadAt(next, false);
+    this.loadAt(next, delta);
   }
 
   toggleRemoved(): void {
     this.removed = !this.removed;
     if (!this.removed && !this.record && this.candidates.length > 0) {
-      this.loadAt(this.index, true);
+      this.loadAt(this.index, 1);
     }
   }
 
   async ensureReady(): Promise<ImageRecord | undefined> {
     if (this.removed) return undefined;
-    if (this.inflight) {
-      await this.inflight;
+    while (this.inflight) {
+      const pending = this.inflight;
+      await pending;
+      if (this.inflight === pending) break;
     }
     return !this.removed && this.record ? this.record : undefined;
   }
@@ -73,7 +85,7 @@ export class PhotoLoader {
     }
   }
 
-  private loadAt(idx: number, autoSkip: boolean): void {
+  private loadAt(idx: number, direction: -1 | 1): void {
     const url = this.candidates[idx];
     if (!url) {
       this.clear();
@@ -86,9 +98,10 @@ export class PhotoLoader {
     this.loading = true;
     this.index = idx;
 
-    this.inflight = (async () => {
+    let task: Promise<void> | undefined;
+    task = (async () => {
       try {
-        const fetched = await fetchDishImage(url, { signal: ac.signal });
+        const fetched = await this.fetcher(url, { signal: ac.signal });
         if (seq !== this.seq || ac.signal.aborted) return;
         this.revokePreview();
         this.record = fetched;
@@ -97,13 +110,22 @@ export class PhotoLoader {
       } catch {
         if (seq !== this.seq || ac.signal.aborted) return;
         this.candidates = this.candidates.filter((_, i) => i !== idx);
-        if (autoSkip && this.candidates.length > 0) {
-          const nextIdx = Math.min(idx, this.candidates.length - 1);
-          this.loadAt(nextIdx, true);
+        if (this.candidates.length > 0) {
+          const nextIdx =
+            direction < 0
+              ? (idx - 1 + this.candidates.length) % this.candidates.length
+              : idx % this.candidates.length;
+          this.loadAt(nextIdx, direction);
         } else {
           this.clear();
         }
+      } finally {
+        if (this.inflight === task) {
+          this.inflight = undefined;
+        }
       }
     })();
+
+    this.inflight = task;
   }
 }

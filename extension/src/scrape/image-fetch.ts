@@ -68,6 +68,16 @@ export async function fetchDishImage(
   url: string,
   options: FetchDishImageOptions = {},
 ): Promise<ImageRecord> {
+  let parsedUrl: URL;
+  try {
+    parsedUrl = new URL(url);
+  } catch {
+    throw new Error('Invalid dish image URL.');
+  }
+  if (parsedUrl.protocol !== 'http:' && parsedUrl.protocol !== 'https:') {
+    throw new Error('Unsupported dish image URL scheme.');
+  }
+
   const fetchImpl = options.fetchImpl ?? fetch;
   const compress = options.compress ?? compressAndHashImage;
   const timeoutSignal = AbortSignal.timeout(FETCH_TIMEOUT_MS);

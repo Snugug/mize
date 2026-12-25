@@ -54,7 +54,7 @@
   <div class="header-row">
     <div class="brand">
       <span class="brand-mark" aria-hidden="true"></span>
-      <span class="wordmark">Mize</span>
+      <h1 class="wordmark">Mize</h1>
       {#if host}
         <span class="host-pill" title={host}>{host}</span>
       {/if}
@@ -88,44 +88,39 @@
   {#if settingsOpen}
     <form
       id="ext-settings-panel"
-      class="settings-drawer"
+      class="settings-popover"
       onsubmit={handleSubmit}
     >
       <label class="settings-label" for="mize-origin-input">Mize URL</label>
       <div class="settings-row">
         <input
           id="mize-origin-input"
-          type="url"
+          type="text"
+          inputmode="url"
           class="settings-input"
           placeholder={DEFAULT_MIZE_ORIGIN}
           bind:value={originInput}
-          required
         />
         <button type="submit" class="settings-save">Save</button>
-        {#if originInput !== DEFAULT_MIZE_ORIGIN}
-          <button
-            type="button"
-            class="settings-reset"
-            aria-label="Reset Mize URL"
-            title="Reset to mize.place"
-            onclick={handleReset}
-          >
-            <Icon name="reset" size={16} />
-          </button>
-        {/if}
+        <button
+          type="button"
+          class="settings-reset"
+          disabled={originInput.trim() === DEFAULT_MIZE_ORIGIN}
+          aria-label="Reset Mize URL"
+          title="Reset to mize.place"
+          onclick={handleReset}
+        >
+          <Icon name="reset" size={16} />
+        </button>
       </div>
-      {#if originError}
-        <p class="settings-err" role="alert">{originError}</p>
-      {/if}
+      <p class="settings-err" role="alert">{originError}</p>
     </form>
   {/if}
 </header>
 
 <style>
   .panel-header {
-    position: sticky;
-    inset-block-start: 0;
-    z-index: 20;
+    position: relative;
     background: var(--spine-bg);
     color: var(--spine-ink);
     border-block-end: 2px solid var(--spine-orange);
@@ -136,7 +131,7 @@
     align-items: center;
     justify-content: space-between;
     gap: 0.5rem;
-    padding: 0.5rem 0.75rem;
+    padding: 0.45rem 0.75rem;
   }
 
   .brand {
@@ -164,6 +159,7 @@
     font-family: var(--font-wordmark);
     font-weight: var(--font-wordmark-weight);
     font-size: 1.05rem;
+    line-height: 1.2;
     letter-spacing: 0.02em;
     flex-shrink: 0;
   }
@@ -188,8 +184,8 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    inline-size: 2.35rem;
-    block-size: 2.35rem;
+    inline-size: 2.5rem;
+    block-size: 2.5rem;
     padding: 0;
     border: 1.5px solid transparent;
     border-radius: var(--radius-md);
@@ -209,12 +205,18 @@
     cursor: not-allowed;
   }
 
-  .settings-drawer {
+  /* Overlay popover so toggling settings or validation messages never shift <main> */
+  .settings-popover {
+    position: absolute;
+    inset-block-start: 100%;
+    inset-inline: 0;
+    z-index: 30;
     display: grid;
     gap: 0.35rem;
-    padding: 0.6rem 0.75rem 0.75rem;
+    padding: 0.65rem 0.75rem 0.55rem;
     background: var(--spine-surface);
-    border-block-start: 1px solid var(--spine-border);
+    border-block-end: 2px solid var(--spine-orange);
+    box-shadow: var(--shadow-md);
   }
 
   .settings-label {
@@ -233,7 +235,7 @@
   .settings-input {
     flex: 1 1 0;
     min-inline-size: 0;
-    block-size: 2.35rem;
+    block-size: 2.5rem;
     padding: 0 0.55rem;
     border: 1.5px solid var(--spine-border);
     border-radius: var(--radius-md);
@@ -247,7 +249,7 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    block-size: 2.35rem;
+    block-size: 2.5rem;
     padding: 0 0.7rem;
     border: 1.5px solid var(--spine-gold);
     border-radius: var(--radius-md);
@@ -260,14 +262,21 @@
 
   .settings-reset {
     padding: 0;
-    inline-size: 2.35rem;
+    inline-size: 2.5rem;
     background: transparent;
     border-color: var(--spine-border);
     color: var(--spine-ink);
   }
 
+  .settings-reset:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+  }
+
   .settings-err {
+    min-block-size: 1.15rem;
     font-size: 0.78rem;
+    line-height: 1.15rem;
     color: #ffb8ac;
   }
 </style>

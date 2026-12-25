@@ -167,9 +167,12 @@ function readInstructions(value: unknown): InstructionSection[] {
         } else if (Array.isArray(entry)) {
           for (const sub of entry) collectSteps(sub);
         } else if (isRecord(entry)) {
-          const stepText = readFirstString(entry.text ?? entry.name);
-          if (stepText) childSteps.push(stepText);
-          else if (entry.itemListElement) collectSteps(entry.itemListElement);
+          if (entry.itemListElement) {
+            collectSteps(entry.itemListElement);
+          } else {
+            const stepText = readFirstString(entry.text ?? entry.name);
+            if (stepText) childSteps.push(stepText);
+          }
         }
       };
       collectSteps(node.itemListElement);

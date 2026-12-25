@@ -1,13 +1,14 @@
 <script lang="ts">
   import Icon from '$components/ui/Icon.svelte';
+  import type { PromptApiAvailability } from '../../ai/prompt-api';
   import type { PanelView } from '../controller.svelte';
 
   interface Props {
     view: PanelView;
+    availability: PromptApiAvailability;
     errorMessage: string;
     downloadPercent: number | null;
     downloading: boolean;
-    needsDownloadGesture: boolean;
     hasStructuredFallback: boolean;
     onCancel: () => void;
     onRetry: () => void;
@@ -17,10 +18,10 @@
 
   const {
     view,
+    availability,
     errorMessage,
     downloadPercent,
     downloading,
-    needsDownloadGesture,
     hasStructuredFallback,
     onCancel,
     onRetry,
@@ -41,7 +42,14 @@
       {downloading ? 'Downloading AI model…' : 'AI model required'}
     </h2>
     {#if downloading}
-      <div class="progress-track" role="progressbar" aria-valuenow={downloadPercent ?? 0} aria-valuemin={0} aria-valuemax={100}>
+      <div
+        class="progress-track"
+        role="progressbar"
+        aria-label="AI model download progress"
+        aria-valuenow={downloadPercent ?? undefined}
+        aria-valuemin={0}
+        aria-valuemax={100}
+      >
         <div
           class="progress-fill"
           style={`inline-size: ${downloadPercent ?? 12}%;`}
@@ -54,7 +62,7 @@
     {:else}
       <div class="status-actions">
         <button type="button" class="btn btn-primary" onclick={onDownloadModel}>
-          {needsDownloadGesture ? 'Download model' : 'Resume download'}
+          {availability === 'downloading' ? 'Resume download' : 'Download model'}
         </button>
         {#if hasStructuredFallback}
           <button type="button" class="btn" onclick={onUseFallback}>

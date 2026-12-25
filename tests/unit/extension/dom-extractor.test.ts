@@ -113,4 +113,19 @@ describe('extractRecipeFromDocument', () => {
       'https://example.com/banana-bread.jpg',
     );
   });
+
+  it('extracts plain unloaded <img src> when currentSrc is empty and preserves block boundaries on minified HTML', () => {
+    const doc = parseHtml(
+      '<!doctype html><html><head><title>Soup</title></head><body><article><h1>Tomato Soup</h1><p>Simmer tomatoes.</p><p>Blend until smooth.</p><img src="/plain-soup.jpg" width="640" height="480"></article></body></html>',
+    );
+    const img = doc.querySelector('img')!;
+    Object.defineProperty(img, 'currentSrc', { value: '', configurable: true });
+
+    const scraped = extractRecipeFromDocument(doc, 'https://example.com/soup');
+
+    expect(scraped.imageCandidates).toEqual([
+      'https://example.com/plain-soup.jpg',
+    ]);
+    expect(scraped.pageText).toBe('Tomato Soup\nSimmer tomatoes.\nBlend until smooth.');
+  });
 });

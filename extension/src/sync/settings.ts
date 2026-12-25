@@ -50,9 +50,7 @@ export async function loadMizeOrigin(): Promise<string> {
 export async function saveMizeOrigin(raw: string): Promise<string> {
   const normalized = normalizeMizeOrigin(raw);
   if (!normalized) {
-    throw new Error(
-      'Enter an https:// URL (or http://localhost for local development).',
-    );
+    throw new Error('Use an https:// or localhost URL.');
   }
   const storage = getStorageLocal();
   if (storage) {

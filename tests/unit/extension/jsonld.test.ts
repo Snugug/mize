@@ -114,4 +114,36 @@ describe('extractJsonLdRecipe', () => {
     expect(result.hint).toBeNull();
     expect(result.images).toEqual([]);
   });
+
+  it('recurses into nested HowToStep.itemListElement inside HowToSection', () => {
+    const nested = JSON.stringify({
+      '@context': 'https://schema.org',
+      '@type': 'Recipe',
+      name: 'Nested Steps Tart',
+      recipeIngredient: ['1 cup flour'],
+      recipeInstructions: [
+        {
+          '@type': 'HowToSection',
+          name: 'Crust',
+          itemListElement: [
+            {
+              '@type': 'HowToStep',
+              name: 'Mix crust',
+              itemListElement: [
+                { '@type': 'HowToDirection', text: 'Pulse flour and butter.' },
+                { '@type': 'HowToTip', text: 'Keep butter cold.' },
+              ],
+            },
+          ],
+        },
+      ],
+    });
+    const result = extractJsonLdRecipe([nested], 'https://example.com/tart');
+    expect(result.hint?.instructions).toEqual([
+      {
+        section: 'Crust',
+        steps: ['Pulse flour and butter.', 'Keep butter cold.'],
+      },
+    ]);
+  });
 });

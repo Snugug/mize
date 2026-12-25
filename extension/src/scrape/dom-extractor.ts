@@ -130,6 +130,18 @@ function pickBestSrcsetUrl(srcset: string | null): string | null {
   return bestUrl;
 }
 
+const BLOCK_TAG_SELECTOR =
+  'h1, h2, h3, h4, h5, h6, p, div, li, tr, br, section, article, blockquote, dt, dd';
+
+function firstNonEmpty(...values: Array<string | null | undefined>): string | null {
+  for (const val of values) {
+    if (typeof val === 'string' && val.trim().length > 0) {
+      return val.trim();
+    }
+  }
+  return null;
+}
+
 function collectImageCandidates(
   doc: Document,
   pageUrl: string,
@@ -142,6 +154,7 @@ function collectImageCandidates(
     if (!raw || out.length >= MAX_IMAGE_CANDIDATES) return;
     const resolved = resolveHttpUrl(raw, pageUrl);
     if (!resolved || seen.has(resolved)) return;
+    if (/\.svg(?:\?|$)/i.test(resolved)) return;
     if (checkHeuristics && BAD_IMAGE_RE.test(resolved)) return;
     seen.add(resolved);
     out.push(resolved);
@@ -165,12 +178,13 @@ function collectImageCandidates(
       const clsAndAlt = `${img.className} ${img.getAttribute('alt') ?? ''}`;
       if (BAD_IMAGE_RE.test(clsAndAlt)) continue;
 
-      const rawSrc =
-        img.getAttribute('data-lazy-src') ??
-        img.getAttribute('data-src') ??
-        pickBestSrcsetUrl(img.getAttribute('srcset')) ??
-        img.currentSrc ??
-        img.getAttribute('src');
+      const rawSrc = firstNonEmpty(
+        img.getAttribute('data-lazy-src'),
+        img.getAttribute('data-src'),
+        pickBestSrcsetUrl(img.getAttribute('srcset')),
+        img.currentSrc,
+        img.getAttribute('src'),
+      );
       if (!rawSrc) continue;
       const resolved = resolveHttpUrl(rawSrc, pageUrl);
       if (!resolved || BAD_IMAGE_RE.test(resolved)) continue;
@@ -199,8 +213,13 @@ function extractReadableText(doc: Document): string {
   for (const noise of clone.querySelectorAll(NOISE_SELECTORS)) {
     noise.remove();
   }
+  // Preserve block boundaries on detached clones (minified HTML lacks inter-tag newlines)
+  for (const block of clone.querySelectorAll(BLOCK_TAG_SELECTOR)) {
+    block.before(doc.createTextNode('\n'));
+    block.after(doc.createTextNode('\n'));
+  }
 
-  const raw = (clone as HTMLElement).innerText || clone.textContent || '';
+  const raw = clone.textContent || '';
   const cleaned = raw
     .replace(/\r\n?/g, '\n')
     .split('\n')

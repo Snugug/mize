@@ -11,11 +11,7 @@ import {
   downloadPromptModel,
   type PromptApiAvailability,
 } from '../ai/prompt-api';
-import {
-  mapStructuredFallback,
-  NotARecipeError,
-  PromptApiUnavailableError,
-} from '../ai/recipe-schema';
+import { mapStructuredFallback } from '../ai/recipe-schema';
 import {
   getActiveTab,
   isSupportedPageUrl,
@@ -32,6 +28,11 @@ import {
   withUpdatedGroup,
   type ExtensionDraft,
 } from './draft';
+import {
+  classifyPanelError,
+  extractHost,
+  isNotAllowedError,
+} from './errors';
 import { PhotoLoader } from './photo-loader.svelte';
 import { SyncSessionStore } from './sync-session.svelte';
 import { attachTabWatcher, type TabWatcherHandle } from './tab-watcher';
@@ -46,20 +47,11 @@ export type PanelView =
   | 'not-a-recipe'
   | 'error';
 
-function extractHost(url: string): string {
-  try {
-    return new URL(url).hostname.replace(/^www\./, '');
-  } catch {
-    return '';
-  }
-}
-
 export class SidePanelController {
   view = $state<PanelView>('scraping');
   availability = $state<PromptApiAvailability>('available');
   downloadPercent = $state<number | null>(null);
   downloading = $state(false);
-  needsDownloadGesture = $state(false);
   errorMessage = $state('');
 
   tabHost = $state('');
@@ -69,6 +61,7 @@ export class SidePanelController {
   scraped = $state<ScrapedPage | null>(null);
   draft = $state<ExtensionDraft | null>(null);
   downloaded = $state(false);
+  exporting = $state(false);
 
   photo = new PhotoLoader();
   sync = new SyncSessionStore();
@@ -76,6 +69,7 @@ export class SidePanelController {
   private tabWatcher: TabWatcherHandle | undefined;
   private activeAbort: AbortController | undefined;
   private runSeq = 0;
+  private disposed = false;
   private downloadResetTimer: ReturnType<typeof setTimeout> | undefined;
   private onPageHideRef: (() => void) | undefined;
 
@@ -85,16 +79,37 @@ export class SidePanelController {
   }
 
   get canExport(): boolean {
-    return Boolean(this.draft && this.draft.name.trim().length > 0);
+    return Boolean(
+      this.draft &&
+        this.draft.name.trim().length > 0 &&
+        !this.photo.loading &&
+        !this.exporting,
+    );
   }
 
   async init(): Promise<void> {
     await this.sync.loadSettings();
-    this.tabWatcher = await attachTabWatcher((url) => {
-      if (url !== this.tabUrl && this.draft) {
+    if (this.disposed) return;
+
+    const watcher = await attachTabWatcher((url) => {
+      if (this.disposed || url === this.tabUrl) return;
+      if (this.draft) {
         this.tabChanged = true;
+      } else if (
+        isSupportedPageUrl(url) &&
+        this.view !== 'scraping' &&
+        this.view !== 'grouping' &&
+        !this.downloading
+      ) {
+        void this.scrapeAndGroup();
       }
     });
+    if (this.disposed) {
+      watcher.dispose();
+      return;
+    }
+    this.tabWatcher = watcher;
+
     if (typeof window !== 'undefined') {
       this.onPageHideRef = () => this.dispose();
       window.addEventListener('pagehide', this.onPageHideRef);
@@ -103,6 +118,7 @@ export class SidePanelController {
   }
 
   dispose(): void {
+    this.disposed = true;
     this.activeAbort?.abort();
     this.sync.stop();
     this.photo.dispose();
@@ -126,6 +142,7 @@ export class SidePanelController {
   }
 
   async scrapeAndGroup(): Promise<void> {
+    if (this.disposed) return;
     const seq = ++this.runSeq;
     this.activeAbort?.abort();
     const ac = new AbortController();
@@ -138,7 +155,7 @@ export class SidePanelController {
 
     try {
       const tab = await getActiveTab(this.tabWatcher?.getWindowId());
-      if (seq !== this.runSeq || ac.signal.aborted) return;
+      if (this.disposed || seq !== this.runSeq || ac.signal.aborted) return;
 
       if (tab?.windowId !== undefined && this.tabWatcher?.getWindowId() === undefined) {
         this.tabWatcher?.setWindowId(tab.windowId);
@@ -151,13 +168,13 @@ export class SidePanelController {
       }
 
       const scraped = await scrapeActiveTab(tab.id, tab.url);
-      if (seq !== this.runSeq || ac.signal.aborted) return;
+      if (this.disposed || seq !== this.runSeq || ac.signal.aborted) return;
 
       this.scraped = scraped;
       this.tabHost = scraped.originHost || this.tabHost;
 
       const avail = await checkPromptApiAvailability();
-      if (seq !== this.runSeq || ac.signal.aborted) return;
+      if (this.disposed || seq !== this.runSeq || ac.signal.aborted) return;
       this.availability = avail;
 
       if (avail === 'unavailable' || avail === 'unsupported') {
@@ -167,7 +184,6 @@ export class SidePanelController {
       if (avail === 'downloadable' || avail === 'downloading') {
         this.view = 'model-download';
         this.downloadPercent = null;
-        this.needsDownloadGesture = avail === 'downloadable';
         if (avail === 'downloading') {
           void this.startModelDownload();
         }
@@ -176,19 +192,19 @@ export class SidePanelController {
 
       await this.runGrouping(scraped, seq, ac.signal);
     } catch (err) {
-      if (seq !== this.runSeq || ac.signal.aborted) return;
+      if (this.disposed || seq !== this.runSeq || ac.signal.aborted) return;
       this.handleFailure(err);
     }
   }
 
   async startModelDownload(): Promise<void> {
+    if (this.disposed) return;
     const seq = this.runSeq;
     this.activeAbort?.abort();
     const ac = new AbortController();
     this.activeAbort = ac;
 
     this.downloading = true;
-    this.needsDownloadGesture = false;
     this.errorMessage = '';
     this.view = 'model-download';
 
@@ -196,10 +212,10 @@ export class SidePanelController {
       await downloadPromptModel({
         signal: ac.signal,
         onProgress: (pct) => {
-          if (seq === this.runSeq) this.downloadPercent = pct;
+          if (!this.disposed && seq === this.runSeq) this.downloadPercent = pct;
         },
       });
-      if (seq !== this.runSeq || ac.signal.aborted) return;
+      if (this.disposed || seq !== this.runSeq || ac.signal.aborted) return;
       this.downloading = false;
       this.availability = 'available';
       if (this.scraped) {
@@ -208,10 +224,9 @@ export class SidePanelController {
         await this.scrapeAndGroup();
       }
     } catch (err) {
-      if (seq !== this.runSeq || ac.signal.aborted) return;
+      if (this.disposed || seq !== this.runSeq || ac.signal.aborted) return;
       this.downloading = false;
-      if (err instanceof DOMException && err.name === 'NotAllowedError') {
-        this.needsDownloadGesture = true;
+      if (isNotAllowedError(err)) {
         this.view = 'model-download';
         return;
       }
@@ -238,10 +253,10 @@ export class SidePanelController {
     const fields = await groupScrapedRecipe(scraped, {
       signal,
       onDownloadProgress: (pct) => {
-        if (seq === this.runSeq) this.downloadPercent = pct;
+        if (!this.disposed && seq === this.runSeq) this.downloadPercent = pct;
       },
     });
-    if (seq !== this.runSeq || signal.aborted) return;
+    if (this.disposed || seq !== this.runSeq || signal.aborted) return;
     this.applyImportedFields(fields, scraped.imageCandidates);
   }
 
@@ -255,22 +270,9 @@ export class SidePanelController {
   }
 
   private handleFailure(err: unknown): void {
-    if (err instanceof UnsupportedPageError) {
-      this.view = 'unsupported-page';
-      this.errorMessage = err.message;
-    } else if (err instanceof PromptApiUnavailableError) {
-      this.view = 'model-unavailable';
-      this.errorMessage = err.message;
-    } else if (err instanceof NotARecipeError) {
-      this.view = 'not-a-recipe';
-      this.errorMessage = err.message;
-    } else {
-      this.view = 'error';
-      this.errorMessage =
-        err instanceof Error && err.message
-          ? err.message
-          : 'Could not clip this recipe.';
-    }
+    const classified = classifyPanelError(err);
+    this.view = classified.view;
+    this.errorMessage = classified.message;
   }
 
   updateDraftField<K extends keyof ExtensionDraft>(
@@ -300,8 +302,12 @@ export class SidePanelController {
     recipe: RecipeRecord;
     image?: ImageRecord;
   } | null> {
-    if (!this.draft || !this.canExport) return null;
+    if (!this.draft || this.draft.name.trim().length === 0) return null;
+    const seq = this.runSeq;
     const image = await this.photo.ensureReady();
+    if (this.disposed || seq !== this.runSeq || this.view !== 'editing' || !this.draft) {
+      return null;
+    }
     const snapshot = $state.snapshot(this.draft);
     const { recipe, updatedAt } = buildRecipeRecord(snapshot, image?.hash);
     this.draft = { ...this.draft, lastUpdatedAt: updatedAt };
@@ -309,19 +315,35 @@ export class SidePanelController {
   }
 
   async downloadRecipe(): Promise<void> {
-    const payload = await this.prepareExportPayload();
-    if (!payload) return;
-    await downloadMizeRecipeFile(payload.recipe, payload.image);
-    this.downloaded = true;
-    clearTimeout(this.downloadResetTimer);
-    this.downloadResetTimer = setTimeout(() => {
-      this.downloaded = false;
-    }, 2200);
+    if (this.exporting) return;
+    this.exporting = true;
+    try {
+      const payload = await this.prepareExportPayload();
+      if (!payload) return;
+      await downloadMizeRecipeFile(payload.recipe, payload.image);
+      this.downloaded = true;
+      clearTimeout(this.downloadResetTimer);
+      this.downloadResetTimer = setTimeout(() => {
+        this.downloaded = false;
+      }, 2200);
+    } catch (err) {
+      if (!this.disposed) this.handleFailure(err);
+    } finally {
+      this.exporting = false;
+    }
   }
 
   async openSync(): Promise<void> {
-    const payload = await this.prepareExportPayload();
-    if (!payload) return;
-    this.sync.start(payload.recipe, payload.image);
+    if (this.exporting) return;
+    this.exporting = true;
+    try {
+      const payload = await this.prepareExportPayload();
+      if (!payload) return;
+      this.sync.start(payload.recipe, payload.image);
+    } catch (err) {
+      if (!this.disposed) this.handleFailure(err);
+    } finally {
+      this.exporting = false;
+    }
   }
 }

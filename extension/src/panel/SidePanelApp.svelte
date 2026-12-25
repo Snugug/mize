@@ -25,27 +25,29 @@
 </script>
 
 <div class="ext-shell">
-  <PanelHeader
-    host={ctrl.tabHost}
-    {busy}
-    mizeOrigin={ctrl.sync.mizeOrigin}
-    onRescrape={() => void ctrl.scrapeAndGroup()}
-    onSaveOrigin={(raw) => ctrl.sync.updateOrigin(raw)}
-    onResetOrigin={() => ctrl.sync.resetOrigin()}
-  />
+  <div class="header-anchor">
+    <PanelHeader
+      host={ctrl.tabHost}
+      {busy}
+      mizeOrigin={ctrl.sync.mizeOrigin}
+      onRescrape={() => void ctrl.scrapeAndGroup()}
+      onSaveOrigin={(raw) => ctrl.sync.updateOrigin(raw)}
+      onResetOrigin={() => ctrl.sync.resetOrigin()}
+    />
 
-  {#if ctrl.tabChanged && ctrl.view === 'editing'}
-    <div class="tab-banner" role="status">
-      <span class="tab-banner-label">New page detected</span>
-      <button
-        type="button"
-        class="btn btn-sm btn-primary"
-        onclick={() => void ctrl.scrapeAndGroup()}
-      >
-        Scrape
-      </button>
-    </div>
-  {/if}
+    {#if ctrl.tabChanged && ctrl.view === 'editing'}
+      <div class="tab-banner" role="status">
+        <span class="tab-banner-label">New page</span>
+        <button
+          type="button"
+          class="btn btn-sm btn-primary"
+          onclick={() => void ctrl.scrapeAndGroup()}
+        >
+          Scrape
+        </button>
+      </div>
+    {/if}
+  </div>
 
   <main class="ext-main">
     {#if ctrl.view === 'editing' && ctrl.draft}
@@ -72,10 +74,10 @@
     {:else}
       <StatusPanel
         view={ctrl.view}
+        availability={ctrl.availability}
         errorMessage={ctrl.errorMessage}
         downloadPercent={ctrl.downloadPercent}
         downloading={ctrl.downloading}
-        needsDownloadGesture={ctrl.needsDownloadGesture}
         hasStructuredFallback={ctrl.hasStructuredFallback}
         onCancel={() => ctrl.cancelActive()}
         onRetry={() => void ctrl.scrapeAndGroup()}
@@ -111,12 +113,23 @@
     background: var(--bg);
   }
 
+  .header-anchor {
+    position: sticky;
+    inset-block-start: 0;
+    z-index: 20;
+  }
+
   .ext-main {
     flex: 1 1 auto;
     min-inline-size: 0;
   }
 
+  /* Overlay bar so tab changes never shift editor layout */
   .tab-banner {
+    position: absolute;
+    inset-block-start: 100%;
+    inset-inline: 0;
+    z-index: 25;
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -124,11 +137,41 @@
     padding: 0.45rem 0.75rem;
     background: var(--accent-soft);
     border-block-end: 1.5px solid var(--accent);
+    box-shadow: var(--shadow-sm);
     font-size: 0.84rem;
     font-weight: var(--font-body-bold-weight);
   }
 
   .tab-banner-label {
     color: var(--ink);
+  }
+
+  /* Compiled Svelte :global() overrides keeping GroupEditor & GroupTimeControls crisp at 320px */
+  .ext-shell :global(.step-card-head) {
+    padding: 0.55rem 0.7rem;
+    gap: 0.45rem;
+  }
+
+  .ext-shell :global(.card-col) {
+    padding: 0.7rem;
+  }
+
+  .ext-shell :global(.step-spec-strip .spec-cell) {
+    padding: 0.4rem 0.45rem;
+    gap: 0.15rem;
+    min-inline-size: 0;
+  }
+
+  .ext-shell :global(.step-spec-strip .spec-head) {
+    gap: 0.3rem;
+  }
+
+  .ext-shell :global(.step-spec-strip .spec-label) {
+    font-size: 0.66rem;
+    letter-spacing: 0.04em;
+  }
+
+  .ext-shell :global(.step-spec-strip .spec-input) {
+    font-size: 0.9rem;
   }
 </style>

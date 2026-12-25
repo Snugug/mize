@@ -83,4 +83,15 @@ describe('fetchDishImage', () => {
       fetchDishImage('https://example.com/huge.png', { fetchImpl: fetchBig }),
     ).rejects.toThrow(/too large/i);
   });
+
+  it('rejects non-http(s) image URLs before fetching', async () => {
+    const fetchImpl = vi.fn<typeof fetch>();
+    await expect(
+      fetchDishImage('file:///etc/passwd', { fetchImpl }),
+    ).rejects.toThrow(/unsupported/i);
+    await expect(
+      fetchDishImage('javascript:alert(1)', { fetchImpl }),
+    ).rejects.toThrow(/unsupported/i);
+    expect(fetchImpl).not.toHaveBeenCalled();
+  });
 });

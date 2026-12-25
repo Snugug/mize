@@ -23,7 +23,7 @@ const server = http.createServer(async (req, res) => {
   const relPath = urlPath === '/' ? 'sidepanel.html' : urlPath.replace(/^\/+/, '');
   const resolved = path.resolve(ROOT, relPath);
 
-  if (!resolved.startsWith(ROOT)) {
+  if (resolved !== ROOT && !resolved.startsWith(ROOT + path.sep)) {
     res.writeHead(403).end('Forbidden');
     return;
   }

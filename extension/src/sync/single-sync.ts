@@ -122,8 +122,9 @@ export function createSingleRecipeSyncHost(
 
   const fail = (error: string): void => {
     if (stopped) return;
-    cleanup();
     emit('failed', error);
+    stopped = true;
+    cleanup();
   };
 
   const expectPeer = (): void => {
@@ -170,8 +171,9 @@ export function createSingleRecipeSyncHost(
         });
 
         if (stopped) return;
-        cleanup();
         emit('done');
+        stopped = true;
+        cleanup();
       } catch (error) {
         if (stopped) return;
         if (error instanceof Unverified) fail(UNPROVEN);

@@ -152,8 +152,8 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    inline-size: 2.1rem;
-    block-size: 2.1rem;
+    inline-size: 2.5rem;
+    block-size: 2.5rem;
     padding: 0;
     border: 1.5px solid transparent;
     border-radius: var(--radius-md);

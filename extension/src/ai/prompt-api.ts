@@ -100,6 +100,7 @@ async function fitPromptToQuota(
   session: LanguageModelSession,
   initialPrompt: string,
   schema: Record<string, unknown>,
+  signal?: AbortSignal,
   shrinkPrompt?: (ratio: number) => string,
 ): Promise<{ prompt: string; ratio: number }> {
   if (
@@ -118,9 +119,16 @@ async function fitPromptToQuota(
   let ratio = 1;
 
   for (let attempt = 0; attempt < 3; attempt++) {
-    const usage = await session.measureInputUsage(current, {
-      responseConstraint: schema,
-    });
+    let usage: number;
+    try {
+      usage = await session.measureInputUsage(current, {
+        responseConstraint: schema,
+        signal,
+      });
+    } catch (err) {
+      if (signal?.aborted) throw err;
+      return { prompt: current, ratio };
+    }
     if (usage <= remaining) return { prompt: current, ratio };
     ratio *= Math.max(0.35, (remaining / usage) * 0.85);
     const next = shrinkPrompt(ratio);
@@ -156,6 +164,7 @@ export async function runStructuredPrompt(
       session,
       args.userPrompt,
       args.schema,
+      args.signal,
       args.shrinkPrompt,
     );
     try {

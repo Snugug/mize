@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { onDestroy } from 'svelte';
   import Icon from '$components/ui/Icon.svelte';
   import { formatCode } from '$lib/sync/code';
   import type { SingleSyncState } from '../../sync/single-sync';
@@ -24,6 +25,14 @@
     } else if (!open && dialogEl.open) {
       dialogEl.close();
     }
+    if (!open) {
+      clearTimeout(copyTimer);
+      copied = false;
+    }
+  });
+
+  onDestroy(() => {
+    clearTimeout(copyTimer);
   });
 
   function handleCancel(e: Event): void {
@@ -71,11 +80,11 @@
       </button>
     </header>
 
-    <div class="sync-body" aria-live="polite">
+    <div class="sync-body">
       <p class="recipe-label" title={recipeName}>{recipeName}</p>
 
       {#if !syncState || syncState.phase === 'preparing'}
-        <p class="sync-status">Starting sync…</p>
+        <p class="sync-status" aria-live="polite">Starting sync…</p>
       {:else if syncState.phase === 'waiting'}
         <div class="qr-box" data-sync-url={syncState.deepLink}>
           <div class="qr-frame">{@html syncState.qrSvg}</div>
@@ -97,16 +106,16 @@
           </p>
         </div>
       {:else if syncState.phase === 'connecting'}
-        <p class="sync-status">Connecting…</p>
+        <p class="sync-status" aria-live="polite">Connecting…</p>
       {:else if syncState.phase === 'syncing'}
-        <p class="sync-status">Sending recipe…</p>
+        <p class="sync-status" aria-live="polite">Sending recipe…</p>
       {:else if syncState.phase === 'done'}
-        <p class="sync-ok">Recipe synced.</p>
+        <p class="sync-ok" aria-live="polite">Recipe synced.</p>
         <button type="button" class="btn btn-primary btn-sm" onclick={onClose}>
           Done
         </button>
       {:else}
-        <p class="sync-err">{syncState.error}</p>
+        <p class="sync-err" aria-live="polite">{syncState.error}</p>
         <button type="button" class="btn btn-primary btn-sm" onclick={onRetry}>
           Retry
         </button>
@@ -143,8 +152,8 @@
   }
 
   .close-btn {
-    min-inline-size: 2.2rem;
-    min-block-size: 2.2rem;
+    min-inline-size: 2.5rem;
+    min-block-size: 2.5rem;
   }
 
   .sync-body {
