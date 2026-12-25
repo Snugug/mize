@@ -232,10 +232,53 @@ for (const viewport of [
     await installExtensionMocks(page);
     await page.goto('/sidepanel.html');
 
-    // Opens in idle state without auto-scraping
-    const startBtn = page.getByRole('button', { name: 'Start' });
+    // Opens in idle state: single vertically & horizontally centered "Download Recipe" button, zero auto-scrapes
+    const startBtn = page
+      .getByRole('main')
+      .getByRole('button', { name: 'Download Recipe' });
     await expect(startBtn).toBeVisible();
+    await expect(page.locator('.status-card')).toHaveCount(0);
     await expect(page.getByRole('banner')).toContainText('kitchen.example.com');
+
+    // Verify centered inside <main>
+    const mainBox = await page.getByRole('main').boundingBox();
+    const btnBox = await startBtn.boundingBox();
+    expect(btnBox!.x + btnBox!.width / 2).toBeCloseTo(
+      mainBox!.x + mainBox!.width / 2,
+      0,
+    );
+    expect(btnBox!.y + btnBox!.height / 2).toBeCloseTo(
+      mainBox!.y + mainBox!.height / 2,
+      0,
+    );
+
+    // Header also renders the composite icon button with unique SVG mask ID
+    const headerAction = page
+      .getByRole('banner')
+      .getByRole('button', { name: 'Download Recipe' });
+    await expect(headerAction).toBeVisible();
+    const maskIds = await page.evaluate(() =>
+      Array.from(document.querySelectorAll('mask[id]'), (el) => el.id),
+    );
+    expect(maskIds.length).toBeGreaterThanOrEqual(2);
+    expect(new Set(maskIds).size).toBe(maskIds.length);
+
+    // Switch between all 3 composite icons live with zero layout shift on the main button
+    for (const label of [
+      'Book + Attach File icon',
+      'Book + Content Cut icon',
+      'Book + Download icon',
+    ]) {
+      await page.getByRole('button', { name: label }).click();
+      await expect(page.getByRole('button', { name: label })).toHaveAttribute(
+        'aria-pressed',
+        'true',
+      );
+      const afterBox = await startBtn.boundingBox();
+      expect(afterBox?.width).toBeCloseTo(btnBox?.width ?? 0, 1);
+      expect(afterBox?.y).toBeCloseTo(btnBox?.y ?? 0, 1);
+    }
+
     const callsBeforeStart = await page.evaluate(
       () =>
         (window as unknown as { __mizeTest: { getScrapeCalls: () => number } })
@@ -243,7 +286,7 @@ for (const viewport of [
     );
     expect(callsBeforeStart).toBe(0);
 
-    // Click Start to scrape & group
+    // Click Download Recipe to scrape & group
     await startBtn.click();
 
     const titleInput = page.getByLabel('Title', { exact: true });
@@ -251,8 +294,8 @@ for (const viewport of [
     const dishImg = page.locator('.photo-img');
     await expect(dishImg).toBeVisible();
 
-    // Header now has a single compact Start button (no overlay banner)
-    await expect(page.getByRole('banner').getByRole('button', { name: 'Start' })).toBeVisible();
+    // Header icon button remains visible in editor (no overlay banner)
+    await expect(headerAction).toBeVisible();
     await expect(page.locator('.tab-banner')).toHaveCount(0);
 
     // Zero horizontal overflow at narrow viewport
@@ -420,12 +463,14 @@ test('generation can be aborted via Stop and slow photo switch only shows Prepar
   });
 
   await page.goto('/sidepanel.html');
-  await page.getByRole('button', { name: 'Start' }).click();
+  await page.getByRole('main').getByRole('button', { name: 'Download Recipe' }).click();
   await expect(page.getByRole('heading', { name: 'Grouping recipe…' })).toBeVisible();
 
   // Click Stop -> aborts active Prompt API generation and returns cleanly to idle
   await page.getByRole('button', { name: 'Stop' }).click();
-  await expect(page.getByRole('button', { name: 'Start' })).toBeVisible();
+  await expect(
+    page.getByRole('main').getByRole('button', { name: 'Download Recipe' }),
+  ).toBeVisible();
   const aborted = await page.evaluate(
     () =>
       (window as unknown as { __mizeTest: { wasPromptAborted: () => boolean } })
@@ -433,8 +478,8 @@ test('generation can be aborted via Stop and slow photo switch only shows Prepar
   );
   expect(aborted).toBe(true);
 
-  // Second Start succeeds into editor
-  await page.getByRole('button', { name: 'Start' }).click();
+  // Second click succeeds into editor
+  await page.getByRole('main').getByRole('button', { name: 'Download Recipe' }).click();
   await expect(page.getByLabel('Title', { exact: true })).toHaveValue(
     'Miso Butter Pasta',
   );
@@ -477,7 +522,7 @@ test('inputs, URLs, and model download percentage never inherit OpenType frac or
   });
 
   await page.goto('/sidepanel.html');
-  await page.getByRole('button', { name: 'Start' }).click();
+  await page.getByRole('main').getByRole('button', { name: 'Download Recipe' }).click();
   await page.getByRole('button', { name: 'Download model' }).click();
 
   const pctEl = page.locator('.status-meta');
@@ -501,7 +546,7 @@ test('inputs, URLs, and model download percentage never inherit OpenType frac or
 
   // Verify Yield, Ingredients, and Source URL inputs never receive `frac`
   await page.getByRole('button', { name: 'Stop' }).click();
-  await page.getByRole('button', { name: 'Start' }).click();
+  await page.getByRole('main').getByRole('button', { name: 'Download Recipe' }).click();
   await page.getByRole('button', { name: 'Import ungrouped' }).click();
   await expect(page.getByLabel('Yield')).toBeVisible();
 

@@ -1,12 +1,22 @@
 <script lang="ts">
+  import Icon from '$components/ui/Icon.svelte';
+  import type { RecipeIconName } from '$components/ui/composite-icons';
+
   interface Props {
     host: string;
-    showStart: boolean;
-    highlightStart: boolean;
-    onStart: () => void;
+    recipeIcon: RecipeIconName;
+    busy: boolean;
+    highlightAction: boolean;
+    onDownloadRecipe: () => void;
   }
 
-  const { host, showStart, highlightStart, onStart }: Props = $props();
+  const {
+    host,
+    recipeIcon,
+    busy,
+    highlightAction,
+    onDownloadRecipe,
+  }: Props = $props();
 </script>
 
 <header class="panel-header on-dark">
@@ -19,15 +29,16 @@
       {/if}
     </div>
 
-    {#if showStart}
-      <button
-        type="button"
-        class={['hdr-start', highlightStart && 'is-highlighted']}
-        onclick={onStart}
-      >
-        Start
-      </button>
-    {/if}
+    <button
+      type="button"
+      class={['hdr-action', highlightAction && 'is-highlighted']}
+      disabled={busy}
+      aria-label="Download Recipe"
+      title="Download Recipe"
+      onclick={onDownloadRecipe}
+    >
+      <Icon name={recipeIcon} size={22} />
+    </button>
   </div>
 </header>
 
@@ -45,7 +56,7 @@
     justify-content: space-between;
     gap: 0.5rem;
     min-block-size: 3.1rem;
-    padding: 0.45rem 0.75rem;
+    padding: 0.35rem 0.75rem;
   }
 
   .brand {
@@ -87,36 +98,41 @@
     min-inline-size: 0;
   }
 
-  .hdr-start {
+  .hdr-action {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    block-size: 2.15rem;
-    padding: 0 0.75rem;
-    border: 1.5px solid var(--spine-border);
+    inline-size: 2.5rem;
+    block-size: 2.5rem;
+    padding: 0;
+    border: 1.5px solid transparent;
     border-radius: var(--radius-md);
-    background: var(--spine-surface);
+    background: transparent;
     color: var(--spine-ink);
-    font-size: 0.82rem;
-    font-weight: var(--font-body-bold-weight);
     flex-shrink: 0;
     transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
   }
 
-  .hdr-start:hover {
+  .hdr-action:hover:not(:disabled) {
+    background: var(--spine-surface);
     border-color: var(--spine-gold);
     color: var(--spine-gold-bright);
   }
 
-  .hdr-start.is-highlighted {
+  .hdr-action.is-highlighted:not(:disabled) {
     background: var(--spine-gold);
     border-color: var(--spine-gold);
     color: var(--ink);
   }
 
-  .hdr-start.is-highlighted:hover {
+  .hdr-action.is-highlighted:hover:not(:disabled) {
     background: var(--spine-gold-bright);
     border-color: var(--spine-gold-bright);
     color: var(--ink);
+  }
+
+  .hdr-action:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
   }
 </style>

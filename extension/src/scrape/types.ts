@@ -31,7 +31,7 @@ export interface ScrapedPage {
 }
 
 export class UnsupportedPageError extends Error {
-  constructor(message = 'Open a recipe webpage to clip it into Mize.') {
+  constructor(message = 'Open a recipe webpage to download it into Mize.') {
     super(message);
     this.name = 'UnsupportedPageError';
   }

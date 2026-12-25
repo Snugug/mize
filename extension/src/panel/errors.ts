@@ -40,6 +40,6 @@ export function classifyPanelError(err: unknown): {
     message:
       err instanceof Error && err.message
         ? err.message
-        : 'Could not clip this recipe.',
+        : 'Could not download this recipe.',
   };
 }

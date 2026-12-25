@@ -55,7 +55,7 @@ export async function scrapeActiveTab(
 ): Promise<ScrapedPage> {
   if (!isSupportedPageUrl(url)) {
     throw new UnsupportedPageError(
-      'Open a recipe webpage (http/https) to clip it into Mize.',
+      'Open a recipe webpage (http/https) to download it into Mize.',
     );
   }
 
