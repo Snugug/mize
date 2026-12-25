@@ -16,24 +16,11 @@
   onDestroy(() => {
     ctrl.dispose();
   });
-
-  const busy = $derived(
-    ctrl.view === 'scraping' ||
-      ctrl.view === 'grouping' ||
-      ctrl.downloading,
-  );
 </script>
 
 <div class="ext-shell">
   <div class="header-anchor">
-    <PanelHeader
-      host={ctrl.tabHost}
-      {busy}
-      mizeOrigin={ctrl.sync.mizeOrigin}
-      onRescrape={() => void ctrl.scrapeAndGroup()}
-      onSaveOrigin={(raw) => ctrl.sync.updateOrigin(raw)}
-      onResetOrigin={() => ctrl.sync.resetOrigin()}
-    />
+    <PanelHeader host={ctrl.tabHost} />
 
     {#if ctrl.tabChanged && ctrl.view === 'editing'}
       <div class="tab-banner" role="status">

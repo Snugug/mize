@@ -95,7 +95,6 @@ async function installExtensionMocks(page: Page): Promise<void> {
       getCopiedText: () => copiedText,
     };
 
-    const storageData: Record<string, unknown> = {};
     const scrapedPayload = {
       url: 'https://kitchen.example.com/recipes/miso-butter-pasta',
       title: 'Miso Butter Pasta',
@@ -149,19 +148,6 @@ async function installExtensionMocks(page: Page): Promise<void> {
       },
       scripting: {
         executeScript: async () => [{ frameId: 0, result: scrapedPayload }],
-      },
-      storage: {
-        local: {
-          get: async () => ({ ...storageData }),
-          set: async (items: Record<string, unknown>) => {
-            Object.assign(storageData, items);
-          },
-          remove: async (keys: string | string[]) => {
-            for (const k of Array.isArray(keys) ? keys : [keys]) {
-              delete storageData[k];
-            }
-          },
-        },
       },
     };
 
@@ -250,35 +236,12 @@ for (const viewport of [
     );
     expect(overflow).toBeLessThanOrEqual(0);
 
-    // Semantic ARIA landmarks & H1 heading present
+    // Semantic ARIA landmarks & clean masthead (no reload or settings buttons)
     await expect(page.getByRole('banner')).toBeVisible();
     await expect(page.getByRole('heading', { level: 1, name: 'Mize' })).toBeVisible();
+    await expect(page.getByRole('banner').getByRole('button')).toHaveCount(0);
     await expect(page.getByRole('main')).toBeVisible();
     await expect(page.getByRole('contentinfo')).toBeVisible();
-
-    // Settings popover opens as overlay with zero shift on <main>, input width, or drawer height
-    const mainBoxBefore = await page.getByRole('main').boundingBox();
-    await page.getByRole('button', { name: 'Sync settings' }).click();
-    const originInput = page.getByLabel('Mize URL', { exact: true });
-    await expect(originInput).toBeVisible();
-    const mainBoxWithSettings = await page.getByRole('main').boundingBox();
-    expect(mainBoxWithSettings?.y).toBeCloseTo(mainBoxBefore?.y ?? 0, 1);
-
-    const inputWidthBefore = (await originInput.boundingBox())?.width ?? 0;
-    const popoverHeightBefore =
-      (await page.locator('#ext-settings-panel').boundingBox())?.height ?? 0;
-    await originInput.fill('http://example.com');
-    const inputWidthTyping = (await originInput.boundingBox())?.width ?? 0;
-    expect(inputWidthTyping).toBeCloseTo(inputWidthBefore, 1);
-
-    await page.getByRole('button', { name: 'Save' }).click();
-    await expect(page.locator('.settings-err')).toContainText('https://');
-    const popoverHeightError =
-      (await page.locator('#ext-settings-panel').boundingBox())?.height ?? 0;
-    expect(popoverHeightError).toBeCloseTo(popoverHeightBefore, 1);
-
-    await page.getByRole('button', { name: 'Sync settings' }).click();
-    await expect(originInput).toBeHidden();
 
     // Keyboard Tab traversal reaches interactive controls
     await page.keyboard.press('Tab');

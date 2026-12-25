@@ -89,7 +89,6 @@ export class SidePanelController {
   }
 
   async init(): Promise<void> {
-    await this.sync.loadSettings();
     if (this.disposed) return;
 
     const watcher = await attachTabWatcher((url) => {

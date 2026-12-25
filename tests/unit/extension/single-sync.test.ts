@@ -1,15 +1,10 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { buildIndex, readArchive } from '$lib/sync/archive';
 import type { ImageRecord, RecipeRecord } from '$lib/types';
 import {
-  DEFAULT_MIZE_ORIGIN,
-  loadMizeOrigin,
-  normalizeMizeOrigin,
-  saveMizeOrigin,
-} from '../../../extension/src/sync/settings';
-import {
   buildPushIndex,
   buildSingleRecipeDelta,
+  MIZE_ORIGIN,
 } from '../../../extension/src/sync/single-sync';
 
 const SAMPLE_IMAGE: ImageRecord = {
@@ -35,57 +30,11 @@ const SAMPLE_RECIPE: RecipeRecord = {
   groups: [],
 };
 
-describe('Mize origin settings', () => {
-  const originalChrome = globalThis.chrome;
-
-  afterEach(() => {
-    globalThis.chrome = originalChrome;
-  });
-
-  it('normalizes valid https and localhost origins and rejects unsafe URLs', () => {
-    expect(DEFAULT_MIZE_ORIGIN).toBe('https://mize.place');
-    expect(normalizeMizeOrigin('https://mize.place/sync/ABCD')).toBe(
-      'https://mize.place',
-    );
-    expect(normalizeMizeOrigin('https://mize-en-place.web.app/')).toBe(
-      'https://mize-en-place.web.app',
-    );
-    expect(normalizeMizeOrigin('http://localhost:5173/')).toBe(
-      'http://localhost:5173',
-    );
-    expect(normalizeMizeOrigin('http://127.0.0.1:4173/foo')).toBe(
-      'http://127.0.0.1:4173',
-    );
-    expect(normalizeMizeOrigin('http://example.com')).toBeNull();
-    expect(normalizeMizeOrigin('javascript:alert(1)')).toBeNull();
-    expect(normalizeMizeOrigin('')).toBeNull();
-  });
-
-  it('loads and persists mizeOrigin in chrome.storage.local with safe default fallback', async () => {
-    const store: Record<string, unknown> = {};
-    globalThis.chrome = {
-      storage: {
-        local: {
-          get: vi.fn(async () => ({ ...store })),
-          set: vi.fn(async (items: Record<string, unknown>) => {
-            Object.assign(store, items);
-          }),
-          remove: vi.fn(async () => {}),
-        },
-      },
-    } as unknown as typeof chrome;
-
-    expect(await loadMizeOrigin()).toBe('https://mize.place');
-    const saved = await saveMizeOrigin('http://localhost:5173/some/path');
-    expect(saved).toBe('http://localhost:5173');
-    expect(await loadMizeOrigin()).toBe('http://localhost:5173');
-
-    globalThis.chrome = undefined as unknown as typeof chrome;
-    expect(await loadMizeOrigin()).toBe('https://mize.place');
-  });
-});
-
 describe('single-recipe push sync helpers', () => {
+  it('targets https://mize.place exclusively', () => {
+    expect(MIZE_ORIGIN).toBe('https://mize.place');
+  });
+
   it('announces a push-only SyncIndex containing only the single recipe and image hash', () => {
     const raw = buildPushIndex(SAMPLE_RECIPE, SAMPLE_IMAGE);
     const parsed = JSON.parse(raw) as Record<string, unknown>;

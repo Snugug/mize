@@ -4,7 +4,7 @@
   "name": "Mize Recipe Clipper",
   "version": "0.1.0",
   "description": "Clip recipes from any webpage into Mize mise-en-place groups using on-device AI, then sync via QR code or download.",
-  "permissions": ["sidePanel", "tabs", "scripting", "storage"],
+  "permissions": ["sidePanel", "tabs", "scripting"],
   "host_permissions": ["<all_urls>"],
   "background": {
     "service_worker": "service-worker.js",

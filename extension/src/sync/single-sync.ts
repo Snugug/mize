@@ -20,8 +20,8 @@ import { check, prove } from '$lib/sync/secret';
 import type { Signal } from '$lib/sync/signal';
 import { Disconnected, exchange, Outdated, Unverified } from '$lib/sync/transfer';
 import type { ImageRecord, RecipeRecord, SyncIndex } from '$lib/types';
-import { DEFAULT_MIZE_ORIGIN, normalizeMizeOrigin } from './settings';
 
+export const MIZE_ORIGIN = 'https://mize.place';
 const REALM = 'recipes:';
 const EXPIRY_MS = 600_000;
 const INTERRUPTED = 'Sync interrupted before finishing.';
@@ -75,7 +75,6 @@ export async function buildSingleRecipeDelta(
 export interface SingleSyncHostOptions {
   recipe: RecipeRecord;
   image?: ImageRecord;
-  mizeOrigin?: string;
   onState: (state: SingleSyncState) => void;
 }
 
@@ -86,11 +85,8 @@ export interface SingleSyncHostHandle {
 export function createSingleRecipeSyncHost(
   opts: SingleSyncHostOptions,
 ): SingleSyncHostHandle {
-  const origin =
-    (opts.mizeOrigin ? normalizeMizeOrigin(opts.mizeOrigin) : null) ??
-    DEFAULT_MIZE_ORIGIN;
   const code = generateCode();
-  const deepLink = `${origin}/sync/${code}`;
+  const deepLink = `${MIZE_ORIGIN}/sync/${code}`;
   const qrSvg = renderQrSvg(deepLink);
 
   let signal: Signal | undefined;
