@@ -27,7 +27,6 @@
 <div class="ext-shell">
   <div class="header-anchor">
     <PanelHeader
-      host={ctrl.tabHost}
       {busy}
       highlightAction={ctrl.tabChanged}
       onDownloadRecipe={() => void ctrl.scrapeAndGroup()}

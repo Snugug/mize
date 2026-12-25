@@ -28,11 +28,7 @@ import {
   withUpdatedGroup,
   type ExtensionDraft,
 } from './draft';
-import {
-  classifyPanelError,
-  extractHost,
-  isNotAllowedError,
-} from './errors';
+import { classifyPanelError, isNotAllowedError } from './errors';
 import { PhotoLoader } from './photo-loader.svelte';
 import { SyncSessionStore, type ExportAction } from './sync-session.svelte';
 import { attachTabWatcher, type TabWatcherHandle } from './tab-watcher';
@@ -57,7 +53,6 @@ export class SidePanelController {
   downloading = $state(false);
   errorMessage = $state('');
 
-  tabHost = $state('');
   tabUrl = $state('');
   scrapedUrl = $state('');
   tabChanged = $state(false);
@@ -91,7 +86,6 @@ export class SidePanelController {
     const watcher = await attachTabWatcher((url) => {
       if (this.disposed) return;
       this.tabUrl = url;
-      this.tabHost = extractHost(url);
       this.tabChanged = Boolean(this.scrapedUrl && url !== this.scrapedUrl);
     });
     if (this.disposed) {
@@ -113,7 +107,6 @@ export class SidePanelController {
       this.tabWatcher.setWindowId(tab.windowId);
     }
     this.tabUrl = tab?.url ?? '';
-    this.tabHost = extractHost(this.tabUrl);
   }
 
   dispose(): void {
@@ -156,7 +149,6 @@ export class SidePanelController {
         this.tabWatcher?.setWindowId(tab.windowId);
       }
       this.tabUrl = tab?.url ?? '';
-      this.tabHost = extractHost(this.tabUrl);
 
       if (!tab?.id || !isSupportedPageUrl(tab.url)) {
         throw new UnsupportedPageError();
@@ -167,7 +159,6 @@ export class SidePanelController {
 
       this.scraped = scraped;
       this.scrapedUrl = scraped.url;
-      this.tabHost = scraped.originHost || this.tabHost;
 
       const avail = await checkPromptApiAvailability();
       if (this.disposed || seq !== this.runSeq || ac.signal.aborted) return;

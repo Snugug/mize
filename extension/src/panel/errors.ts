@@ -1,17 +1,9 @@
 /**
- * Pure side-panel error classification and host formatting helpers.
+ * Pure side-panel error classification helpers.
  */
 import { NotARecipeError, PromptApiUnavailableError } from '../ai/recipe-schema';
 import { UnsupportedPageError } from '../scrape/types';
 import type { PanelView } from './controller.svelte';
-
-export function extractHost(url: string): string {
-  try {
-    return new URL(url).hostname.replace(/^www\./, '');
-  } catch {
-    return '';
-  }
-}
 
 export function isNotAllowedError(err: unknown): boolean {
   return (

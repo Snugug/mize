@@ -238,7 +238,11 @@ for (const viewport of [
       .getByRole('button', { name: 'Download Recipe' });
     await expect(startBtn).toBeVisible();
     await expect(page.locator('.status-card')).toHaveCount(0);
-    await expect(page.getByRole('banner')).toContainText('kitchen.example.com');
+    await expect(page.getByRole('banner')).not.toContainText('kitchen.example.com');
+    const wordmarkFont = await page
+      .getByRole('heading', { level: 1, name: 'Mize' })
+      .evaluate((el) => getComputedStyle(el).fontFamily);
+    expect(wordmarkFont.toLowerCase()).toContain('grante');
 
     // Verify centered inside <main>
     const mainBox = await page.getByRole('main').boundingBox();
@@ -444,7 +448,7 @@ test('generation can be aborted via Stop and slow photo switch only shows Prepar
 
   await page.goto('/sidepanel.html');
   await page.getByRole('main').getByRole('button', { name: 'Download Recipe' }).click();
-  await expect(page.getByRole('heading', { name: 'Grouping recipe…' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Preparing recipe…' })).toBeVisible();
   await expect(page.locator('.status-card')).toHaveCount(0);
   await expect(page.locator('progress.loading-spinner')).toBeVisible();
 

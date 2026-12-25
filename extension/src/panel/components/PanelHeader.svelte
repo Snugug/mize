@@ -2,24 +2,17 @@
   import Icon from '$components/ui/Icon.svelte';
 
   interface Props {
-    host: string;
     busy: boolean;
     highlightAction: boolean;
     onDownloadRecipe: () => void;
   }
 
-  const { host, busy, highlightAction, onDownloadRecipe }: Props = $props();
+  const { busy, highlightAction, onDownloadRecipe }: Props = $props();
 </script>
 
 <header class="panel-header on-dark">
   <div class="header-row">
-    <div class="brand">
-      <span class="brand-mark" aria-hidden="true"></span>
-      <h1 class="wordmark">Mize</h1>
-      {#if host}
-        <span class="host-pill" title={host}>{host}</span>
-      {/if}
-    </div>
+    <h1 class="wordmark">Mize</h1>
 
     <button
       type="button"
@@ -32,6 +25,12 @@
       <Icon name="book-bookmark" size={22} />
     </button>
   </div>
+
+  <div class="header-tri-stripe" aria-hidden="true">
+    <span class="s1"></span>
+    <span class="s2"></span>
+    <span class="s3"></span>
+  </div>
 </header>
 
 <style>
@@ -39,7 +38,6 @@
     position: relative;
     background: var(--spine-bg);
     color: var(--spine-ink);
-    border-block-end: 2px solid var(--spine-orange);
   }
 
   .header-row {
@@ -47,47 +45,41 @@
     align-items: center;
     justify-content: space-between;
     gap: 0.5rem;
-    min-block-size: 3.1rem;
-    padding: 0.35rem 0.75rem;
-  }
-
-  .brand {
-    display: flex;
-    align-items: center;
-    gap: 0.45rem;
-    min-inline-size: 0;
-    flex: 1 1 auto;
-  }
-
-  .brand-mark {
-    inline-size: 0.75rem;
-    block-size: 1.25rem;
-    border-radius: 1px;
-    background: linear-gradient(
-      to bottom,
-      var(--spine-gold) 0 33%,
-      var(--spine-orange) 33% 66%,
-      var(--accent) 66% 100%
-    );
-    flex-shrink: 0;
+    min-block-size: calc(var(--mobile-nav-height) - 12px);
+    padding: 0.3rem 0.75rem;
   }
 
   .wordmark {
+    display: inline-block;
     font-family: var(--font-wordmark);
     font-weight: var(--font-wordmark-weight);
-    font-size: 1.05rem;
-    line-height: 1.2;
-    letter-spacing: 0.02em;
+    font-synthesis-weight: none;
+    font-variant-ligatures: common-ligatures;
+    font-feature-settings: var(--font-wordmark-features);
+    font-size: 2.25rem;
+    line-height: 0.85;
+    text-transform: uppercase;
+    color: var(--spine-ink);
+    transform: translateY(0.03em);
     flex-shrink: 0;
   }
 
-  .host-pill {
-    font-size: 0.75rem;
-    color: var(--spine-muted);
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    min-inline-size: 0;
+  .header-tri-stripe {
+    display: grid;
+    grid-template-rows: repeat(3, 4px);
+    block-size: 12px;
+  }
+
+  .header-tri-stripe .s1 {
+    background: var(--spine-roast);
+  }
+
+  .header-tri-stripe .s2 {
+    background: var(--spine-orange);
+  }
+
+  .header-tri-stripe .s3 {
+    background: var(--spine-gold);
   }
 
   .hdr-action {

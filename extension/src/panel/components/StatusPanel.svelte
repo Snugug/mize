@@ -35,7 +35,7 @@
   let statusHeadingEl = $state<HTMLHeadingElement | undefined>(undefined);
 
   const busyLabel = $derived(
-    view === 'scraping' ? 'Reading page…' : 'Grouping recipe…',
+    view === 'scraping' ? 'Reading page…' : 'Preparing recipe…',
   );
 
   async function focusStatusAfterAction(action: () => void): Promise<void> {
