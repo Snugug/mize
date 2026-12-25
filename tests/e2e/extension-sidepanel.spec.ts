@@ -368,6 +368,50 @@ for (const viewport of [
   });
 }
 
+test('model download percentage disables frac locally while keeping global fractions intact', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 380, height: 760 });
+  await installExtensionMocks(page);
+  await page.addInitScript(() => {
+    (window as unknown as Record<string, unknown>).LanguageModel = {
+      availability: async () => 'downloadable',
+      create: async (opts?: { monitor?: (m: EventTarget) => void }) => {
+        const monitor = new EventTarget();
+        opts?.monitor?.(monitor);
+        const ev = new Event('downloadprogress') as Event & {
+          loaded: number;
+          total: number;
+        };
+        Object.assign(ev, { loaded: 0.26, total: 1 });
+        monitor.dispatchEvent(ev);
+        // Keep download pending so progress UI stays visible for inspection
+        await new Promise(() => {});
+      },
+    };
+  });
+
+  await page.goto('/sidepanel.html');
+  await page.getByRole('button', { name: 'Download model' }).click();
+
+  const pctEl = page.locator('.progress-pct');
+  await expect(pctEl).toHaveText('26%');
+
+  const styles = await page.evaluate(() => {
+    const root = getComputedStyle(document.documentElement);
+    const pct = getComputedStyle(document.querySelector('.progress-pct')!);
+    return {
+      rootFeatures: root.fontFeatureSettings,
+      pctVariant: pct.fontVariantNumeric,
+      pctFeatures: pct.fontFeatureSettings,
+    };
+  });
+
+  expect(styles.rootFeatures).toContain('"frac"');
+  expect(styles.pctVariant).not.toContain('diagonal-fractions');
+  expect(styles.pctFeatures).toContain('"frac" 0');
+});
+
 test('built content-extract.js evaluates as a classic script returning ScrapedPage completion value', async ({
   page,
   request,

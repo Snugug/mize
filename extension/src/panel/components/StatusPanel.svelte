@@ -63,7 +63,7 @@
         value={downloadPercent ?? undefined}
         aria-label="AI model download progress"
       ></progress>
-      <p class="status-meta tabular">
+      <p class="status-meta tabular progress-pct">
         {downloadPercent !== null ? `${downloadPercent}%` : 'Preparing…'}
       </p>
       <button
@@ -164,6 +164,11 @@
     font-size: 0.88rem;
     color: var(--ink-muted);
     max-inline-size: 28ch;
+  }
+
+  .progress-pct {
+    font-variant-numeric: lining-nums tabular-nums;
+    font-feature-settings: 'lnum' 1, 'tnum' 1, 'frac' 0;
   }
 
   .status-actions {
