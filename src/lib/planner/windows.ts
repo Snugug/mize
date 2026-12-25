@@ -129,16 +129,16 @@ function sortEarlierDayTasks(tasks: PrepTask[]): PrepTask[] {
   const maxWaitByRecipe = new Map<string, number>();
   for (const t of tasks) {
     const wait = t.inactiveMinutes + t.restMinutes;
-    const prev = maxWaitByRecipe.get(t.recipeId) ?? 0;
-    if (wait > prev) maxWaitByRecipe.set(t.recipeId, wait);
+    const prev = maxWaitByRecipe.get(t.entryKey) ?? 0;
+    if (wait > prev) maxWaitByRecipe.set(t.entryKey, wait);
   }
   return [...tasks].sort((a, b) => {
-    const wa = maxWaitByRecipe.get(a.recipeId) ?? 0;
-    const wb = maxWaitByRecipe.get(b.recipeId) ?? 0;
+    const wa = maxWaitByRecipe.get(a.entryKey) ?? 0;
+    const wb = maxWaitByRecipe.get(b.entryKey) ?? 0;
     if (wa !== wb) return wb - wa;
     const nameCmp = a.recipeName.localeCompare(b.recipeName);
     if (nameCmp !== 0) return nameCmp;
-    const idCmp = a.recipeId.localeCompare(b.recipeId);
+    const idCmp = a.entryKey.localeCompare(b.entryKey);
     if (idCmp !== 0) return idCmp;
     return a.groupIndex - b.groupIndex;
   });
@@ -206,20 +206,20 @@ function buildEarlierDayWindows(dayOffset: number, tasks: PrepTask[]): PrepWindo
   const lastLongWaitIdxByRecipe = new Map<string, number>();
   for (const t of tasks) {
     if (t.inactiveMinutes + t.restMinutes >= 240) {
-      const prev = lastLongWaitIdxByRecipe.get(t.recipeId) ?? -1;
-      if (t.groupIndex > prev) lastLongWaitIdxByRecipe.set(t.recipeId, t.groupIndex);
+      const prev = lastLongWaitIdxByRecipe.get(t.entryKey) ?? -1;
+      if (t.groupIndex > prev) lastLongWaitIdxByRecipe.set(t.entryKey, t.groupIndex);
     }
   }
 
   const longWaits = sortEarlierDayTasks(
     tasks.filter((t) => {
-      const maxIdx = lastLongWaitIdxByRecipe.get(t.recipeId);
+      const maxIdx = lastLongWaitIdxByRecipe.get(t.entryKey);
       return maxIdx !== undefined && t.groupIndex <= maxIdx;
     }),
   );
   const prepAhead = sortEarlierDayTasks(
     tasks.filter((t) => {
-      const maxIdx = lastLongWaitIdxByRecipe.get(t.recipeId);
+      const maxIdx = lastLongWaitIdxByRecipe.get(t.entryKey);
       return maxIdx === undefined || t.groupIndex > maxIdx;
     }),
   );

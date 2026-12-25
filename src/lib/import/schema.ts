@@ -2,7 +2,7 @@
  * Gemini Helium recipe extraction prompt, strict required JSON responseSchema,
  * and intermediate types.
  */
-import type { Difficulty, RecipeGroup } from '$lib/types';
+import type { Difficulty, RecipeGroup, RecipeVariant } from '$lib/types';
 
 export interface ExtractedGroup {
   title: string;
@@ -30,6 +30,7 @@ export interface ImportedRecipeFields {
   difficulty: Difficulty;
   equipmentInput: string;
   groups: RecipeGroup[];
+  variants?: RecipeVariant[];
 }
 
 export const SYSTEM_INSTRUCTION = `Extract the provided recipe (from URL, text, and/or photos) into Mize's grouped mise-en-place format.

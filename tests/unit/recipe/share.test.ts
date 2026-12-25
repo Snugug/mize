@@ -130,6 +130,175 @@ describe('parseMizeRecipeFile', () => {
       'multiple recipes',
     );
   });
+
+  it('round-trips variants and optional steps while regenerating all IDs and pruning/re-anchoring orphans', async () => {
+    const recipeWithVariants: RecipeRecord = {
+      ...SAMPLE_RECIPE,
+      groups: [
+        {
+          ...SAMPLE_RECIPE.groups[0],
+          id: 'g-1',
+          ingredients: [
+            {
+              ...SAMPLE_RECIPE.groups[0].ingredients[0],
+              id: 'i-1',
+              alternatives: [
+                {
+                  id: 'alt-1',
+                  raw: '2 lb kale',
+                  amount: { min: 2 },
+                  unit: 'lb',
+                  name: 'kale',
+                  canonicalKey: 'kale',
+                  scalable: true,
+                },
+              ],
+            },
+          ],
+        },
+        {
+          id: 'g-2',
+          title: 'Optional Garlic Oil',
+          optional: true,
+          ingredients: [
+            {
+              id: 'i-2',
+              raw: '2 tbsp olive oil',
+              amount: { min: 2 },
+              unit: 'tbsp',
+              name: 'olive oil',
+              canonicalKey: 'olive oil',
+              scalable: true,
+            },
+          ],
+          procedure: 'Drizzle oil.',
+          times: {},
+        },
+      ],
+      variants: [
+        {
+          id: 'v-spicy',
+          name: 'Spicy',
+          equipment: ['Chili Mill'],
+          overrides: {
+            'g-1': {
+              title: 'Prep Spicy Spinach',
+              ingredients: [
+                {
+                  id: 'ov-i-1',
+                  raw: '1 tsp chili flakes',
+                  name: 'chili flakes',
+                  canonicalKey: 'chili flakes',
+                  scalable: true,
+                  alternatives: [
+                    {
+                      id: 'ov-alt-1',
+                      raw: '1 tsp aleppo pepper',
+                      name: 'aleppo pepper',
+                      canonicalKey: 'aleppo pepper',
+                      scalable: true,
+                    },
+                  ],
+                },
+              ],
+              procedure: 'Blanch with chili.',
+              times: {},
+              optional: true,
+            },
+            'g-orphan': {
+              title: 'Orphan Override',
+              ingredients: [],
+              procedure: 'Should be dropped.',
+              times: {},
+            },
+          },
+          skippedGroupIds: ['g-2', 'g-orphan-skip'],
+          insertedGroups: [
+            {
+              afterGroupId: null,
+              group: {
+                id: 'ins-lead',
+                title: 'Toast Spices',
+                ingredients: [
+                  {
+                    id: 'ins-i-1',
+                    raw: '1 tsp cumin',
+                    name: 'cumin',
+                    canonicalKey: 'cumin',
+                    scalable: true,
+                  },
+                ],
+                procedure: 'Toast in dry pan.',
+                times: {},
+                optional: true,
+              },
+            },
+            {
+              afterGroupId: 'g-1',
+              group: {
+                id: 'ins-mid',
+                title: 'Finish',
+                ingredients: [],
+                procedure: 'Stir.',
+                times: {},
+              },
+            },
+            {
+              afterGroupId: 'g-missing-anchor',
+              group: {
+                id: 'ins-orphan-anchor',
+                title: 'Re-anchored',
+                ingredients: [],
+                procedure: 'Serve.',
+                times: {},
+              },
+            },
+          ],
+        },
+      ],
+    };
+
+    const packed = await packSingleRecipe(recipeWithVariants);
+    const file = new File([packed], 'spinach-variants.mizerecipe', {
+      type: 'application/json',
+    });
+
+    const parsed = await parseMizeRecipeFile(file);
+    const [newG1, newG2] = parsed.fields.groups;
+    expect(newG1.id).not.toBe('g-1');
+    expect(newG2.id).not.toBe('g-2');
+    expect(newG2.optional).toBe(true);
+    expect(newG1.ingredients[0].id).not.toBe('i-1');
+    expect(newG1.ingredients[0].alternatives?.[0].id).not.toBe('alt-1');
+
+    expect(parsed.fields.variants).toHaveLength(1);
+    const v = parsed.fields.variants![0];
+    expect(v.id).not.toBe('v-spicy');
+    expect(v.name).toBe('Spicy');
+    expect(v.equipment).toEqual(['Chili Mill']);
+
+    // Overrides remapped to new base group ID and orphan dropped
+    expect(Object.keys(v.overrides)).toEqual([newG1.id]);
+    const ov = v.overrides[newG1.id];
+    expect(ov.optional).toBe(true);
+    expect(ov.ingredients[0].id).not.toBe('ov-i-1');
+    expect(ov.ingredients[0].alternatives?.[0].id).not.toBe('ov-alt-1');
+
+    // Skipped IDs remapped and orphan dropped
+    expect(v.skippedGroupIds).toEqual([newG2.id]);
+
+    // Inserted groups have fresh IDs and remapped / re-anchored afterGroupId
+    expect(v.insertedGroups).toHaveLength(3);
+    expect(v.insertedGroups[0].afterGroupId).toBeNull();
+    expect(v.insertedGroups[0].group.id).not.toBe('ins-lead');
+    expect(v.insertedGroups[0].group.optional).toBe(true);
+    expect(v.insertedGroups[0].group.ingredients[0].id).not.toBe('ins-i-1');
+    expect(v.insertedGroups[1].afterGroupId).toBe(newG1.id);
+    expect(v.insertedGroups[1].group.id).not.toBe('ins-mid');
+    // Orphaned non-null anchor re-anchored to last remapped base group
+    expect(v.insertedGroups[2].afterGroupId).toBe(newG2.id);
+    expect(v.insertedGroups[2].group.id).not.toBe('ins-orphan-anchor');
+  });
 });
 
 describe('shareRecipeFile', () => {

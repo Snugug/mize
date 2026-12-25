@@ -1,9 +1,9 @@
 /**
- * Per-source contribution builders, partial-check remaining aggregation,
- * and faceted meal/recipe filter helpers.
+ * Per-source contribution builders and partial-check remaining aggregation.
  */
 import { aggregateIngredients } from '$lib/nlp/aggregate';
 import { parseIngredientLine } from '$lib/nlp/ingredients';
+import { recipeEntryKey, resolveRecipeVariant } from '$lib/recipe/variants';
 import type {
   AggregatedIngredient,
   GroceryListRecord,
@@ -11,21 +11,19 @@ import type {
   MealRecord,
   RecipeRecord,
 } from '$lib/types';
-import {
-  EXTRA_FILTER_ID,
-  getIngredientKey,
-  getMealEntryCheckedKeys,
-} from './model';
+import { sortShopItems } from './filters';
+import { getIngredientKey, getMealEntryCheckedKeys } from './model';
 
 export type GrocerySourceRef =
-  | { kind: 'meal-recipe'; mealId: string; recipeId: string }
-  | { kind: 'standalone-recipe'; recipeId: string }
+  | { kind: 'meal-recipe'; mealId: string; entryKey: string }
+  | { kind: 'standalone-recipe'; entryKey: string }
   | { kind: 'extra' };
 
 export interface GroceryContribution {
   ref: GrocerySourceRef;
   mealId?: string;
   mealName?: string;
+  entryKey?: string;
   recipeId?: string;
   recipeName?: string;
   isExtra?: boolean;
@@ -41,16 +39,6 @@ export interface LinkedShopItem extends AggregatedIngredient {
   checkedSources: string[];
   contributorRefs: GrocerySourceRef[];
   uncheckedRefs: GrocerySourceRef[];
-}
-
-export interface FilterOption {
-  value: string;
-  label: string;
-}
-
-export interface GroceryFilterCriteria {
-  mealIds?: readonly string[];
-  recipeIds?: readonly string[];
 }
 
 /**
@@ -80,18 +68,26 @@ export function buildMealContributions(
 ): GroceryContribution[] {
   const out: GroceryContribution[] = [];
   for (const entry of meal.items) {
-    const recipe = recipeMap.get(entry.recipeId);
-    if (!recipe) continue;
+    const base = recipeMap.get(entry.recipeId);
+    if (!base) continue;
+    const resolved = resolveRecipeVariant(
+      base,
+      entry.variantId,
+      entry.excludedOptionalGroupIds,
+    );
+    if (entry.variantId && !resolved.variant) continue;
+    const entryKey = recipeEntryKey(entry.recipeId, entry.variantId);
     out.push({
-      ref: { kind: 'meal-recipe', mealId: meal.id, recipeId: recipe.id },
+      ref: { kind: 'meal-recipe', mealId: meal.id, entryKey },
       mealId: meal.id,
       mealName: meal.name,
-      recipeId: recipe.id,
-      recipeName: recipe.name,
-      sourceLabel: recipe.name,
+      entryKey,
+      recipeId: base.id,
+      recipeName: resolved.displayName,
+      sourceLabel: resolved.displayName,
       scale: entry.scale,
-      ingredients: recipe.groups.flatMap((g) => g.ingredients),
-      checkedShopKeys: getMealEntryCheckedKeys(meal, entry, recipe),
+      ingredients: resolved.activeRecipe.groups.flatMap((g) => g.ingredients),
+      checkedShopKeys: getMealEntryCheckedKeys(meal, entry, resolved.activeRecipe),
     });
   }
   return out;
@@ -107,32 +103,52 @@ export function buildGlobalContributions(
   for (const meal of meals) {
     if (!meal.includeInGroceryList) continue;
     for (const entry of meal.items) {
-      const recipe = recipeMap.get(entry.recipeId);
-      if (!recipe) continue;
+      const base = recipeMap.get(entry.recipeId);
+      if (!base) continue;
+      const resolved = resolveRecipeVariant(
+        base,
+        entry.variantId,
+        entry.excludedOptionalGroupIds,
+      );
+      if (entry.variantId && !resolved.variant) continue;
+      const entryKey = recipeEntryKey(entry.recipeId, entry.variantId);
       out.push({
-        ref: { kind: 'meal-recipe', mealId: meal.id, recipeId: recipe.id },
+        ref: { kind: 'meal-recipe', mealId: meal.id, entryKey },
         mealId: meal.id,
         mealName: meal.name,
-        recipeId: recipe.id,
-        recipeName: recipe.name,
-        sourceLabel: `${recipe.name} (${meal.name})`,
+        entryKey,
+        recipeId: base.id,
+        recipeName: resolved.displayName,
+        sourceLabel: `${resolved.displayName} (${meal.name})`,
         scale: entry.scale,
-        ingredients: recipe.groups.flatMap((g) => g.ingredients),
-        checkedShopKeys: getMealEntryCheckedKeys(meal, entry, recipe),
+        ingredients: resolved.activeRecipe.groups.flatMap((g) => g.ingredients),
+        checkedShopKeys: getMealEntryCheckedKeys(
+          meal,
+          entry,
+          resolved.activeRecipe,
+        ),
       });
     }
   }
 
   for (const entry of grocery.recipes) {
-    const recipe = recipeMap.get(entry.recipeId);
-    if (!recipe) continue;
+    const base = recipeMap.get(entry.recipeId);
+    if (!base) continue;
+    const resolved = resolveRecipeVariant(
+      base,
+      entry.variantId,
+      entry.excludedOptionalGroupIds,
+    );
+    if (entry.variantId && !resolved.variant) continue;
+    const entryKey = recipeEntryKey(entry.recipeId, entry.variantId);
     out.push({
-      ref: { kind: 'standalone-recipe', recipeId: recipe.id },
-      recipeId: recipe.id,
-      recipeName: recipe.name,
-      sourceLabel: recipe.name,
+      ref: { kind: 'standalone-recipe', entryKey },
+      entryKey,
+      recipeId: base.id,
+      recipeName: resolved.displayName,
+      sourceLabel: resolved.displayName,
       scale: entry.scale,
-      ingredients: recipe.groups.flatMap((g) => g.ingredients),
+      ingredients: resolved.activeRecipe.groups.flatMap((g) => g.ingredients),
       checkedShopKeys: entry.checkedShopKeys ?? [],
     });
   }
@@ -241,103 +257,4 @@ export function buildLinkedShopItems(
   });
 
   return sortShopItems(results);
-}
-
-export function sortShopItems<T extends AggregatedIngredient>(
-  items: readonly T[],
-): T[] {
-  return [...items].sort((a, b) => {
-    const nameA = a.alternatives?.[0]?.displayName ?? a.displayName;
-    const nameB = b.alternatives?.[0]?.displayName ?? b.displayName;
-    return (
-      nameA.localeCompare(nameB, undefined, { sensitivity: 'base' }) ||
-      a.canonicalKey.localeCompare(b.canonicalKey)
-    );
-  });
-}
-
-export function filterShopItemsByQuery<T extends AggregatedIngredient>(
-  items: readonly T[],
-  rawQuery: string,
-): T[] {
-  const q = rawQuery.trim().toLowerCase();
-  if (!q) return [...items];
-  return items.filter((item) => {
-    if (item.displayName.toLowerCase().includes(q)) return true;
-    if (item.canonicalKey.toLowerCase().includes(q)) return true;
-    if (item.notes.some((n) => n.toLowerCase().includes(q))) return true;
-    if (
-      item.alternatives?.some((alt) =>
-        alt.displayName.toLowerCase().includes(q),
-      )
-    ) {
-      return true;
-    }
-    return false;
-  });
-}
-
-export function buildMealFilterOptions(
-  contributions: readonly GroceryContribution[],
-): FilterOption[] {
-  const byId = new Map<string, string>();
-  for (const c of contributions) {
-    if (c.mealId && c.mealName && !byId.has(c.mealId)) {
-      byId.set(c.mealId, c.mealName);
-    }
-  }
-  return [...byId.entries()]
-    .map(([value, label]) => ({ value, label }))
-    .sort((a, b) => a.label.localeCompare(b.label) || a.value.localeCompare(b.value));
-}
-
-export function buildRecipeFilterOptions(
-  contributions: readonly GroceryContribution[],
-): FilterOption[] {
-  const byId = new Map<string, string>();
-  let hasExtra = false;
-  for (const c of contributions) {
-    if (c.isExtra) {
-      hasExtra = true;
-    } else if (c.recipeId && c.recipeName && !byId.has(c.recipeId)) {
-      byId.set(c.recipeId, c.recipeName);
-    }
-  }
-
-  const options: FilterOption[] = [...byId.entries()]
-    .map(([value, label]) => ({ value, label }))
-    .sort((a, b) => a.label.localeCompare(b.label) || a.value.localeCompare(b.value));
-
-  if (hasExtra) {
-    options.push({ value: EXTRA_FILTER_ID, label: 'Added' });
-  }
-  return options;
-}
-
-export function filterContributions(
-  contributions: readonly GroceryContribution[],
-  criteria: GroceryFilterCriteria,
-): GroceryContribution[] {
-  const mealSet =
-    criteria.mealIds && criteria.mealIds.length > 0
-      ? new Set(criteria.mealIds)
-      : undefined;
-  const recipeSet =
-    criteria.recipeIds && criteria.recipeIds.length > 0
-      ? new Set(criteria.recipeIds)
-      : undefined;
-
-  if (!mealSet && !recipeSet) return [...contributions];
-
-  return contributions.filter((c) => {
-    if (mealSet && (!c.mealId || !mealSet.has(c.mealId))) {
-      return false;
-    }
-    if (recipeSet) {
-      const matchesRecipe = Boolean(c.recipeId && recipeSet.has(c.recipeId));
-      const matchesExtra = Boolean(c.isExtra && recipeSet.has(EXTRA_FILTER_ID));
-      if (!matchesRecipe && !matchesExtra) return false;
-    }
-    return true;
-  });
 }

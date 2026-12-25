@@ -2,6 +2,7 @@
  * Defensive schema validators and sanitizers for synced/imported `.recipebook` records.
  */
 import { parseIngredientLine } from '$lib/nlp/ingredients';
+import { isSafeId, recipeEntryKey } from '$lib/recipe/variants';
 import type {
   GroceryListRecord,
   GroceryRecipeEntry,
@@ -12,6 +13,8 @@ import type {
   RecipeRecord,
   SerializedImageRecord,
 } from '$lib/types';
+
+export { sanitizeRecipe } from './validate-recipe';
 
 const MAX_SCALE = 20;
 const UUID_RE =
@@ -36,6 +39,19 @@ function sanitizeStringList(value: unknown): string[] {
   const out: string[] = [];
   for (const item of value) {
     if (typeof item === 'string' && item.length > 0 && !seen.has(item)) {
+      seen.add(item);
+      out.push(item);
+    }
+  }
+  return out;
+}
+
+function sanitizeSafeIdList(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const item of value) {
+    if (isSafeId(item) && !seen.has(item)) {
       seen.add(item);
       out.push(item);
     }
@@ -94,17 +110,30 @@ export function sanitizeMeal(value: unknown): MealRecord | undefined {
     ) {
       continue;
     }
+    let variantId: string | undefined;
+    if (rawItem.variantId !== undefined) {
+      if (!isSafeId(rawItem.variantId)) continue;
+      variantId = rawItem.variantId;
+    }
+    const excludedOptionalGroupIds = sanitizeSafeIdList(
+      rawItem.excludedOptionalGroupIds,
+    );
     const entry: MealRecipeEntry = {
       recipeId: rawItem.recipeId,
+      ...(variantId ? { variantId } : {}),
       scale: rawItem.scale,
       addedAt: rawItem.addedAt,
     };
     if (Array.isArray(rawItem.checkedShopKeys)) {
       entry.checkedShopKeys = sanitizeStringList(rawItem.checkedShopKeys);
     }
-    const prev = dedupedItems.get(entry.recipeId);
+    if (excludedOptionalGroupIds.length > 0) {
+      entry.excludedOptionalGroupIds = excludedOptionalGroupIds;
+    }
+    const entryKey = recipeEntryKey(entry.recipeId, entry.variantId);
+    const prev = dedupedItems.get(entryKey);
     if (!prev || entry.addedAt >= prev.addedAt) {
-      dedupedItems.set(entry.recipeId, entry);
+      dedupedItems.set(entryKey, entry);
     }
   }
   copy.items = [...dedupedItems.values()];
@@ -138,15 +167,28 @@ export function sanitizeGroceryList(
     ) {
       continue;
     }
+    let variantId: string | undefined;
+    if (raw.variantId !== undefined) {
+      if (!isSafeId(raw.variantId)) continue;
+      variantId = raw.variantId;
+    }
+    const excludedOptionalGroupIds = sanitizeSafeIdList(
+      raw.excludedOptionalGroupIds,
+    );
     const entry: GroceryRecipeEntry = {
       recipeId: raw.recipeId,
+      ...(variantId ? { variantId } : {}),
       scale: raw.scale,
       addedAt: raw.addedAt,
       checkedShopKeys: sanitizeStringList(raw.checkedShopKeys),
+      ...(excludedOptionalGroupIds.length > 0
+        ? { excludedOptionalGroupIds }
+        : {}),
     };
-    const prev = dedupedRecipes.get(entry.recipeId);
+    const entryKey = recipeEntryKey(entry.recipeId, entry.variantId);
+    const prev = dedupedRecipes.get(entryKey);
     if (!prev || entry.addedAt >= prev.addedAt) {
-      dedupedRecipes.set(entry.recipeId, entry);
+      dedupedRecipes.set(entryKey, entry);
     }
   }
 

@@ -226,7 +226,7 @@
               const targetIds = new Set<string>();
               for (const ref of targetRefs) {
                 if (ref.kind === 'meal-recipe') {
-                  targetIds.add(ref.recipeId);
+                  targetIds.add(ref.entryKey);
                 }
               }
               void mutateMeal((c) =>

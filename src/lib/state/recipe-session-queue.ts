@@ -20,9 +20,9 @@ function enqueueSession<T>(key: string, task: () => Promise<T>): Promise<T> {
 }
 
 export function readRecipeSession(
-  recipeId: string,
+  entryKey: string,
 ): Promise<CookSessionRecord | undefined> {
-  const key = `recipe:${recipeId}`;
+  const key = `recipe:${entryKey}`;
   return enqueueSession(key, () => database.getSession(key));
 }
 
@@ -32,18 +32,29 @@ export function writeRecipeSession(record: CookSessionRecord): Promise<void> {
 }
 
 export function mirrorRecipeSession(
-  recipeId: string,
-  patch: { scale?: number; checkedShopKeys?: string[] },
+  entryKey: string,
+  patch: {
+    scale?: number;
+    checkedShopKeys?: string[];
+    excludedOptionalGroupIds?: string[];
+  },
 ): Promise<void> {
-  const key = `recipe:${recipeId}`;
+  const key = `recipe:${entryKey}`;
   return enqueueSession(key, async () => {
     const existing = await database.getSession(key);
+    const excluded =
+      patch.excludedOptionalGroupIds !== undefined
+        ? patch.excludedOptionalGroupIds
+        : existing?.excludedOptionalGroupIds;
     const next: CookSessionRecord = {
       key,
       scale: patch.scale ?? existing?.scale ?? 1,
       checkedIngredientIds: existing?.checkedIngredientIds ?? [],
       checkedGroupIds: existing?.checkedGroupIds ?? [],
       checkedShopKeys: patch.checkedShopKeys ?? existing?.checkedShopKeys ?? [],
+      ...(excluded && excluded.length > 0
+        ? { excludedOptionalGroupIds: [...excluded] }
+        : {}),
       updatedAt: Date.now(),
     };
     await database.putSession(next);

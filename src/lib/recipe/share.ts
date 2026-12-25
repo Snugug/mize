@@ -9,7 +9,10 @@ import { bytesToBase64 } from '$lib/sync/secret';
 import type {
   ArchivePayload,
   ImageRecord,
+  IngredientItem,
   RecipeRecord,
+  RecipeVariant,
+  RecipeVariantStepOverride,
   SerializedImageRecord,
 } from '$lib/types';
 
@@ -132,6 +135,65 @@ export interface ParsedMizeRecipe {
   image?: ImageRecord;
 }
 
+function cloneIngredientWithFreshIds(item: IngredientItem): IngredientItem {
+  const cloned = structuredClone(item);
+  cloned.id = crypto.randomUUID();
+  if (cloned.alternatives) {
+    cloned.alternatives = cloned.alternatives.map(cloneIngredientWithFreshIds);
+  }
+  return cloned;
+}
+
+function remapVariantsWithFreshIds(
+  variants: readonly RecipeVariant[],
+  baseGroupIdMap: ReadonlyMap<string, string>,
+  lastRemappedBaseId: string | null,
+): RecipeVariant[] {
+  return variants.map((variant) => {
+    const overrides: Record<string, RecipeVariantStepOverride> = {};
+    for (const [oldBaseId, ov] of Object.entries(variant.overrides)) {
+      const newBaseId = baseGroupIdMap.get(oldBaseId);
+      if (!newBaseId) continue;
+      overrides[newBaseId] = {
+        ...structuredClone(ov),
+        ingredients: ov.ingredients.map(cloneIngredientWithFreshIds),
+      };
+    }
+
+    const skippedSet = new Set<string>();
+    const skippedGroupIds: string[] = [];
+    for (const oldBaseId of variant.skippedGroupIds) {
+      const newBaseId = baseGroupIdMap.get(oldBaseId);
+      if (!newBaseId || skippedSet.has(newBaseId)) continue;
+      skippedSet.add(newBaseId);
+      skippedGroupIds.push(newBaseId);
+    }
+
+    const insertedGroups = variant.insertedGroups.map((ins) => ({
+      afterGroupId:
+        ins.afterGroupId === null
+          ? null
+          : (baseGroupIdMap.get(ins.afterGroupId) ?? lastRemappedBaseId),
+      group: {
+        ...structuredClone(ins.group),
+        id: crypto.randomUUID(),
+        ingredients: ins.group.ingredients.map(cloneIngredientWithFreshIds),
+      },
+    }));
+
+    return {
+      id: crypto.randomUUID(),
+      name: variant.name,
+      ...(variant.equipment && variant.equipment.length > 0
+        ? { equipment: [...variant.equipment] }
+        : {}),
+      overrides,
+      skippedGroupIds,
+      insertedGroups,
+    };
+  });
+}
+
 /**
  * Parse a shared `.mizerecipe` (or single-recipe `.recipebook`) file into editor fields
  * plus its bundled ImageRecord if present.
@@ -164,6 +226,27 @@ export async function parseMizeRecipeFile(file: File): Promise<ParsedMizeRecipe>
     ? archive.images.find((img) => img.hash === recipe.imageHash)
     : undefined;
 
+  const baseGroupIdMap = new Map<string, string>();
+  const remappedGroups = recipe.groups.map((g) => {
+    const newId = crypto.randomUUID();
+    baseGroupIdMap.set(g.id, newId);
+    return {
+      ...structuredClone(g),
+      id: newId,
+      ingredients: g.ingredients.map(cloneIngredientWithFreshIds),
+    };
+  });
+
+  const lastRemappedBaseId = remappedGroups.at(-1)?.id ?? null;
+  const variants =
+    recipe.variants && recipe.variants.length > 0
+      ? remapVariantsWithFreshIds(
+          recipe.variants,
+          baseGroupIdMap,
+          lastRemappedBaseId,
+        )
+      : undefined;
+
   return {
     fields: {
       name: recipe.name,
@@ -171,14 +254,8 @@ export async function parseMizeRecipeFile(file: File): Promise<ParsedMizeRecipe>
       yieldInput,
       difficulty: recipe.difficulty,
       equipmentInput: recipe.equipment.join(', '),
-      groups: recipe.groups.map((g) => ({
-        ...structuredClone(g),
-        id: crypto.randomUUID(),
-        ingredients: g.ingredients.map((item) => ({
-          ...structuredClone(item),
-          id: crypto.randomUUID(),
-        })),
-      })),
+      groups: remappedGroups,
+      ...(variants ? { variants } : {}),
     },
     ...(image ? { image } : {}),
   };

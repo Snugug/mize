@@ -40,6 +40,7 @@ export interface ConflictNotice {
 
 export interface PrepTask {
   id: string;
+  entryKey: string;
   recipeId: string;
   recipeName: string;
   groupId: string;
@@ -97,6 +98,8 @@ export interface PrepPlan {
 export interface PlannerMealItem {
   recipe: RecipeRecord;
   scale: number;
+  entryKey?: string;
+  displayName?: string;
 }
 
 export interface PlannerInput {
@@ -108,6 +111,7 @@ export interface PlannerInput {
 
 export interface AnalyzedStep {
   id: string;
+  entryKey: string;
   recipeId: string;
   recipeName: string;
   groupId: string;

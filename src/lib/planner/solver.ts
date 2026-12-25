@@ -57,7 +57,7 @@ export function solveDayZeroSchedule(
   // 1. Initial backward critical path for Day-0 steps (p80 + min/max start range)
   for (const steps of recipesSteps) {
     if (steps.length === 0) continue;
-    recipeStepMap.set(steps[0].recipeId, steps);
+    recipeStepMap.set(steps[0].entryKey, steps);
 
     const day0 = steps.filter((s) => s.dayOffset === 0);
     for (let i = day0.length - 1; i >= 0; i -= 1) {
@@ -128,7 +128,7 @@ export function solveDayZeroSchedule(
         aEnd = aStart - step.activeMinutes;
         step.startMinutesBeforeServe = aStart;
         step.endMinutesBeforeServe = aStart - stepTotalMinutes(step);
-        const rSteps = recipeStepMap.get(step.recipeId);
+        const rSteps = recipeStepMap.get(step.entryKey);
         if (rSteps) {
           const idx = rSteps.indexOf(step);
           if (idx > 0) propagateEarlierInRecipe(rSteps, idx);

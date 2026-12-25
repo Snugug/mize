@@ -13,10 +13,10 @@ import type {
 import { base64ToBytes, bytesToBase64 } from './secret';
 import {
   isRecord,
-  isValidRecipe,
   isValidSerializedImage,
   sanitizeGroceryList,
   sanitizeMeal,
+  sanitizeRecipe,
 } from './validate';
 
 const VERSION = 1;
@@ -146,7 +146,9 @@ export function readArchive(text: string): {
   const rawMeals = Array.isArray(parsed.meals) ? parsed.meals : [];
   const rawImages = Array.isArray(parsed.images) ? parsed.images : [];
 
-  const recipes = rawRecipes.filter(isValidRecipe);
+  const recipes = rawRecipes
+    .map(sanitizeRecipe)
+    .filter((r): r is RecipeRecord => r !== undefined);
   const meals = rawMeals
     .map(sanitizeMeal)
     .filter((m): m is MealRecord => m !== undefined);

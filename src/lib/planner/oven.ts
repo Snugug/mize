@@ -150,7 +150,7 @@ export function resolveOvenConflicts(
         step.startMinutesBeforeServe = (step.startMinutesBeforeServe ?? 0) + delta;
         step.endMinutesBeforeServe =
           step.startMinutesBeforeServe - stepTotalMinutes(step);
-        const rSteps = recipeStepMap.get(step.recipeId);
+        const rSteps = recipeStepMap.get(step.entryKey);
         if (rSteps) {
           const idx = rSteps.indexOf(step);
           if (idx > 0) propagateEarlierInRecipe(rSteps, idx);

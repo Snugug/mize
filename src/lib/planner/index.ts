@@ -1,6 +1,7 @@
 /**
  * Public entry point for the deterministic meal prep planner.
  */
+import { recipeEntryKey, resolveRecipeVariant } from '$lib/recipe/variants';
 import type {
   MealPlanConfig,
   MealRecord,
@@ -85,6 +86,7 @@ export function normalizeMealPlan(raw: unknown): MealPlanConfig {
 function toPrepTask(step: ScheduledStep): PrepTask {
   return {
     id: step.id,
+    entryKey: step.entryKey,
     recipeId: step.recipeId,
     recipeName: step.recipeName,
     groupId: step.groupId,
@@ -131,8 +133,14 @@ export function buildPrepPlan(input: PlannerInput): PrepPlan {
     };
   }
 
-  const analyzedByRecipe = input.items.map(({ recipe, scale }) =>
-    analyzeRecipeSteps(recipe, scale),
+  const analyzedByRecipe = input.items.map(
+    ({ recipe, scale, entryKey, displayName }) =>
+      analyzeRecipeSteps(
+        recipe,
+        scale,
+        entryKey ?? recipe.id,
+        displayName ?? recipe.name,
+      ),
   );
   const dayAssigned = assignStepDays(analyzedByRecipe, overrides);
   const steps = solveDayZeroSchedule(dayAssigned, overrides);
@@ -153,8 +161,8 @@ function baseGroupKey(key: string): string {
 }
 
 /**
- * Remove stale override and synthetic check entries for recipes/groups no longer in the meal.
- * Preserves valid `reheat:${recipeId}:${groupId}` keys.
+ * Remove stale override and synthetic check entries for recipes/variants/groups no longer in the meal.
+ * Preserves overrides for temporarily excluded optional steps (checks `allGroups`) and valid `reheat:` keys.
  */
 export function pruneMealPlan(
   meal: MealRecord,
@@ -162,13 +170,17 @@ export function pruneMealPlan(
 ): MealRecord {
   if (!meal.plan) return meal;
   const plan = normalizeMealPlan(meal.plan);
-  const includedIds = new Set(meal.items.map((i) => i.recipeId));
+  const recipeMap = new Map(recipes.map((r) => [r.id, r]));
   const validKeys = new Set<string>();
 
-  for (const recipe of recipes) {
-    if (!includedIds.has(recipe.id)) continue;
-    for (const group of recipe.groups) {
-      validKeys.add(`${recipe.id}:${group.id}`);
+  for (const item of meal.items) {
+    const base = recipeMap.get(item.recipeId);
+    if (!base) continue;
+    const resolved = resolveRecipeVariant(base, item.variantId);
+    if (item.variantId && !resolved.variant) continue;
+    const entryKey = recipeEntryKey(item.recipeId, item.variantId);
+    for (const group of resolved.allGroups) {
+      validKeys.add(`${entryKey}:${group.id}`);
     }
   }
 

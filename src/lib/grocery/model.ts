@@ -1,6 +1,7 @@
 /**
  * Pure per-source grocery checkmark ownership, legacy meal fallback, and toggle/reset planners.
  */
+import { recipeEntryKey, resolveRecipeVariant } from '$lib/recipe/variants';
 import type {
   GroceryListRecord,
   IngredientItem,
@@ -60,6 +61,25 @@ export function sanitizeKeysForRecipe(
   return out;
 }
 
+export function resolveEntryActiveRecipe(
+  entry: {
+    recipeId: string;
+    variantId?: string;
+    excludedOptionalGroupIds?: readonly string[];
+  },
+  recipeMap: ReadonlyMap<string, RecipeRecord>,
+): RecipeRecord | undefined {
+  const base = recipeMap.get(entry.recipeId);
+  if (!base) return undefined;
+  const resolved = resolveRecipeVariant(
+    base,
+    entry.variantId,
+    entry.excludedOptionalGroupIds,
+  );
+  if (entry.variantId && !resolved.variant) return undefined;
+  return resolved.activeRecipe;
+}
+
 export function getMealEntryCheckedKeys(
   meal: MealRecord,
   entry: MealRecipeEntry,
@@ -77,7 +97,7 @@ export function materializeMealCheckedKeys(
 ): MealRecord {
   const items = meal.items.map((entry) => {
     if (Array.isArray(entry.checkedShopKeys)) return entry;
-    const recipe = recipeMap.get(entry.recipeId);
+    const recipe = resolveEntryActiveRecipe(entry, recipeMap);
     return {
       ...entry,
       checkedShopKeys: getMealEntryCheckedKeys(meal, entry, recipe),
@@ -94,7 +114,7 @@ export function recomputeMealSummaryCheckedKeys(
   const checkedByKey = new Map<string, number>();
 
   for (const entry of meal.items) {
-    const recipe = recipeMap.get(entry.recipeId);
+    const recipe = resolveEntryActiveRecipe(entry, recipeMap);
     if (!recipe) continue;
     const recipeKeys = getRecipeCanonicalKeys(recipe);
     const checkedSet = new Set(getMealEntryCheckedKeys(meal, entry, recipe));
@@ -118,18 +138,19 @@ export function recomputeMealSummaryCheckedKeys(
 export function applyMealShopToggle(
   meal: MealRecord,
   key: string,
-  targetRecipeIds: ReadonlySet<string> | undefined,
+  targetEntryKeys: ReadonlySet<string> | undefined,
   checked: boolean,
   recipeMap: ReadonlyMap<string, RecipeRecord>,
 ): MealRecord {
   const base = materializeMealCheckedKeys(meal, recipeMap);
   const items = base.items.map((entry) => {
-    if (targetRecipeIds && !targetRecipeIds.has(entry.recipeId)) {
+    const entryKey = recipeEntryKey(entry.recipeId, entry.variantId);
+    if (targetEntryKeys && !targetEntryKeys.has(entryKey)) {
       return entry;
     }
     const current = entry.checkedShopKeys ?? [];
     if (checked) {
-      const recipe = recipeMap.get(entry.recipeId);
+      const recipe = resolveEntryActiveRecipe(entry, recipeMap);
       if (!recipe || !getRecipeCanonicalKeys(recipe).has(key)) {
         return entry;
       }
@@ -147,12 +168,13 @@ export function applyMealShopToggle(
 
 export function applyMealShopReset(
   meal: MealRecord,
-  targetRecipeIds: ReadonlySet<string> | undefined,
+  targetEntryKeys: ReadonlySet<string> | undefined,
   recipeMap: ReadonlyMap<string, RecipeRecord>,
 ): MealRecord {
   const base = materializeMealCheckedKeys(meal, recipeMap);
   const items = base.items.map((entry) => {
-    if (targetRecipeIds && !targetRecipeIds.has(entry.recipeId)) {
+    const entryKey = recipeEntryKey(entry.recipeId, entry.variantId);
+    if (targetEntryKeys && !targetEntryKeys.has(entryKey)) {
       return entry;
     }
     if ((entry.checkedShopKeys?.length ?? 0) === 0) return entry;

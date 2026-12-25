@@ -34,12 +34,14 @@ import {
   removeRecipeFromGroceryList,
   resetGlobalGroceryChecks,
   resetRecipeShopKeys,
+  setGroceryRecipeExcludedOptional,
   setGroceryRecipeScale,
   setMealIncludedInGroceryList,
   toggleLinkedShopItem,
   toggleRecipeShopKey,
   writeRecipeSession,
 } from '$lib/state/grocery.svelte';
+import { recipeEntryKey } from '$lib/recipe/variants';
 import type { RecipeRecord } from '$lib/types';
 
 function makeRecipe(name: string, lines: string): RecipeRecord {
@@ -323,5 +325,155 @@ describe('global grocery list store, parsed extra ingredients, and linked checkm
     await removeMeal(meal.id);
     await loadCookbook();
     expect(cookbook.grocery.recipes).toEqual([]);
+  });
+
+  it('supports multi-variant grocery/meal entries, per-key optional linking fallback, session mirroring, and saveRecipe stale-variant pruning', async () => {
+    const iceCream: RecipeRecord = {
+      id: crypto.randomUUID(),
+      updatedAt: Date.now(),
+      name: 'Vanilla Ice Cream',
+      source: '',
+      yield: { min: 1, unit: 'quart' },
+      difficulty: 'medium',
+      equipment: ['Ice Cream Maker'],
+      rating: 5,
+      favorite: true,
+      groups: [
+        {
+          id: 'g-base',
+          title: 'Custard',
+          ingredients: parseIngredientBlock(
+            '2 cups heavy cream\n1 vanilla bean',
+          ),
+          procedure: 'Steep.',
+          times: {},
+        },
+        {
+          id: 'g-glaze',
+          title: 'Optional Hot Fudge',
+          optional: true,
+          ingredients: parseIngredientBlock('1/2 cup cocoa powder'),
+          procedure: 'Melt.',
+          times: {},
+        },
+      ],
+      variants: [
+        {
+          id: 'v-coffee',
+          name: 'Coffee',
+          overrides: {
+            'g-base': {
+              title: 'Coffee Custard',
+              ingredients: parseIngredientBlock(
+                '2 cups heavy cream\n1/2 cup coffee beans',
+              ),
+              procedure: 'Steep beans.',
+              times: {},
+            },
+          },
+          skippedGroupIds: ['g-glaze'],
+          insertedGroups: [
+            {
+              afterGroupId: 'g-base',
+              group: {
+                id: 'ins-chips',
+                title: 'Chocolate Chips',
+                optional: true,
+                ingredients: parseIngredientBlock('1 cup chocolate chips'),
+                procedure: 'Fold in.',
+                times: {},
+              },
+            },
+          ],
+        },
+      ],
+    };
+    await saveRecipe(iceCream);
+
+    const coffeeKey = recipeEntryKey(iceCream.id, 'v-coffee');
+
+    // Add both base and Coffee variant standalone (bails on invalid variantId)
+    await addRecipeToGroceryList(iceCream.id, 1, [], { variantId: 'v-missing' });
+    expect(cookbook.grocery.recipes).toHaveLength(0);
+
+    await addRecipeToGroceryList(iceCream.id, 1);
+    await addRecipeToGroceryList(iceCream.id, 2, ['chocolate chip'], {
+      variantId: 'v-coffee',
+    });
+    expect(cookbook.grocery.recipes).toHaveLength(2);
+
+    // Exclude optional step on standalone Coffee -> prunes chocolate chip checkmark & mirrors to session
+    await setGroceryRecipeExcludedOptional(iceCream.id, ['ins-chips'], {
+      variantId: 'v-coffee',
+    });
+    expect(
+      cookbook.grocery.recipes.find((r) => r.variantId === 'v-coffee')
+        ?.checkedShopKeys,
+    ).toEqual([]);
+    expect((await readRecipeSession(coffeeKey))?.excludedOptionalGroupIds).toEqual(
+      ['ins-chips'],
+    );
+
+    // Mirroring scale must preserve excludedOptionalGroupIds in session
+    await setGroceryRecipeScale(iceCream.id, 3, { variantId: 'v-coffee' });
+    const coffeeSession = await readRecipeSession(coffeeKey);
+    expect(coffeeSession?.scale).toBe(3);
+    expect(coffeeSession?.excludedOptionalGroupIds).toEqual(['ins-chips']);
+
+    // Check off Coffee's coffee beans via global list without touching base
+    const recipeMap = new Map(cookbook.recipes.map((r) => [r.id, r]));
+    const items = buildLinkedShopItems(
+      buildGlobalContributions(cookbook.meals, cookbook.grocery, recipeMap),
+    );
+    await toggleLinkedShopItem(
+      items.find((i) => i.canonicalKey === 'coffee bean')!,
+    );
+    expect(
+      cookbook.grocery.recipes.find((r) => !r.variantId)?.checkedShopKeys,
+    ).toEqual([]);
+    expect(
+      cookbook.grocery.recipes.find((r) => r.variantId === 'v-coffee')
+        ?.checkedShopKeys,
+    ).toEqual(['coffee bean']);
+
+    // Per-key linking fallback: remove base from standalone, add base to an included meal that excludes g-glaze
+    await removeRecipeFromGroceryList(iceCream.id);
+    const meal = await createMealWithRecipe('Sundae Night', iceCream.id, 1, {
+      excludedOptionalGroupIds: ['g-glaze'],
+    });
+    await toggleRecipeInMeal(meal.id, iceCream.id, 1, {
+      variantId: 'v-coffee',
+    });
+    await setMealIncludedInGroceryList(meal.id, true);
+
+    // Local view includes g-glaze (cocoa powder) and checked it locally; meal excludes g-glaze
+    const linkState = getRecipeShopCheckedKeys(iceCream.id, ['cocoa powder']);
+    expect(linkState.linked).toBe(true);
+    expect(linkState.linkedKeys.has('heavy cream')).toBe(true);
+    expect(linkState.linkedKeys.has('cocoa powder')).toBe(false);
+    expect(linkState.checkedKeys).toEqual(['cocoa powder']);
+
+    // Toggling heavy cream updates the meal's base entry without affecting Coffee in the meal
+    await toggleRecipeShopKey(iceCream.id, 'heavy cream', 1);
+    const updatedMeal = cookbook.meals.find((m) => m.id === meal.id)!;
+    expect(
+      updatedMeal.items.find((i) => !i.variantId)?.checkedShopKeys,
+    ).toEqual(['heavy cream']);
+    expect(
+      updatedMeal.items.find((i) => i.variantId === 'v-coffee')?.checkedShopKeys,
+    ).toEqual([]);
+
+    // Deleting v-coffee on saveRecipe prunes stale Coffee entries from BOTH meals and global grocery with bumped updatedAt
+    const mealTsBefore = updatedMeal.updatedAt;
+    const groceryTsBefore = cookbook.grocery.updatedAt;
+    await saveRecipe({ ...iceCream, variants: undefined });
+
+    const prunedMeal = cookbook.meals.find((m) => m.id === meal.id)!;
+    expect(prunedMeal.items).toHaveLength(1);
+    expect(prunedMeal.items[0].variantId).toBeUndefined();
+    expect(prunedMeal.updatedAt).toBeGreaterThan(mealTsBefore);
+
+    expect(cookbook.grocery.recipes).toEqual([]);
+    expect(cookbook.grocery.updatedAt).toBeGreaterThan(groceryTsBefore);
   });
 });

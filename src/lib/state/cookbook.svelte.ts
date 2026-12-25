@@ -9,9 +9,15 @@ import {
 } from '$lib/grocery';
 import { pruneMealPlan } from '$lib/planner';
 import { setMealDateTime } from '$lib/planner/mutations';
+import { recipeEntryKey, resolveRecipeVariant } from '$lib/recipe/variants';
+import {
+  cleanExcludedOptionalIds,
+  pruneRecipeReferences,
+} from '$lib/state/cookbook-prune';
 import type {
   GroceryListRecord,
   ImageRecord,
+  MealRecipeEntry,
   MealRecord,
   RecipeRecord,
 } from '$lib/types';
@@ -106,9 +112,15 @@ export async function refreshDraftKeys(): Promise<void> {
   cookbook.draftKeys = await database.allDraftKeys();
 }
 
-export function getMealIdsForRecipe(recipeId: string): string[] {
+export function getMealIdsForRecipe(
+  recipeId: string,
+  variantId?: string,
+): string[] {
+  const targetKey = recipeEntryKey(recipeId, variantId);
   return cookbook.meals
-    .filter((m) => m.items.some((i) => i.recipeId === recipeId))
+    .filter((m) =>
+      m.items.some((i) => recipeEntryKey(i.recipeId, i.variantId) === targetKey),
+    )
     .map((m) => m.id);
 }
 
@@ -117,6 +129,20 @@ export async function saveRecipe(recipe: RecipeRecord): Promise<void> {
   plain.updatedAt = Date.now();
   await database.putRecipe(plain);
   await loadCookbook();
+
+  const { updatedMeals, updatedGrocery } = pruneRecipeReferences(
+    plain,
+    cookbook.meals,
+    cookbook.grocery,
+    cookbook.recipes,
+  );
+  const writes: Promise<unknown>[] = updatedMeals.map((m) => saveMeal(m));
+  if (updatedGrocery) {
+    writes.push(saveGrocery(updatedGrocery));
+  }
+  if (writes.length > 0) {
+    await Promise.all(writes);
+  }
 }
 
 export async function removeRecipe(id: string): Promise<void> {
@@ -173,8 +199,15 @@ export async function saveMeal(meal: MealRecord): Promise<void> {
 export async function saveGrocery(next: GroceryListRecord): Promise<void> {
   const plain: GroceryListRecord = structuredClone($state.snapshot(next));
   if (cookbook.ready) {
-    const validIds = new Set(cookbook.recipes.map((r) => r.id));
-    plain.recipes = plain.recipes.filter((r) => validIds.has(r.recipeId));
+    const recipeMap = new Map(cookbook.recipes.map((r) => [r.id, r]));
+    plain.recipes = plain.recipes.filter((entry) => {
+      const base = recipeMap.get(entry.recipeId);
+      if (!base) return false;
+      if (entry.variantId) {
+        return Boolean(base.variants?.some((v) => v.id === entry.variantId));
+      }
+      return true;
+    });
   }
   const floor = Math.max(cookbook.grocery.updatedAt || 0, plain.updatedAt || 0);
   plain.updatedAt = Math.max(Date.now(), floor + 1);
@@ -187,10 +220,44 @@ export async function removeMeal(id: string): Promise<void> {
   await loadCookbook();
 }
 
+export interface MealRecipeEntryOptions {
+  variantId?: string;
+  excludedOptionalGroupIds?: readonly string[];
+}
+
+function buildMealRecipeEntry(
+  recipeId: string,
+  scale: number,
+  recipe: RecipeRecord | undefined,
+  options?: MealRecipeEntryOptions,
+): MealRecipeEntry | undefined {
+  const variantId = options?.variantId;
+  if (variantId && !recipe?.variants?.some((v) => v.id === variantId)) {
+    return undefined;
+  }
+  const cleanExcluded = recipe
+    ? cleanExcludedOptionalIds(
+        resolveRecipeVariant(recipe, variantId).allGroups,
+        options?.excludedOptionalGroupIds,
+      )
+    : [];
+  return {
+    recipeId,
+    ...(variantId ? { variantId } : {}),
+    scale,
+    addedAt: Date.now(),
+    checkedShopKeys: [],
+    ...(cleanExcluded.length > 0
+      ? { excludedOptionalGroupIds: cleanExcluded }
+      : {}),
+  };
+}
+
 export async function toggleRecipeInMeal(
   mealId: string,
   recipeId: string,
   scale = 1,
+  options?: MealRecipeEntryOptions,
 ): Promise<{ added: boolean; mealName: string }> {
   const meal = cookbook.meals.find((m) => m.id === mealId);
   if (!meal) return { added: false, mealName: '' };
@@ -199,14 +266,23 @@ export async function toggleRecipeInMeal(
     structuredClone($state.snapshot(meal)),
     recipeMap,
   );
-  const exists = plain.items.some((item) => item.recipeId === recipeId);
+  const targetKey = recipeEntryKey(recipeId, options?.variantId);
+  const exists = plain.items.some(
+    (item) => recipeEntryKey(item.recipeId, item.variantId) === targetKey,
+  );
   if (exists) {
-    plain.items = plain.items.filter((item) => item.recipeId !== recipeId);
+    plain.items = plain.items.filter(
+      (item) => recipeEntryKey(item.recipeId, item.variantId) !== targetKey,
+    );
   } else {
-    plain.items = [
-      ...plain.items,
-      { recipeId, scale, addedAt: Date.now(), checkedShopKeys: [] },
-    ];
+    const entry = buildMealRecipeEntry(
+      recipeId,
+      scale,
+      recipeMap.get(recipeId),
+      options,
+    );
+    if (!entry) return { added: false, mealName: meal.name };
+    plain.items = [...plain.items, entry];
   }
   const next = exists ? pruneMealPlan(plain, cookbook.recipes) : plain;
   next.checkedShopKeys = recomputeMealSummaryCheckedKeys(next, recipeMap);
@@ -218,12 +294,15 @@ export async function createMealWithRecipe(
   name: string,
   recipeId: string,
   scale = 1,
+  options?: MealRecipeEntryOptions,
 ): Promise<MealRecord> {
+  const recipe = cookbook.recipes.find((r) => r.id === recipeId);
+  const entry = buildMealRecipeEntry(recipeId, scale, recipe, options);
   const meal: MealRecord = {
     id: crypto.randomUUID(),
     updatedAt: Date.now(),
     name: name.trim() || 'Untitled Meal',
-    items: [{ recipeId, scale, addedAt: Date.now(), checkedShopKeys: [] }],
+    items: entry ? [entry] : [],
     checkedShopKeys: [],
   };
   await database.putMeal(meal);

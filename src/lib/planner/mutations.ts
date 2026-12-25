@@ -1,6 +1,7 @@
 /**
  * Pure immutable MealRecord mutators for serve date/time, strategy, and step overrides.
  */
+import { parsePlanTaskId } from '$lib/recipe/variants';
 import type {
   MealPlanConfig,
   MealRecord,
@@ -52,14 +53,14 @@ export function setMealOverride(
   } else {
     overrides[taskId] = { ...override };
 
-    // Resolve conflicting day pins within the same recipe so monotonicity never deadlocks
-    if (recipe && override.dayOffset !== undefined) {
-      const targetGroupId = taskId.slice(recipe.id.length + 1);
-      const targetIdx = recipe.groups.findIndex((g) => g.id === targetGroupId);
+    // Resolve conflicting day pins within the same recipe entry so monotonicity never deadlocks
+    const { isReheat, entryKey, groupId } = parsePlanTaskId(taskId);
+    if (recipe && !isReheat && override.dayOffset !== undefined && groupId) {
+      const targetIdx = recipe.groups.findIndex((g) => g.id === groupId);
       if (targetIdx >= 0) {
         for (let i = 0; i < recipe.groups.length; i += 1) {
           if (i === targetIdx) continue;
-          const siblingKey = `${recipe.id}:${recipe.groups[i].id}`;
+          const siblingKey = `${entryKey}:${recipe.groups[i].id}`;
           const sib = overrides[siblingKey];
           if (!sib || sib.dayOffset === undefined) continue;
           if (i < targetIdx && sib.dayOffset > override.dayOffset) {

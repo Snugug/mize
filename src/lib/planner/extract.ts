@@ -206,13 +206,15 @@ function computeHoldMinutes(
 export function analyzeRecipeSteps(
   recipe: RecipeRecord,
   scale: number,
+  entryKey = recipe.id,
+  displayName = recipe.name,
 ): AnalyzedStep[] {
   const hasOvenEquip = recipe.equipment.some((e) => /\boven\b/i.test(e));
   const count = recipe.groups.length;
 
   return recipe.groups.map((group, groupIndex) => {
     const stepText = `${group.title ?? ''} ${group.procedure}`;
-    const fullText = `${recipe.name} ${stepText}`;
+    const fullText = `${displayName} ${stepText}`;
     const serveImmediately = SERVE_IMMEDIATELY_RE.test(stepText);
     const hasHeatVerb = HEAT_VERB_RE.test(stepText);
     const ovenTempF = extractOvenTemp(group.procedure, hasOvenEquip);
@@ -262,9 +264,10 @@ export function analyzeRecipeSteps(
       hasHeatVerb && !isRoomTempOrCold && !serveImmediately;
 
     return {
-      id: `${recipe.id}:${group.id}`,
+      id: `${entryKey}:${group.id}`,
+      entryKey,
       recipeId: recipe.id,
-      recipeName: recipe.name,
+      recipeName: displayName,
       groupId: group.id,
       groupIndex,
       groupCount: count,

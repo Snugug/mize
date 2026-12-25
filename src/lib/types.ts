@@ -56,6 +56,35 @@ export interface RecipeGroup {
   procedure: string;
   times: GroupTimes;
   makeAhead?: MakeAheadSpec;
+  optional?: boolean;
+}
+
+/**
+ * Complete-step replacement for a base RecipeGroup (preserving baseGroup.id).
+ * Complete replacement (rather than field-by-field merge) ensures clearing
+ * title, makeAhead, or optional survives JSON serialization without resurrecting
+ * base values.
+ */
+export type RecipeVariantStepOverride = Omit<RecipeGroup, 'id'>;
+
+export interface RecipeVariantInsertedStep {
+  /** Base group ID to insert after, or null to insert before the first base step. */
+  afterGroupId: string | null;
+  group: RecipeGroup;
+}
+
+export interface RecipeVariant {
+  /** Strict safe ID matching /^[a-z0-9-]+$/i (no colons); generated via crypto.randomUUID(). */
+  id: string;
+  name: string;
+  /** Extra equipment merged (case-insensitively deduped) with base recipe equipment. */
+  equipment?: string[];
+  /** Per-base-step full replacements keyed by base RecipeGroup.id. */
+  overrides: Record<string, RecipeVariantStepOverride>;
+  /** Base RecipeGroup.ids force-skipped by this variant (omitted entirely, even if optional). */
+  skippedGroupIds: string[];
+  /** Additional steps inserted relative to base step anchors. */
+  insertedGroups: RecipeVariantInsertedStep[];
 }
 
 export interface RecipeRecord {
@@ -71,13 +100,16 @@ export interface RecipeRecord {
   rating: number;
   favorite: boolean;
   groups: RecipeGroup[];
+  variants?: RecipeVariant[];
 }
 
 export interface MealRecipeEntry {
   recipeId: string;
+  variantId?: string;
   scale: number;
   addedAt: number;
   checkedShopKeys?: string[];
+  excludedOptionalGroupIds?: string[];
 }
 
 export type PrepStrategy = 'auto' | 'conservative';
@@ -112,9 +144,11 @@ export interface MealRecord {
 
 export interface GroceryRecipeEntry {
   recipeId: string;
+  variantId?: string;
   scale: number;
   addedAt: number;
   checkedShopKeys: string[];
+  excludedOptionalGroupIds?: string[];
 }
 
 export interface ManualGroceryItem {
@@ -139,6 +173,7 @@ export interface CookSessionRecord {
   checkedIngredientIds: string[];
   checkedGroupIds: string[];
   checkedShopKeys: string[];
+  excludedOptionalGroupIds?: string[];
   updatedAt: number;
 }
 
@@ -155,6 +190,7 @@ export interface RecipeDraftRecord {
   rating: number;
   favorite: boolean;
   groups: RecipeGroup[];
+  variants?: RecipeVariant[];
 }
 
 export interface ImageRecord {

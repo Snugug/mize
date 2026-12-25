@@ -120,7 +120,7 @@ describe('grocery partial-check aggregation, extra ingredients, and meal/recipe 
     expect(butter.checkedSources).toEqual(['Sauce (Meal A)']);
     expect(butter.contributorRefs).toHaveLength(2);
     expect(butter.uncheckedRefs).toEqual([
-      { kind: 'meal-recipe', mealId: mealB.id, recipeId: rPasta.id },
+      { kind: 'meal-recipe', mealId: mealB.id, entryKey: rPasta.id },
     ]);
 
     const mealBChecked: MealRecord = {

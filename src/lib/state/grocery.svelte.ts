@@ -1,6 +1,6 @@
 /**
- * Core reactive Global Grocery List mutations: standalone recipes, meal inclusion,
- * parsed open-list extra ingredients, and clear list.
+ * Core reactive Global Grocery List mutations: standalone recipes/variants,
+ * meal inclusion, parsed open-list extra ingredients, and clear list.
  */
 import {
   getItemsCanonicalKeys,
@@ -8,55 +8,85 @@ import {
   sanitizeKeysForRecipe,
 } from '$lib/grocery';
 import { parseIngredientBlock } from '$lib/nlp/ingredients';
+import { recipeEntryKey, resolveRecipeVariant } from '$lib/recipe/variants';
 import {
   cookbook,
   ensureCookbookLoaded,
   saveGrocery,
   saveMeal,
 } from '$lib/state/cookbook.svelte';
+import { cleanExcludedOptionalIds } from '$lib/state/cookbook-prune';
 import {
-  getIncludedMealsForRecipe,
   mirrorRecipeSession,
   readRecipeSession,
-} from '$lib/state/grocery-links.svelte';
+} from '$lib/state/recipe-session-queue';
+import { getIncludedMealsForRecipe } from '$lib/state/recipe-shop-links.svelte';
 import type { GroceryRecipeEntry } from '$lib/types';
 
 export {
-  getIncludedMealsForRecipe,
-  getRecipeShopCheckedKeys,
   mirrorRecipeSession,
   readRecipeSession,
-  resetGlobalGroceryChecks,
-  resetRecipeShopKeys,
-  toggleLinkedShopItem,
-  toggleRecipeShopKey,
   writeRecipeSession,
+} from './recipe-session-queue';
+export {
+  resetGlobalGroceryChecks,
+  toggleLinkedShopItem,
 } from './grocery-links.svelte';
+export {
+  getIncludedMealsForRecipe,
+  getRecipeShopCheckedKeys,
+  resetRecipeShopKeys,
+  toggleRecipeShopKey,
+} from './recipe-shop-links.svelte';
+
+export interface GroceryEntryOptions {
+  variantId?: string;
+  excludedOptionalGroupIds?: readonly string[];
+}
 
 export function getGroceryRecipeEntry(
   recipeId: string,
+  variantId?: string,
 ): GroceryRecipeEntry | undefined {
-  return cookbook.grocery.recipes.find((r) => r.recipeId === recipeId);
+  const targetKey = recipeEntryKey(recipeId, variantId);
+  return cookbook.grocery.recipes.find(
+    (r) => recipeEntryKey(r.recipeId, r.variantId) === targetKey,
+  );
 }
 
-export function isRecipeInGroceryList(recipeId: string): boolean {
-  return cookbook.grocery.recipes.some((r) => r.recipeId === recipeId);
+export function isRecipeInGroceryList(
+  recipeId: string,
+  variantId?: string,
+): boolean {
+  return getGroceryRecipeEntry(recipeId, variantId) !== undefined;
 }
 
 export async function addRecipeToGroceryList(
   recipeId: string,
   scale?: number,
   seedCheckedKeys?: string[],
+  options?: GroceryEntryOptions,
 ): Promise<void> {
   if (!cookbook.ready) await ensureCookbookLoaded();
-  if (isRecipeInGroceryList(recipeId)) return;
 
-  const inIncludedMeal = getIncludedMealsForRecipe(recipeId).length > 0;
+  const variantId = options?.variantId;
+  const base = cookbook.recipes.find((r) => r.id === recipeId);
+  if (!base) return;
+  if (variantId && !base.variants?.some((v) => v.id === variantId)) return;
+  if (isRecipeInGroceryList(recipeId, variantId)) return;
+
+  const entryKey = recipeEntryKey(recipeId, variantId);
+  const inIncludedMeal = getIncludedMealsForRecipe(recipeId, variantId).length > 0;
   let resolvedScale = scale;
   let rawKeys = seedCheckedKeys;
+  let rawExcluded = options?.excludedOptionalGroupIds;
 
-  if (resolvedScale === undefined || (rawKeys === undefined && !inIncludedMeal)) {
-    const session = await readRecipeSession(recipeId);
+  if (
+    resolvedScale === undefined ||
+    (rawKeys === undefined && !inIncludedMeal) ||
+    rawExcluded === undefined
+  ) {
+    const session = await readRecipeSession(entryKey);
     if (resolvedScale === undefined) {
       resolvedScale =
         session && Number.isFinite(session.scale) && session.scale > 0
@@ -66,15 +96,24 @@ export async function addRecipeToGroceryList(
     if (rawKeys === undefined && !inIncludedMeal) {
       rawKeys = session?.checkedShopKeys ?? [];
     }
+    if (rawExcluded === undefined) {
+      rawExcluded = session?.excludedOptionalGroupIds ?? [];
+    }
   }
 
-  if (isRecipeInGroceryList(recipeId)) return;
+  if (isRecipeInGroceryList(recipeId, variantId)) return;
 
-  const recipe = cookbook.recipes.find((r) => r.id === recipeId);
+  const baseResolved = resolveRecipeVariant(base, variantId);
+  const cleanExcluded = cleanExcludedOptionalIds(
+    baseResolved.allGroups,
+    rawExcluded,
+  );
+  const resolved = resolveRecipeVariant(base, variantId, cleanExcluded);
+
   const checkedShopKeys =
     inIncludedMeal && seedCheckedKeys === undefined
       ? []
-      : sanitizeKeysForRecipe(rawKeys ?? [], recipe);
+      : sanitizeKeysForRecipe(rawKeys ?? [], resolved.activeRecipe);
 
   const safeScale =
     Number.isFinite(resolvedScale) && resolvedScale > 0 && resolvedScale <= 20
@@ -86,9 +125,13 @@ export async function addRecipeToGroceryList(
     ...copy.recipes,
     {
       recipeId,
+      ...(variantId ? { variantId } : {}),
       scale: safeScale,
       addedAt: Date.now(),
       checkedShopKeys,
+      ...(cleanExcluded.length > 0
+        ? { excludedOptionalGroupIds: cleanExcluded }
+        : {}),
     },
   ];
   await saveGrocery(copy);
@@ -96,22 +139,28 @@ export async function addRecipeToGroceryList(
 
 export async function removeRecipeFromGroceryList(
   recipeId: string,
+  variantId?: string,
 ): Promise<void> {
   if (!cookbook.ready) await ensureCookbookLoaded();
-  const entry = getGroceryRecipeEntry(recipeId);
+  const entry = getGroceryRecipeEntry(recipeId, variantId);
   if (!entry) return;
 
+  const entryKey = recipeEntryKey(recipeId, variantId);
   const preservedScale = entry.scale;
   const preservedKeys = [...(entry.checkedShopKeys ?? [])];
+  const preservedExcluded = [...(entry.excludedOptionalGroupIds ?? [])];
 
   const copy = structuredClone($state.snapshot(cookbook.grocery));
-  copy.recipes = copy.recipes.filter((r) => r.recipeId !== recipeId);
+  copy.recipes = copy.recipes.filter(
+    (r) => recipeEntryKey(r.recipeId, r.variantId) !== entryKey,
+  );
 
   await Promise.all([
     saveGrocery(copy),
-    mirrorRecipeSession(recipeId, {
+    mirrorRecipeSession(entryKey, {
       scale: preservedScale,
       checkedShopKeys: preservedKeys,
+      excludedOptionalGroupIds: preservedExcluded,
     }),
   ]);
 }
@@ -120,36 +169,94 @@ export async function toggleRecipeInGroceryList(
   recipeId: string,
   scale?: number,
   seedCheckedKeys?: string[],
+  options?: GroceryEntryOptions,
 ): Promise<boolean> {
   if (!cookbook.ready) await ensureCookbookLoaded();
-  if (isRecipeInGroceryList(recipeId)) {
-    await removeRecipeFromGroceryList(recipeId);
+  if (isRecipeInGroceryList(recipeId, options?.variantId)) {
+    await removeRecipeFromGroceryList(recipeId, options?.variantId);
     return false;
   }
-  await addRecipeToGroceryList(recipeId, scale, seedCheckedKeys);
-  return true;
+  await addRecipeToGroceryList(recipeId, scale, seedCheckedKeys, options);
+  return isRecipeInGroceryList(recipeId, options?.variantId);
 }
 
 export async function setGroceryRecipeScale(
   recipeId: string,
   scale: number,
-  options?: { mirrorSession?: boolean },
+  options?: { variantId?: string; mirrorSession?: boolean },
 ): Promise<void> {
   if (!cookbook.ready) await ensureCookbookLoaded();
   if (!Number.isFinite(scale) || scale <= 0 || scale > 20) return;
 
   const rounded = Math.round(scale * 100) / 100;
-  const existing = getGroceryRecipeEntry(recipeId);
+  const variantId = options?.variantId;
+  const existing = getGroceryRecipeEntry(recipeId, variantId);
   if (!existing || existing.scale === rounded) return;
 
+  const entryKey = recipeEntryKey(recipeId, variantId);
   const copy = structuredClone($state.snapshot(cookbook.grocery));
   copy.recipes = copy.recipes.map((r) =>
-    r.recipeId === recipeId ? { ...r, scale: rounded } : r,
+    recipeEntryKey(r.recipeId, r.variantId) === entryKey
+      ? { ...r, scale: rounded }
+      : r,
   );
 
   const writes: Promise<unknown>[] = [saveGrocery(copy)];
   if (options?.mirrorSession !== false) {
-    writes.push(mirrorRecipeSession(recipeId, { scale: rounded }));
+    writes.push(mirrorRecipeSession(entryKey, { scale: rounded }));
+  }
+  await Promise.all(writes);
+}
+
+export async function setGroceryRecipeExcludedOptional(
+  recipeId: string,
+  excludedIds: readonly string[],
+  options?: { variantId?: string; mirrorSession?: boolean },
+): Promise<void> {
+  if (!cookbook.ready) await ensureCookbookLoaded();
+
+  const variantId = options?.variantId;
+  const existing = getGroceryRecipeEntry(recipeId, variantId);
+  const base = cookbook.recipes.find((r) => r.id === recipeId);
+  if (!existing || !base) return;
+
+  const baseResolved = resolveRecipeVariant(base, variantId);
+  if (variantId && !baseResolved.variant) return;
+
+  const cleanExcluded = cleanExcludedOptionalIds(
+    baseResolved.allGroups,
+    excludedIds,
+  );
+  const resolved = resolveRecipeVariant(base, variantId, cleanExcluded);
+  const nextChecked = sanitizeKeysForRecipe(
+    existing.checkedShopKeys ?? [],
+    resolved.activeRecipe,
+  );
+
+  const entryKey = recipeEntryKey(recipeId, variantId);
+  const copy = structuredClone($state.snapshot(cookbook.grocery));
+  copy.recipes = copy.recipes.map((r) => {
+    if (recipeEntryKey(r.recipeId, r.variantId) !== entryKey) return r;
+    const updated: GroceryRecipeEntry = {
+      ...r,
+      checkedShopKeys: nextChecked,
+    };
+    if (cleanExcluded.length > 0) {
+      updated.excludedOptionalGroupIds = cleanExcluded;
+    } else {
+      delete updated.excludedOptionalGroupIds;
+    }
+    return updated;
+  });
+
+  const writes: Promise<unknown>[] = [saveGrocery(copy)];
+  if (options?.mirrorSession !== false) {
+    writes.push(
+      mirrorRecipeSession(entryKey, {
+        excludedOptionalGroupIds: cleanExcluded,
+        checkedShopKeys: nextChecked,
+      }),
+    );
   }
   await Promise.all(writes);
 }
@@ -193,7 +300,8 @@ export async function addExtraGroceryIngredients(rawText: string): Promise<void>
 
 /**
  * Clear all sources from the global grocery list: un-include all meals, remove all
- * standalone recipes (copying scale & checkmarks back to sessions), and clear extra items.
+ * standalone recipes (copying scale, checkmarks & optional exclusions back to sessions),
+ * and clear extra items.
  */
 export async function clearGlobalGroceryList(): Promise<void> {
   if (!cookbook.ready) await ensureCookbookLoaded();
@@ -223,9 +331,10 @@ export async function clearGlobalGroceryList(): Promise<void> {
 
     for (const entry of standalone) {
       writes.push(
-        mirrorRecipeSession(entry.recipeId, {
+        mirrorRecipeSession(recipeEntryKey(entry.recipeId, entry.variantId), {
           scale: entry.scale,
           checkedShopKeys: [...(entry.checkedShopKeys ?? [])],
+          excludedOptionalGroupIds: [...(entry.excludedOptionalGroupIds ?? [])],
         }),
       );
     }
