@@ -77,8 +77,52 @@ test.describe('Recipe variants & optional steps', () => {
       .evaluate((el) => getComputedStyle(el).backgroundColor);
     expect(coffeePillBg).toBe('rgb(166, 56, 6)');
 
-    // Customize Step 1 for Coffee
+    // Inherited base steps are all open with visible ingredients & procedures, disabled until Customize is clicked
+    await expect(page.getByLabel('Ingredients')).toHaveCount(3);
+    await expect(page.getByLabel('Procedure')).toHaveCount(3);
+    await expect(page.getByLabel('Ingredients').first()).toHaveValue(
+      '2 cups heavy cream\n1 cup whole milk\n1 vanilla bean',
+    );
+    await expect(page.getByLabel('Ingredients').first()).toBeDisabled();
+    await expect(page.getByLabel('Procedure').first()).toBeDisabled();
+    await expect(page.getByLabel('Step 1 title')).toBeDisabled();
+    await expect(page.getByLabel('Ingredients').nth(1)).toBeDisabled();
+    await expect(page.getByLabel('Procedure').nth(1)).toHaveValue(
+      'Chill 8 hours, then churn 25 minutes.',
+    );
+    await expect(page.getByLabel('Procedure').nth(1)).toBeDisabled();
+    await expect(page.getByLabel('Ingredients').nth(2)).toHaveValue(
+      '2 tbsp rainbow sprinkles',
+    );
+    await expect(page.getByLabel('Ingredients').nth(2)).toBeDisabled();
+
+    // Measure Step 1 & Step 2 geometry before unlocking Step 1 (must have 0px shift)
+    const stepMetrics = () =>
+      page.evaluate(() => {
+        const s1 = document.querySelector('section[aria-label="Step 1"]')!;
+        const s1Title = s1.querySelector('input[type="text"]')!;
+        const s2 = document.querySelector('section[aria-label="Step 2"]')!;
+        return {
+          s1H: s1.getBoundingClientRect().height,
+          s1TitleW: s1Title.getBoundingClientRect().width,
+          s2DocY: s2.getBoundingClientRect().top + window.scrollY,
+        };
+      });
+    const beforeUnlock = await stepMetrics();
+
+    // Customize Step 1 for Coffee -> unlocks only Step 1 with 0px shift
     await page.getByRole('button', { name: 'Customize Steep & Heat Dairy' }).click();
+    await expect(page.getByLabel('Ingredients').first()).toBeEnabled();
+    await expect(page.getByLabel('Procedure').first()).toBeEnabled();
+    await expect(page.getByLabel('Step 1 title')).toBeEnabled();
+    await expect(page.getByLabel('Ingredients').nth(1)).toBeDisabled();
+    await expect(page.getByLabel('Procedure').nth(1)).toBeDisabled();
+
+    const afterUnlock = await stepMetrics();
+    expect(Math.abs(afterUnlock.s1H - beforeUnlock.s1H)).toBeLessThanOrEqual(0.5);
+    expect(Math.abs(afterUnlock.s1TitleW - beforeUnlock.s1TitleW)).toBeLessThanOrEqual(0.5);
+    expect(Math.abs(afterUnlock.s2DocY - beforeUnlock.s2DocY)).toBeLessThanOrEqual(0.5);
+
     await page
       .getByLabel('Ingredients')
       .first()

@@ -1,9 +1,12 @@
 <script lang="ts">
   /**
    * Step stack rendered in RecipeEditorView when editing an active variant:
-   * inherited/skipped base step cards, customized base step editors (with revert button),
-   * inserted variant-only step editors, and slim + Insert Step hairlines.
+   * open-but-disabled inherited base step editors (with edit/skip actions),
+   * compact skipped base step cards (with restore action), customized base step
+   * editors (with revert action), inserted variant-only step editors, and slim
+   * + Insert Step hairlines.
    */
+  import { tick } from 'svelte';
   import type { RecipeGroup, RecipeVariant } from '$lib/types';
   import Icon from '$components/ui/Icon.svelte';
   import GroupEditor from './GroupEditor.svelte';
@@ -60,6 +63,64 @@
     return slotIndexMap.get(`base:${baseGroupId}`) ?? fallback;
   }
 
+  function isBaseOverridden(baseGroupId: string): boolean {
+    return (
+      !skippedSet.has(baseGroupId) &&
+      Object.hasOwn(variant.overrides, baseGroupId)
+    );
+  }
+
+  function effectiveBaseGroup(baseGroup: RecipeGroup): RecipeGroup {
+    return isBaseOverridden(baseGroup.id)
+      ? { id: baseGroup.id, ...variant.overrides[baseGroup.id] }
+      : baseGroup;
+  }
+
+  function baseStepLabel(baseGroup: RecipeGroup, fallback: number): string {
+    return (
+      effectiveBaseGroup(baseGroup).title?.trim() ||
+      `Step ${baseSlotIndex(baseGroup.id, fallback) + 1}`
+    );
+  }
+
+  async function handleCustomize(baseGroup: RecipeGroup): Promise<void> {
+    onCustomizeBase(baseGroup);
+    await tick();
+    document
+      .getElementById(`ing-${baseGroup.id}`)
+      ?.focus({ preventScroll: true });
+  }
+
+  async function handleResetOverride(baseGroupId: string): Promise<void> {
+    onResetOverride(baseGroupId);
+    await tick();
+    document
+      .querySelector<HTMLButtonElement>(
+        `[data-customize-btn="${CSS.escape(baseGroupId)}"]`,
+      )
+      ?.focus({ preventScroll: true });
+  }
+
+  async function handleSkip(baseGroupId: string): Promise<void> {
+    onSkipBase(baseGroupId);
+    await tick();
+    document
+      .querySelector<HTMLButtonElement>(
+        `[data-restore-btn="${CSS.escape(baseGroupId)}"]`,
+      )
+      ?.focus({ preventScroll: true });
+  }
+
+  async function handleRestore(baseGroupId: string): Promise<void> {
+    onRestoreBase(baseGroupId);
+    await tick();
+    document
+      .querySelector<HTMLButtonElement>(
+        `[data-customize-btn="${CSS.escape(baseGroupId)}"]`,
+      )
+      ?.focus({ preventScroll: true });
+  }
+
   const slotIndexMap = $derived.by(() => {
     const map = new Map<string, number>();
     let n = 0;
@@ -102,38 +163,64 @@
   {/each}
 
   {#each baseGroups as baseGroup, idx (baseGroup.id)}
-    {#if !skippedSet.has(baseGroup.id) && Object.hasOwn(variant.overrides, baseGroup.id)}
-      <GroupEditor
-        group={{ id: baseGroup.id, ...variant.overrides[baseGroup.id] }}
-        index={baseSlotIndex(baseGroup.id, idx)}
-        total={baseGroups.length}
-        syncKey={`${revision}:${variant.id}:ov:${baseGroup.id}`}
-        accent="override"
-        showReorder={false}
-        allowRemove={false}
-        onChange={(next) => onUpdateOverride(baseGroup.id, next)}
-      >
-        {#snippet headerExtra()}
-          <button
-            type="button"
-            class="btn btn-ghost btn-icon revert-btn"
-            aria-label={`Revert ${baseGroup.title?.trim() || `Step ${baseSlotIndex(baseGroup.id, idx) + 1}`} to base`}
-            title="Revert to base step"
-            onclick={() => onResetOverride(baseGroup.id)}
-          >
-            <Icon name="reset" size={18} />
-          </button>
-        {/snippet}
-      </GroupEditor>
-    {:else}
+    {#if skippedSet.has(baseGroup.id)}
       <InheritedGroupCard
         group={baseGroup}
         index={baseSlotIndex(baseGroup.id, idx)}
-        skipped={skippedSet.has(baseGroup.id)}
-        onCustomize={() => onCustomizeBase(baseGroup)}
-        onSkip={() => onSkipBase(baseGroup.id)}
-        onRestore={() => onRestoreBase(baseGroup.id)}
+        onRestore={() => handleRestore(baseGroup.id)}
       />
+    {:else}
+      <GroupEditor
+        group={effectiveBaseGroup(baseGroup)}
+        index={baseSlotIndex(baseGroup.id, idx)}
+        total={baseGroups.length}
+        syncKey={`${revision}:${variant.id}:${isBaseOverridden(baseGroup.id) ? 'ov' : 'inh'}:${baseGroup.id}`}
+        accent={isBaseOverridden(baseGroup.id) ? 'override' : undefined}
+        disabled={!isBaseOverridden(baseGroup.id)}
+        showReorder={false}
+        allowRemove={false}
+        onChange={(next) => {
+          if (isBaseOverridden(baseGroup.id)) {
+            onUpdateOverride(baseGroup.id, next);
+          }
+        }}
+      >
+        {#snippet headerExtra()}
+          <div class="variant-step-actions" role="group" aria-label="Step actions">
+            {#if isBaseOverridden(baseGroup.id)}
+              <button
+                type="button"
+                class="btn btn-ghost btn-icon variant-act-btn"
+                aria-label={`Revert ${baseStepLabel(baseGroup, idx)} to base`}
+                title="Revert to base step"
+                onclick={() => handleResetOverride(baseGroup.id)}
+              >
+                <Icon name="reset" size={18} />
+              </button>
+            {:else}
+              <button
+                type="button"
+                class="btn btn-ghost btn-icon variant-act-btn"
+                data-customize-btn={baseGroup.id}
+                aria-label={`Customize ${baseStepLabel(baseGroup, idx)}`}
+                title="Customize step"
+                onclick={() => handleCustomize(baseGroup)}
+              >
+                <Icon name="edit" size={18} />
+              </button>
+              <button
+                type="button"
+                class="btn btn-ghost btn-icon variant-act-btn"
+                aria-label={`Skip ${baseStepLabel(baseGroup, idx)}`}
+                title="Skip step"
+                onclick={() => handleSkip(baseGroup.id)}
+              >
+                <Icon name="eye-off" size={18} />
+              </button>
+            {/if}
+          </div>
+        {/snippet}
+      </GroupEditor>
     {/if}
 
     {#each insertedAfter(baseGroup.id) as ins (ins.group.id)}
@@ -221,9 +308,24 @@
     color: var(--accent);
   }
 
-  .revert-btn {
+  .variant-step-actions {
+    display: inline-flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 0.25rem;
+    min-inline-size: calc(var(--ctrl-h, 2.5rem) * 2 + 0.25rem);
+    flex-shrink: 0;
+  }
+
+  .variant-act-btn {
     min-inline-size: var(--ctrl-h, 2.5rem);
     min-block-size: var(--ctrl-h, 2.5rem);
     color: var(--ink-muted);
+  }
+
+  @media (max-width: 520px) {
+    .variant-step-actions {
+      margin-inline-start: auto;
+    }
   }
 </style>

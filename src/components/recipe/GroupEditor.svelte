@@ -15,6 +15,7 @@
     total: number;
     syncKey?: string;
     accent?: 'override' | 'inserted';
+    disabled?: boolean;
     showReorder?: boolean;
     allowRemove?: boolean;
     headerExtra?: Snippet;
@@ -30,6 +31,7 @@
     total,
     syncKey,
     accent,
+    disabled = false,
     showReorder = true,
     allowRemove = false,
     headerExtra,
@@ -40,17 +42,21 @@
   }: Props = $props();
 
   const effectiveSyncKey = $derived(syncKey ?? group.id);
+  const rawIngredients = $derived(
+    group.ingredients.map((i) => i.raw).join('\n'),
+  );
   let ingredientText = $state('');
   let lastSyncKey = '';
 
   $effect(() => {
     if (effectiveSyncKey !== lastSyncKey) {
       lastSyncKey = effectiveSyncKey;
-      ingredientText = group.ingredients.map((i) => i.raw).join('\n');
+      ingredientText = rawIngredients;
     }
   });
 
   function handleIngredientsInput(e: Event): void {
+    if (disabled) return;
     const val = (e.currentTarget as HTMLTextAreaElement).value;
     ingredientText = val;
     const ids = group.ingredients.map((i) => i.id);
@@ -61,12 +67,14 @@
   }
 
   function handleProcedureInput(e: Event): void {
+    if (disabled) return;
     const procedure = (e.currentTarget as HTMLTextAreaElement).value;
     const times = mergeParsedTimes(group.times, procedure);
     onChange({ ...group, procedure, times });
   }
 
   function handleToggleOptional(): void {
+    if (disabled) return;
     const next: RecipeGroup = { ...group };
     if (next.optional) delete next.optional;
     else next.optional = true;
@@ -77,6 +85,7 @@
 <section
   class={[
     'step-card',
+    disabled && 'is-disabled',
     accent === 'override' && 'accent-override',
     accent === 'inserted' && 'accent-inserted',
   ]}
@@ -87,10 +96,13 @@
     optional={Boolean(group.optional)}
     {index}
     {total}
+    {disabled}
     {showReorder}
     {allowRemove}
     {headerExtra}
-    onTitleChange={(title) => onChange({ ...group, title })}
+    onTitleChange={(title) => {
+      if (!disabled) onChange({ ...group, title });
+    }}
     onToggleOptional={handleToggleOptional}
     {onMoveUp}
     {onMoveDown}
@@ -106,7 +118,8 @@
         class="step-area"
         rows="4"
         placeholder="One ingredient per line"
-        value={ingredientText}
+        {disabled}
+        value={disabled ? rawIngredients : ingredientText}
         oninput={handleIngredientsInput}
       ></textarea>
     </div>
@@ -119,6 +132,7 @@
         class="step-area"
         rows="4"
         placeholder="One instruction per line"
+        {disabled}
         value={group.procedure}
         oninput={handleProcedureInput}
       ></textarea>
@@ -129,7 +143,10 @@
     <GroupTimeControls
       times={group.times}
       stepIndex={index}
-      onUpdate={(times) => onChange({ ...group, times })}
+      {disabled}
+      onUpdate={(times) => {
+        if (!disabled) onChange({ ...group, times });
+      }}
     />
   {/key}
 </section>
@@ -140,6 +157,12 @@
     border-radius: var(--radius-md);
     background: var(--surface);
     overflow: hidden;
+  }
+
+  .step-card.is-disabled {
+    border-style: dashed;
+    border-color: var(--border);
+    background: color-mix(in srgb, var(--surface) 74%, var(--bg));
   }
 
   .step-card.accent-override {
@@ -212,5 +235,14 @@
 
   .step-area:focus-visible {
     border-color: var(--border-strong);
+  }
+
+  .step-area:disabled {
+    border-color: var(--border);
+    background: color-mix(in srgb, var(--bg) 52%, var(--surface));
+    color: var(--ink-muted);
+    -webkit-text-fill-color: var(--ink-muted);
+    opacity: 1;
+    cursor: not-allowed;
   }
 </style>

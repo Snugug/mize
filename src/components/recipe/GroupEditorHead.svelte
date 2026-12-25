@@ -11,6 +11,7 @@
     optional?: boolean;
     index: number;
     total: number;
+    disabled?: boolean;
     showReorder?: boolean;
     allowRemove?: boolean;
     headerExtra?: Snippet;
@@ -26,6 +27,7 @@
     optional = false,
     index,
     total,
+    disabled = false,
     showReorder = true,
     allowRemove = false,
     headerExtra,
@@ -40,21 +42,23 @@
   const canRemove = $derived(canReorder || allowRemove);
 </script>
 
-<header class="step-card-head">
+<header class={['step-card-head', disabled && 'is-disabled']}>
   <input
     type="text"
     name={`step-${index + 1}-title`}
     class="step-title-input"
     placeholder="Step title (optional)"
     aria-label={`Step ${index + 1} title`}
+    {disabled}
     value={title ?? ''}
     oninput={(e) =>
       onTitleChange((e.currentTarget as HTMLInputElement).value || undefined)}
   />
 
-  <label class="ed-opt-check">
+  <label class={['ed-opt-check', disabled && 'is-disabled']}>
     <input
       type="checkbox"
+      {disabled}
       checked={optional}
       onchange={onToggleOptional}
     />
@@ -115,6 +119,11 @@
     border-block-end: 1px solid var(--border);
   }
 
+  .step-card-head.is-disabled {
+    background: transparent;
+    border-block-end-style: dashed;
+  }
+
   .step-title-input {
     flex: 1 1 12rem;
     min-inline-size: 0;
@@ -141,6 +150,15 @@
     border-color: var(--border-strong);
   }
 
+  .step-title-input:disabled {
+    border-color: var(--border);
+    background: color-mix(in srgb, var(--bg) 52%, var(--surface));
+    color: var(--ink-muted);
+    -webkit-text-fill-color: var(--ink-muted);
+    opacity: 1;
+    cursor: not-allowed;
+  }
+
   .ed-opt-check {
     display: inline-flex;
     align-items: center;
@@ -156,6 +174,26 @@
 
   .ed-opt-check:has(input:checked) {
     color: var(--accent);
+  }
+
+  .ed-opt-check.is-disabled {
+    color: var(--ink-faint);
+    cursor: not-allowed;
+  }
+
+  .ed-opt-check.is-disabled:has(input:checked) {
+    color: var(--ink-muted);
+  }
+
+  .ed-opt-check input:disabled {
+    border-color: var(--border);
+    background: color-mix(in srgb, var(--bg) 52%, var(--surface));
+    cursor: not-allowed;
+  }
+
+  .ed-opt-check input:disabled:checked {
+    border-color: color-mix(in srgb, var(--accent) 58%, var(--surface));
+    background: color-mix(in srgb, var(--accent) 58%, var(--surface));
   }
 
   .step-controls {

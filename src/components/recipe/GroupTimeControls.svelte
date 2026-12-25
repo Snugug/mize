@@ -11,10 +11,11 @@
   interface Props {
     times: GroupTimes;
     stepIndex: number;
+    disabled?: boolean;
     onUpdate: (next: GroupTimes) => void;
   }
 
-  const { times, stepIndex, onUpdate }: Props = $props();
+  const { times, stepIndex, disabled = false, onUpdate }: Props = $props();
 
   let focused = $state<TimeKind | null>(null);
   let draftText = $state('');
@@ -77,7 +78,7 @@
   }
 </script>
 
-<fieldset class="step-spec-strip on-dark">
+<fieldset class={['step-spec-strip', 'on-dark', disabled && 'is-disabled']} {disabled}>
   <legend class="sr-only">Step {stepIndex + 1} times</legend>
   {#each FIELDS as field (field.kind)}
     <label class="spec-cell">
@@ -90,6 +91,7 @@
         name={`step-${stepIndex + 1}-${field.kind}`}
         class="spec-input tabular"
         placeholder="—"
+        {disabled}
         value={displayValue(field.kind)}
         onfocus={() => handleFocus(field.kind)}
         oninput={(e) =>
@@ -126,6 +128,20 @@
 
   .spec-cell:hover {
     background: var(--spine-surface);
+  }
+
+  .step-spec-strip.is-disabled {
+    border-block-start-color: var(--border);
+  }
+
+  .step-spec-strip.is-disabled .spec-cell,
+  .step-spec-strip.is-disabled .spec-cell:hover {
+    background: color-mix(in srgb, var(--spine-bg) 84%, var(--bg));
+    cursor: not-allowed;
+  }
+
+  .step-spec-strip.is-disabled .spec-dot {
+    opacity: 0.72;
   }
 
   .spec-cell:focus-within {
@@ -188,8 +204,15 @@
     opacity: 0.72;
   }
 
-  .spec-cell:hover .spec-input {
+  .spec-cell:hover .spec-input:not(:disabled) {
     border-block-end-color: var(--spine-border);
+  }
+
+  .spec-input:disabled {
+    color: var(--spine-muted);
+    -webkit-text-fill-color: var(--spine-muted);
+    opacity: 0.88;
+    cursor: not-allowed;
   }
 
   .spec-input:focus-visible {
