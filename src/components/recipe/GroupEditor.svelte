@@ -193,13 +193,25 @@
   }
 
   .card-col-ing {
+    position: relative;
+  }
+
+  .card-col-ing::after {
+    content: '';
+    position: absolute;
+    inset-inline: var(--space-4);
+    inset-block-end: 0;
     border-block-end: 1.5px dashed var(--border);
+    pointer-events: none;
   }
 
   @media (min-width: 720px) {
     .card-col-ing {
-      border-block-end: 0;
       border-inline-end: 1px solid var(--border);
+    }
+
+    .card-col-ing::after {
+      display: none;
     }
   }
 
