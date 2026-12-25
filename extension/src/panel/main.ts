@@ -1,2 +1,7 @@
-// Initial entry stub — replaced by Svelte side panel mount in Task 6.
-export {};
+import { mount } from 'svelte';
+import './panel.css';
+import SidePanelApp from './SidePanelApp.svelte';
+
+mount(SidePanelApp, {
+  target: document.getElementById('app')!,
+});

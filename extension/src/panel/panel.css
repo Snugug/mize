@@ -1,0 +1,59 @@
+@import '$styles/tokens.css';
+@import '$styles/base.css';
+@import '$styles/controls.css';
+
+/* Offline extension font overrides: readable system weights & standard OpenType features */
+:root {
+  --font-wordmark: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-wordmark-weight: 800;
+  --font-wordmark-features: 'liga' 1;
+  --font-title: Georgia, 'Iowan Old Style', 'Palatino Linotype', serif;
+  --font-title-weight: 700;
+  --font-title-features: 'liga' 1, 'frac' 1;
+  --font-body: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-body-weight: 400;
+  --font-body-bold-weight: 600;
+  --font-body-features: 'lnum' 1, 'tnum' 1, 'frac' 1;
+}
+
+html,
+body {
+  background: var(--bg);
+  color: var(--ink);
+  overflow-x: clip;
+}
+
+#app {
+  min-block-size: 100dvh;
+  display: flex;
+  flex-direction: column;
+}
+
+/* Keep GroupEditor & GroupTimeControls crisp down to 320px side-panel widths */
+.ext-shell :global(.step-card-head) {
+  padding: 0.55rem 0.7rem;
+  gap: 0.45rem;
+}
+
+.ext-shell :global(.card-col) {
+  padding: 0.7rem;
+}
+
+.ext-shell :global(.step-spec-strip .spec-cell) {
+  padding: 0.4rem 0.45rem;
+  gap: 0.15rem;
+  min-inline-size: 0;
+}
+
+.ext-shell :global(.step-spec-strip .spec-head) {
+  gap: 0.3rem;
+}
+
+.ext-shell :global(.step-spec-strip .spec-label) {
+  font-size: 0.66rem;
+  letter-spacing: 0.04em;
+}
+
+.ext-shell :global(.step-spec-strip .spec-input) {
+  font-size: 0.9rem;
+}
