@@ -27,15 +27,19 @@ function dedupeEquipment(items?: readonly string[]): string[] {
   return parseEquipmentList(items.join(','));
 }
 
+function clonePlain<T>(value: T): T {
+  return JSON.parse(JSON.stringify(value)) as T;
+}
+
 export function toStepOverride(group: RecipeGroup): RecipeVariantStepOverride {
   const override: RecipeVariantStepOverride = {
-    ingredients: structuredClone(group.ingredients),
+    ingredients: clonePlain(group.ingredients),
     procedure: group.procedure,
-    times: structuredClone(group.times),
+    times: clonePlain(group.times),
   };
   if (group.title !== undefined) override.title = group.title;
   if (group.makeAhead !== undefined) {
-    override.makeAhead = structuredClone(group.makeAhead);
+    override.makeAhead = clonePlain(group.makeAhead);
   }
   if (group.optional === true) override.optional = true;
   return override;
@@ -240,7 +244,7 @@ export function normalizeVariantsForSave(
 
   const survivingIds = new Set(survivingBaseGroups.map((g) => g.id));
   let workingGroups = [...originalBaseGroups];
-  let workingVariants: RecipeVariant[] = variants.map((v) => structuredClone(v));
+  let workingVariants: RecipeVariant[] = variants.map((v) => clonePlain(v));
 
   for (const group of originalBaseGroups) {
     if (!survivingIds.has(group.id)) {

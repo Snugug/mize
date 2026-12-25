@@ -36,6 +36,10 @@ export interface EditorStateFields {
   variants: RecipeVariant[];
 }
 
+function clonePlain<T>(value: T): T {
+  return JSON.parse(JSON.stringify(value)) as T;
+}
+
 export function createEmptyGroup(): RecipeGroup {
   return {
     id: crypto.randomUUID(),
@@ -74,11 +78,9 @@ export function fieldsFromRecipe(existing?: RecipeRecord): EditorStateFields {
     favorite: existing.favorite,
     groups:
       existing.groups.length > 0
-        ? structuredClone($state.snapshot(existing.groups))
+        ? clonePlain(existing.groups)
         : [createEmptyGroup()],
-    variants: existing.variants
-      ? structuredClone($state.snapshot(existing.variants))
-      : [],
+    variants: existing.variants ? clonePlain(existing.variants) : [],
   };
 }
 
@@ -144,7 +146,7 @@ export function buildDraftSnapshot(
   recipeId: string | undefined,
   fields: EditorStateFields,
 ): RecipeDraftRecord {
-  const variants = structuredClone($state.snapshot(fields.variants));
+  const variants = clonePlain(fields.variants);
   return {
     key: draftKeyFor(recipeId),
     ...(recipeId ? { recipeId } : {}),
@@ -157,7 +159,7 @@ export function buildDraftSnapshot(
     ...(fields.imageHash ? { imageHash: fields.imageHash } : {}),
     rating: fields.rating,
     favorite: fields.favorite,
-    groups: structuredClone($state.snapshot(fields.groups)),
+    groups: clonePlain(fields.groups),
     ...(variants.length > 0 ? { variants } : {}),
   };
 }
@@ -166,8 +168,8 @@ export function buildRecipeRecordForSave(
   recipeId: string | undefined,
   fields: EditorStateFields,
 ): RecipeRecord {
-  const rawGroups = structuredClone($state.snapshot(fields.groups));
-  const rawVariants = structuredClone($state.snapshot(fields.variants));
+  const rawGroups = clonePlain(fields.groups);
+  const rawVariants = clonePlain(fields.variants);
   const survivingGroups = rawGroups.filter(
     (g) => g.ingredients.length > 0 || g.procedure.trim().length > 0,
   );
