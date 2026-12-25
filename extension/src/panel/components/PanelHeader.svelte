@@ -1,9 +1,12 @@
 <script lang="ts">
   interface Props {
     host: string;
+    showStart: boolean;
+    highlightStart: boolean;
+    onStart: () => void;
   }
 
-  const { host }: Props = $props();
+  const { host, showStart, highlightStart, onStart }: Props = $props();
 </script>
 
 <header class="panel-header on-dark">
@@ -15,6 +18,16 @@
         <span class="host-pill" title={host}>{host}</span>
       {/if}
     </div>
+
+    {#if showStart}
+      <button
+        type="button"
+        class={['hdr-start', highlightStart && 'is-highlighted']}
+        onclick={onStart}
+      >
+        Start
+      </button>
+    {/if}
   </div>
 </header>
 
@@ -29,7 +42,10 @@
   .header-row {
     display: flex;
     align-items: center;
-    padding: 0.65rem 0.75rem;
+    justify-content: space-between;
+    gap: 0.5rem;
+    min-block-size: 3.1rem;
+    padding: 0.45rem 0.75rem;
   }
 
   .brand {
@@ -69,5 +85,38 @@
     text-overflow: ellipsis;
     white-space: nowrap;
     min-inline-size: 0;
+  }
+
+  .hdr-start {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    block-size: 2.15rem;
+    padding: 0 0.75rem;
+    border: 1.5px solid var(--spine-border);
+    border-radius: var(--radius-md);
+    background: var(--spine-surface);
+    color: var(--spine-ink);
+    font-size: 0.82rem;
+    font-weight: var(--font-body-bold-weight);
+    flex-shrink: 0;
+    transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
+  }
+
+  .hdr-start:hover {
+    border-color: var(--spine-gold);
+    color: var(--spine-gold-bright);
+  }
+
+  .hdr-start.is-highlighted {
+    background: var(--spine-gold);
+    border-color: var(--spine-gold);
+    color: var(--ink);
+  }
+
+  .hdr-start.is-highlighted:hover {
+    background: var(--spine-gold-bright);
+    border-color: var(--spine-gold-bright);
+    color: var(--ink);
   }
 </style>

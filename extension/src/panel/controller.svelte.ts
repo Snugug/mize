@@ -1,6 +1,6 @@
 /**
  * Reactive Svelte 5 side panel controller:
- * coordinates tab scraping, Prompt API lifecycle, dish photo loading,
+ * manual start, abortable scraping/Prompt API grouping, silent background photo loading,
  * inline recipe editing, `.mizerecipe` download, and single-recipe QR sync.
  */
 import type { ImportedRecipeFields } from '$lib/import/schema';
@@ -22,7 +22,6 @@ import { UnsupportedPageError, type ScrapedPage } from '../scrape/types';
 import {
   buildRecipeRecord,
   createDraftFromImported,
-  downloadMizeRecipeFile,
   withAddedGroup,
   withMovedGroup,
   withRemovedGroup,
@@ -35,10 +34,13 @@ import {
   isNotAllowedError,
 } from './errors';
 import { PhotoLoader } from './photo-loader.svelte';
-import { SyncSessionStore } from './sync-session.svelte';
+import { SyncSessionStore, type ExportAction } from './sync-session.svelte';
 import { attachTabWatcher, type TabWatcherHandle } from './tab-watcher';
 
+export type { ExportAction };
+
 export type PanelView =
+  | 'idle'
   | 'scraping'
   | 'grouping'
   | 'editing'
@@ -49,7 +51,7 @@ export type PanelView =
   | 'error';
 
 export class SidePanelController {
-  view = $state<PanelView>('scraping');
+  view = $state<PanelView>('idle');
   availability = $state<PromptApiAvailability>('available');
   downloadPercent = $state<number | null>(null);
   downloading = $state(false);
@@ -57,12 +59,11 @@ export class SidePanelController {
 
   tabHost = $state('');
   tabUrl = $state('');
+  scrapedUrl = $state('');
   tabChanged = $state(false);
 
   scraped = $state<ScrapedPage | null>(null);
   draft = $state<ExtensionDraft | null>(null);
-  downloaded = $state(false);
-  exporting = $state(false);
 
   photo = new PhotoLoader();
   sync = new SyncSessionStore();
@@ -71,7 +72,6 @@ export class SidePanelController {
   private activeAbort: AbortController | undefined;
   private runSeq = 0;
   private disposed = false;
-  private downloadResetTimer: ReturnType<typeof setTimeout> | undefined;
   private onPageHideRef: (() => void) | undefined;
 
   get hasStructuredFallback(): boolean {
@@ -81,10 +81,7 @@ export class SidePanelController {
 
   get canExport(): boolean {
     return Boolean(
-      this.draft &&
-        this.draft.name.trim().length > 0 &&
-        !this.photo.loading &&
-        !this.exporting,
+      this.draft && this.draft.name.trim().length > 0 && !this.sync.exporting,
     );
   }
 
@@ -92,17 +89,10 @@ export class SidePanelController {
     if (this.disposed) return;
 
     const watcher = await attachTabWatcher((url) => {
-      if (this.disposed || url === this.tabUrl) return;
-      if (this.draft) {
-        this.tabChanged = true;
-      } else if (
-        isSupportedPageUrl(url) &&
-        this.view !== 'scraping' &&
-        this.view !== 'grouping' &&
-        !this.downloading
-      ) {
-        void this.scrapeAndGroup();
-      }
+      if (this.disposed) return;
+      this.tabUrl = url;
+      this.tabHost = extractHost(url);
+      this.tabChanged = Boolean(this.scrapedUrl && url !== this.scrapedUrl);
     });
     if (this.disposed) {
       watcher.dispose();
@@ -114,32 +104,36 @@ export class SidePanelController {
       this.onPageHideRef = () => this.dispose();
       window.addEventListener('pagehide', this.onPageHideRef);
     }
-    await this.scrapeAndGroup();
+
+    const tab = await getActiveTab(this.tabWatcher.getWindowId()).catch(
+      () => null,
+    );
+    if (this.disposed) return;
+    if (tab?.windowId !== undefined && this.tabWatcher.getWindowId() === undefined) {
+      this.tabWatcher.setWindowId(tab.windowId);
+    }
+    this.tabUrl = tab?.url ?? '';
+    this.tabHost = extractHost(this.tabUrl);
   }
 
   dispose(): void {
     this.disposed = true;
     this.activeAbort?.abort();
     destroyCachedPromptSession();
-    this.sync.stop();
+    this.sync.dispose();
     this.photo.dispose();
     this.tabWatcher?.dispose();
-    clearTimeout(this.downloadResetTimer);
     if (typeof window !== 'undefined' && this.onPageHideRef) {
       window.removeEventListener('pagehide', this.onPageHideRef);
     }
   }
 
   cancelActive(): void {
+    this.runSeq += 1;
     this.activeAbort?.abort();
     this.activeAbort = undefined;
     this.downloading = false;
-    if (this.draft) {
-      this.view = 'editing';
-    } else {
-      this.view = 'error';
-      this.errorMessage = 'Cancelled.';
-    }
+    this.view = this.draft ? 'editing' : 'idle';
   }
 
   async scrapeAndGroup(): Promise<void> {
@@ -172,6 +166,7 @@ export class SidePanelController {
       if (this.disposed || seq !== this.runSeq || ac.signal.aborted) return;
 
       this.scraped = scraped;
+      this.scrapedUrl = scraped.url;
       this.tabHost = scraped.originHost || this.tabHost;
 
       const avail = await checkPromptApiAvailability();
@@ -295,14 +290,24 @@ export class SidePanelController {
     if (this.draft) this.draft = withAddedGroup(this.draft);
   }
 
-  private async prepareExportPayload(): Promise<{
-    recipe: RecipeRecord;
-    image?: ImageRecord;
-  } | null> {
+  private async prepareExportPayload(
+    action: ExportAction,
+  ): Promise<{ recipe: RecipeRecord; image?: ImageRecord } | null> {
     if (!this.draft || this.draft.name.trim().length === 0) return null;
     const seq = this.runSeq;
+    if (this.photo.loading && !this.photo.removed) {
+      this.sync.preparing = action;
+    }
+
     const image = await this.photo.ensureReady();
-    if (this.disposed || seq !== this.runSeq || this.view !== 'editing' || !this.draft) {
+    if (this.sync.preparing === action) this.sync.preparing = null;
+
+    if (
+      this.disposed ||
+      seq !== this.runSeq ||
+      this.view !== 'editing' ||
+      !this.draft
+    ) {
       return null;
     }
     const snapshot = $state.snapshot(this.draft);
@@ -311,36 +316,22 @@ export class SidePanelController {
     return { recipe, image };
   }
 
-  async downloadRecipe(): Promise<void> {
-    if (this.exporting) return;
-    this.exporting = true;
+  async runExport(action: ExportAction): Promise<void> {
+    if (this.sync.exporting) return;
+    this.sync.exporting = action;
     try {
-      const payload = await this.prepareExportPayload();
+      const payload = await this.prepareExportPayload(action);
       if (!payload) return;
-      await downloadMizeRecipeFile(payload.recipe, payload.image);
-      this.downloaded = true;
-      clearTimeout(this.downloadResetTimer);
-      this.downloadResetTimer = setTimeout(() => {
-        this.downloaded = false;
-      }, 2200);
+      if (action === 'download') {
+        await this.sync.download(payload.recipe, payload.image);
+      } else {
+        this.sync.start(payload.recipe, payload.image);
+      }
     } catch (err) {
       if (!this.disposed) this.handleFailure(err);
     } finally {
-      this.exporting = false;
-    }
-  }
-
-  async openSync(): Promise<void> {
-    if (this.exporting) return;
-    this.exporting = true;
-    try {
-      const payload = await this.prepareExportPayload();
-      if (!payload) return;
-      this.sync.start(payload.recipe, payload.image);
-    } catch (err) {
-      if (!this.disposed) this.handleFailure(err);
-    } finally {
-      this.exporting = false;
+      this.sync.preparing = null;
+      this.sync.exporting = null;
     }
   }
 }

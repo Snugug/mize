@@ -16,32 +16,29 @@
   onDestroy(() => {
     ctrl.dispose();
   });
+
+  const busy = $derived(
+    ctrl.view === 'scraping' ||
+      ctrl.view === 'grouping' ||
+      ctrl.downloading,
+  );
 </script>
 
 <div class="ext-shell">
   <div class="header-anchor">
-    <PanelHeader host={ctrl.tabHost} />
-
-    {#if ctrl.tabChanged && ctrl.view === 'editing'}
-      <div class="tab-banner" role="status">
-        <span class="tab-banner-label">New page</span>
-        <button
-          type="button"
-          class="btn btn-sm btn-primary"
-          onclick={() => void ctrl.scrapeAndGroup()}
-        >
-          Scrape
-        </button>
-      </div>
-    {/if}
+    <PanelHeader
+      host={ctrl.tabHost}
+      showStart={ctrl.view !== 'idle' && !busy}
+      highlightStart={ctrl.tabChanged}
+      onStart={() => void ctrl.scrapeAndGroup()}
+    />
   </div>
 
   <main class="ext-main">
     {#if ctrl.view === 'editing' && ctrl.draft}
       <RecipeDraftEditor
         draft={ctrl.draft}
-        photoPreviewUrl={ctrl.photo.previewUrl}
-        photoLoading={ctrl.photo.loading}
+        photoDisplayUrl={ctrl.photo.displayUrl}
         photoRemoved={ctrl.photo.removed}
         photoIndex={ctrl.photo.index}
         photoTotal={ctrl.photo.candidates.length}
@@ -66,6 +63,7 @@
         downloadPercent={ctrl.downloadPercent}
         downloading={ctrl.downloading}
         hasStructuredFallback={ctrl.hasStructuredFallback}
+        onStart={() => void ctrl.scrapeAndGroup()}
         onCancel={() => ctrl.cancelActive()}
         onRetry={() => void ctrl.scrapeAndGroup()}
         onDownloadModel={() => void ctrl.startModelDownload()}
@@ -77,9 +75,10 @@
   {#if ctrl.view === 'editing' && ctrl.draft}
     <ActionFooter
       disabled={!ctrl.canExport}
-      downloaded={ctrl.downloaded}
-      onSyncQr={() => void ctrl.openSync()}
-      onDownload={() => void ctrl.downloadRecipe()}
+      preparing={ctrl.sync.preparing}
+      downloaded={ctrl.sync.downloaded}
+      onSyncQr={() => void ctrl.runExport('sync')}
+      onDownload={() => void ctrl.runExport('download')}
     />
   {/if}
 
@@ -87,7 +86,7 @@
     open={ctrl.sync.open}
     recipeName={ctrl.draft?.name ?? ''}
     syncState={ctrl.sync.state}
-    onRetry={() => void ctrl.openSync()}
+    onRetry={() => void ctrl.runExport('sync')}
     onClose={() => ctrl.sync.stop()}
   />
 </div>
@@ -109,28 +108,6 @@
   .ext-main {
     flex: 1 1 auto;
     min-inline-size: 0;
-  }
-
-  /* Overlay bar so tab changes never shift editor layout */
-  .tab-banner {
-    position: absolute;
-    inset-block-start: 100%;
-    inset-inline: 0;
-    z-index: 25;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 0.5rem;
-    padding: 0.45rem 0.75rem;
-    background: var(--accent-soft);
-    border-block-end: 1.5px solid var(--accent);
-    box-shadow: var(--shadow-sm);
-    font-size: 0.84rem;
-    font-weight: var(--font-body-bold-weight);
-  }
-
-  .tab-banner-label {
-    color: var(--ink);
   }
 
   /* Compiled Svelte :global() overrides keeping GroupEditor & GroupTimeControls crisp at 320px */

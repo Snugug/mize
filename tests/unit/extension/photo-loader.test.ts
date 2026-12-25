@@ -72,4 +72,29 @@ describe('PhotoLoader', () => {
     ]);
     loader.dispose();
   });
+
+  it('exposes candidate displayUrl immediately and caches compressed photos across flips', async () => {
+    const fetcher = vi.fn(async (url: string) =>
+      makeImage(url.includes('1') ? 'hash-1' : 'hash-2'),
+    );
+    const loader = new PhotoLoader(fetcher);
+
+    loader.setCandidates([
+      'https://example.com/1.jpg',
+      'https://example.com/2.jpg',
+    ]);
+    expect(loader.displayUrl).toBe('https://example.com/1.jpg');
+    expect((await loader.ensureReady())?.hash).toBe('hash-1');
+    expect(loader.displayUrl).toMatch(/^blob:test-/);
+
+    loader.cycle(1);
+    expect((await loader.ensureReady())?.hash).toBe('hash-2');
+
+    // Flipping back to candidate 0 hits cache with zero extra fetch
+    loader.cycle(-1);
+    expect(loader.loading).toBe(false);
+    expect(loader.record?.hash).toBe('hash-1');
+    expect(fetcher).toHaveBeenCalledTimes(2);
+    loader.dispose();
+  });
 });

@@ -55,7 +55,6 @@ async function installExtensionMocks(page: Page): Promise<void> {
       },
     );
 
-    // Capture downloaded `.mizerecipe` blobs and clipboard writes
     const downloads: Array<{ filename: string; promise: Promise<string> }> = [];
     const blobMap = new Map<string, Blob>();
     const origCreate = URL.createObjectURL.bind(URL);
@@ -86,15 +85,8 @@ async function installExtensionMocks(page: Page): Promise<void> {
       },
     });
 
-    (window as unknown as Record<string, unknown>).__mizeTest = {
-      getLastDownload: async () => {
-        const last = downloads[downloads.length - 1];
-        if (!last) return null;
-        return { filename: last.filename, text: await last.promise };
-      },
-      getCopiedText: () => copiedText,
-    };
-
+    let scrapeCalls = 0;
+    let promptAborted = false;
     const scrapedPayload = {
       url: 'https://kitchen.example.com/recipes/miso-butter-pasta',
       title: 'Miso Butter Pasta',
@@ -129,6 +121,20 @@ async function installExtensionMocks(page: Page): Promise<void> {
       ],
     };
 
+    (window as unknown as Record<string, unknown>).__mizeTest = {
+      getLastDownload: async () => {
+        const last = downloads[downloads.length - 1];
+        if (!last) return null;
+        return { filename: last.filename, text: await last.promise };
+      },
+      getCopiedText: () => copiedText,
+      getScrapeCalls: () => scrapeCalls,
+      wasPromptAborted: () => promptAborted,
+      markPromptAborted: () => {
+        promptAborted = true;
+      },
+    };
+
     (window as unknown as Record<string, unknown>).chrome = {
       windows: {
         getCurrent: async () => ({ id: 1 }),
@@ -147,7 +153,10 @@ async function installExtensionMocks(page: Page): Promise<void> {
         onUpdated: { addListener: () => {}, removeListener: () => {} },
       },
       scripting: {
-        executeScript: async () => [{ frameId: 0, result: scrapedPayload }],
+        executeScript: async () => {
+          scrapeCalls += 1;
+          return [{ frameId: 0, result: scrapedPayload }];
+        },
       },
     };
 
@@ -210,7 +219,7 @@ for (const viewport of [
   { width: 320, height: 720 },
   { width: 380, height: 760 },
 ]) {
-  test(`side panel scrapes, groups, inline-edits, downloads, and opens Sync QR at ${viewport.width}x${viewport.height}`, async ({
+  test(`side panel waits for Start, groups, inline-edits, downloads, and opens Sync QR at ${viewport.width}x${viewport.height}`, async ({
     page,
   }) => {
     const errors: string[] = [];
@@ -223,23 +232,40 @@ for (const viewport of [
     await installExtensionMocks(page);
     await page.goto('/sidepanel.html');
 
-    // Wait for editor + verified blob dish photo
+    // Opens in idle state without auto-scraping
+    const startBtn = page.getByRole('button', { name: 'Start' });
+    await expect(startBtn).toBeVisible();
+    await expect(page.getByRole('banner')).toContainText('kitchen.example.com');
+    const callsBeforeStart = await page.evaluate(
+      () =>
+        (window as unknown as { __mizeTest: { getScrapeCalls: () => number } })
+          .__mizeTest.getScrapeCalls(),
+    );
+    expect(callsBeforeStart).toBe(0);
+
+    // Click Start to scrape & group
+    await startBtn.click();
+
     const titleInput = page.getByLabel('Title', { exact: true });
     await expect(titleInput).toHaveValue('Miso Butter Pasta');
     const dishImg = page.locator('.photo-img');
     await expect(dishImg).toBeVisible();
-    await expect(dishImg).toHaveAttribute('src', /^blob:/);
+
+    // Header now has a single compact Start button (no overlay banner)
+    await expect(page.getByRole('banner').getByRole('button', { name: 'Start' })).toBeVisible();
+    await expect(page.locator('.tab-banner')).toHaveCount(0);
 
     // Zero horizontal overflow at narrow viewport
     const overflow = await page.evaluate(
-      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      () =>
+        document.documentElement.scrollWidth -
+        document.documentElement.clientWidth,
     );
     expect(overflow).toBeLessThanOrEqual(0);
 
-    // Semantic ARIA landmarks & clean masthead (no reload or settings buttons)
+    // Semantic ARIA landmarks
     await expect(page.getByRole('banner')).toBeVisible();
     await expect(page.getByRole('heading', { level: 1, name: 'Mize' })).toBeVisible();
-    await expect(page.getByRole('banner').getByRole('button')).toHaveCount(0);
     await expect(page.getByRole('main')).toBeVisible();
     await expect(page.getByRole('contentinfo')).toBeVisible();
 
@@ -269,22 +295,27 @@ for (const viewport of [
     await page.getByLabel('Ingredients').nth(2).fill('2 scallions, sliced');
     await page.getByLabel('Procedure').nth(2).fill('Scatter scallions on top.');
 
-    // Layout stability across Download button click (label swap .mizerecipe -> Saved)
+    // Layout stability across Download button click
     const downloadBtn = page.getByRole('button', { name: '.mizerecipe' });
     const dlBefore = await downloadBtn.boundingBox();
     await downloadBtn.click();
     await expect(page.getByRole('button', { name: 'Saved' })).toBeVisible();
-    const dlAfter = await page.getByRole('button', { name: 'Saved' }).boundingBox();
+    const dlAfter = await page
+      .getByRole('button', { name: 'Saved' })
+      .boundingBox();
     expect(dlAfter?.width).toBeCloseTo(dlBefore?.width ?? 0, 1);
     expect(dlAfter?.height).toBeCloseTo(dlBefore?.height ?? 0, 1);
 
-    // Verify downloaded `.mizerecipe` round-trips cleanly through Mize's readArchive
+    // Verify downloaded `.mizerecipe` round-trips cleanly
     const downloaded = await page.evaluate(
       () =>
         (
           window as unknown as {
             __mizeTest: {
-              getLastDownload: () => Promise<{ filename: string; text: string } | null>;
+              getLastDownload: () => Promise<{
+                filename: string;
+                text: string;
+              } | null>;
             };
           }
         ).__mizeTest.getLastDownload(),
@@ -297,7 +328,7 @@ for (const viewport of [
     expect(archive.recipes[0].groups).toHaveLength(3);
     expect(archive.images).toHaveLength(1);
 
-    // Open Sync QR modal dialog and verify exact QR SVG encoding for https://mize.place/sync/<CODE>
+    // Open Sync QR modal dialog and verify exact QR SVG encoding
     await page.getByRole('button', { name: 'Sync QR' }).click();
     const dialog = page.locator('dialog.sync-dialog');
     await expect(dialog).toBeVisible();
@@ -309,7 +340,9 @@ for (const viewport of [
     const expectedUrl = `https://mize.place/sync/${rawCode}`;
     await expect(qrBox).toHaveAttribute('data-sync-url', expectedUrl);
 
-    const actualPath = await dialog.locator('.qr-frame svg path').getAttribute('d');
+    const actualPath = await dialog
+      .locator('.qr-frame svg path')
+      .getAttribute('d');
     const expectedMatch = /d="([^"]+)"/.exec(renderQrSvg(expectedUrl));
     expect(actualPath).toBe(expectedMatch?.[1]);
 
@@ -322,14 +355,104 @@ for (const viewport of [
     const copyAfter = await copiedBtn.boundingBox();
     expect(copyAfter?.width).toBeCloseTo(copyBefore?.width ?? 0, 1);
 
-    // Escape closes dialog
     await page.keyboard.press('Escape');
     await expect(dialog).toBeHidden();
-
-    // Zero console/runtime errors
     expect(errors).toEqual([]);
   });
 }
+
+test('generation can be aborted via Stop and slow photo switch only shows Preparing on export click', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 380, height: 760 });
+  await installExtensionMocks(page);
+
+  // Delay the second candidate photo on demand (both <img> preview and background fetch)
+  let secondPhotoReleased = false;
+  const secondPhotoWaiters: Array<() => void> = [];
+  const releaseSecondPhoto = (): void => {
+    secondPhotoReleased = true;
+    for (const resolve of secondPhotoWaiters.splice(0)) resolve();
+  };
+  await page.route('**/icons/icon-48.png', async (route) => {
+    if (!secondPhotoReleased) {
+      await new Promise<void>((resolve) => {
+        secondPhotoWaiters.push(resolve);
+      });
+    }
+    await route.continue();
+  });
+
+  // First run: slow prompt that listens for AbortSignal
+  await page.addInitScript(() => {
+    let attempts = 0;
+    const realLm = (window as unknown as Record<string, unknown>).LanguageModel as {
+      availability: () => Promise<string>;
+      params: () => Promise<unknown>;
+      create: () => Promise<{
+        prompt: (input: string, opts?: { signal?: AbortSignal }) => Promise<string>;
+        destroy: () => void;
+      }>;
+    };
+    const origCreate = realLm.create.bind(realLm);
+    realLm.create = async () => {
+      attempts += 1;
+      const base = await origCreate();
+      if (attempts === 1) {
+        return {
+          ...base,
+          clone: undefined,
+          prompt: (_input: string, opts?: { signal?: AbortSignal }) =>
+            new Promise<string>((_resolve, reject) => {
+              opts?.signal?.addEventListener('abort', () => {
+                (
+                  window as unknown as {
+                    __mizeTest: { markPromptAborted: () => void };
+                  }
+                ).__mizeTest.markPromptAborted();
+                reject(new DOMException('Aborted', 'AbortError'));
+              });
+            }),
+        };
+      }
+      return base;
+    };
+  });
+
+  await page.goto('/sidepanel.html');
+  await page.getByRole('button', { name: 'Start' }).click();
+  await expect(page.getByRole('heading', { name: 'Grouping recipe…' })).toBeVisible();
+
+  // Click Stop -> aborts active Prompt API generation and returns cleanly to idle
+  await page.getByRole('button', { name: 'Stop' }).click();
+  await expect(page.getByRole('button', { name: 'Start' })).toBeVisible();
+  const aborted = await page.evaluate(
+    () =>
+      (window as unknown as { __mizeTest: { wasPromptAborted: () => boolean } })
+        .__mizeTest.wasPromptAborted(),
+  );
+  expect(aborted).toBe(true);
+
+  // Second Start succeeds into editor
+  await page.getByRole('button', { name: 'Start' }).click();
+  await expect(page.getByLabel('Title', { exact: true })).toHaveValue(
+    'Miso Butter Pasta',
+  );
+
+  // Switch to the slow 2nd photo -> export buttons MUST remain enabled while loading in background!
+  await page.getByRole('button', { name: 'Next photo' }).click();
+  await expect(page.locator('.photo-count')).toHaveText('2/2');
+  const syncBtn = page.getByRole('button', { name: 'Sync QR' });
+  const dlBtn = page.getByRole('button', { name: '.mizerecipe' });
+  await expect(syncBtn).toBeEnabled();
+  await expect(dlBtn).toBeEnabled();
+
+  // Clicking Download while photo is still fetching shows "Preparing…" until photo resolves
+  await dlBtn.click();
+  await expect(page.getByRole('button', { name: 'Preparing…' })).toBeVisible();
+  releaseSecondPhoto();
+  await expect(page.getByRole('button', { name: 'Saved' })).toBeVisible();
+});
 
 test('inputs, URLs, and model download percentage never inherit OpenType frac or diagonal-fractions', async ({
   page,
@@ -354,6 +477,7 @@ test('inputs, URLs, and model download percentage never inherit OpenType frac or
   });
 
   await page.goto('/sidepanel.html');
+  await page.getByRole('button', { name: 'Start' }).click();
   await page.getByRole('button', { name: 'Download model' }).click();
 
   const pctEl = page.locator('.status-meta');
@@ -375,15 +499,19 @@ test('inputs, URLs, and model download percentage never inherit OpenType frac or
   expect(downloadStyles.pctVariant).not.toContain('diagonal-fractions');
   expect(downloadStyles.pctFeatures).not.toContain('frac');
 
-  // Also verify Yield, Ingredients, and Source URL inputs never receive `frac`
-  await page.getByRole('button', { name: 'Cancel' }).click();
-  await page.goto('/sidepanel.html');
+  // Verify Yield, Ingredients, and Source URL inputs never receive `frac`
+  await page.getByRole('button', { name: 'Stop' }).click();
+  await page.getByRole('button', { name: 'Start' }).click();
   await page.getByRole('button', { name: 'Import ungrouped' }).click();
   await expect(page.getByLabel('Yield')).toBeVisible();
 
   const inputStyles = await page.evaluate(() => {
-    const yieldEl = getComputedStyle(document.getElementById('ext-recipe-yield')!);
-    const sourceEl = getComputedStyle(document.getElementById('ext-recipe-source')!);
+    const yieldEl = getComputedStyle(
+      document.getElementById('ext-recipe-yield')!,
+    );
+    const sourceEl = getComputedStyle(
+      document.getElementById('ext-recipe-source')!,
+    );
     const ingEl = getComputedStyle(document.querySelector('textarea')!);
     return [yieldEl, sourceEl, ingEl].map((s) => ({
       variant: s.fontVariantNumeric,
@@ -427,7 +555,6 @@ test('built content-extract.js evaluates as a classic script returning ScrapedPa
     </html>
   `);
 
-  // Evaluate classic script via indirect eval to test completion value directly
   const scraped = await page.evaluate((src) => (0, eval)(src), scriptSource);
   expect(scraped).toMatchObject({
     title: 'Test Pancakes',

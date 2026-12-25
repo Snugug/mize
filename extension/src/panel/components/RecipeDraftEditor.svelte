@@ -8,8 +8,7 @@
 
   interface Props {
     draft: ExtensionDraft;
-    photoPreviewUrl: string | null;
-    photoLoading: boolean;
+    photoDisplayUrl: string | null;
     photoRemoved: boolean;
     photoIndex: number;
     photoTotal: number;
@@ -29,8 +28,7 @@
 
   const {
     draft,
-    photoPreviewUrl,
-    photoLoading,
+    photoDisplayUrl,
     photoRemoved,
     photoIndex,
     photoTotal,
@@ -51,8 +49,7 @@
 
 <div class="editor-stack">
   <DishPhotoPicker
-    previewUrl={photoPreviewUrl}
-    loading={photoLoading}
+    displayUrl={photoDisplayUrl}
     removed={photoRemoved}
     index={photoIndex}
     total={photoTotal}

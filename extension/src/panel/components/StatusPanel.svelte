@@ -11,6 +11,7 @@
     downloadPercent: number | null;
     downloading: boolean;
     hasStructuredFallback: boolean;
+    onStart: () => void;
     onCancel: () => void;
     onRetry: () => void;
     onDownloadModel: () => void;
@@ -24,6 +25,7 @@
     downloadPercent,
     downloading,
     hasStructuredFallback,
+    onStart,
     onCancel,
     onRetry,
     onDownloadModel,
@@ -40,7 +42,19 @@
 </script>
 
 <section class="status-card" aria-live="polite">
-  {#if view === 'scraping' || view === 'grouping'}
+  {#if view === 'idle'}
+    <Icon name="book" size={26} />
+    <h2 bind:this={statusHeadingEl} tabindex="-1" class="status-title">
+      Clip recipe
+    </h2>
+    <button
+      type="button"
+      class="btn btn-primary"
+      onclick={() => void focusStatusAfterAction(onStart)}
+    >
+      Start
+    </button>
+  {:else if view === 'scraping' || view === 'grouping'}
     <div class="spinner" aria-hidden="true"></div>
     <h2 bind:this={statusHeadingEl} tabindex="-1" class="status-title">
       {view === 'scraping' ? 'Reading page…' : 'Grouping recipe…'}
@@ -50,7 +64,7 @@
       class="btn btn-sm"
       onclick={() => void focusStatusAfterAction(onCancel)}
     >
-      Cancel
+      Stop
     </button>
   {:else if view === 'model-download'}
     <h2 bind:this={statusHeadingEl} tabindex="-1" class="status-title">
@@ -71,7 +85,7 @@
         class="btn btn-sm"
         onclick={() => void focusStatusAfterAction(onCancel)}
       >
-        Cancel
+        Stop
       </button>
     {:else}
       <div class="status-actions">

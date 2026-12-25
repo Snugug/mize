@@ -1,35 +1,46 @@
 <script lang="ts">
   import Icon from '$components/ui/Icon.svelte';
+  import type { ExportAction } from '../controller.svelte';
 
   interface Props {
     disabled: boolean;
+    preparing: ExportAction | null;
     downloaded: boolean;
     onSyncQr: () => void;
     onDownload: () => void;
   }
 
-  const { disabled, downloaded, onSyncQr, onDownload }: Props = $props();
+  const { disabled, preparing, downloaded, onSyncQr, onDownload }: Props =
+    $props();
 </script>
 
 <footer class="action-footer">
   <button
     type="button"
     class="btn btn-primary footer-btn"
-    {disabled}
+    disabled={disabled || preparing !== null}
     onclick={onSyncQr}
   >
     <Icon name="sync" size={18} />
-    <span>Sync QR</span>
+    <span>{preparing === 'sync' ? 'Preparing…' : 'Sync QR'}</span>
   </button>
 
   <button
     type="button"
     class="btn footer-btn"
-    {disabled}
+    disabled={disabled || preparing !== null}
     onclick={onDownload}
   >
     <Icon name={downloaded ? 'check' : 'download'} size={18} />
-    <span>{downloaded ? 'Saved' : '.mizerecipe'}</span>
+    <span>
+      {#if preparing === 'download'}
+        Preparing…
+      {:else if downloaded}
+        Saved
+      {:else}
+        .mizerecipe
+      {/if}
+    </span>
   </button>
 </footer>
 

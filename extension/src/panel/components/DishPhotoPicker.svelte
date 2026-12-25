@@ -2,8 +2,7 @@
   import Icon from '$components/ui/Icon.svelte';
 
   interface Props {
-    previewUrl: string | null;
-    loading: boolean;
+    displayUrl: string | null;
     removed: boolean;
     index: number;
     total: number;
@@ -14,8 +13,7 @@
   }
 
   const {
-    previewUrl,
-    loading,
+    displayUrl,
     removed,
     index,
     total,
@@ -29,16 +27,12 @@
 {#if total > 0}
   <section class="photo-card" aria-label="Dish photo">
     <div class="photo-frame">
-      {#if !removed && previewUrl}
+      {#if !removed && displayUrl}
         <img
-          src={previewUrl}
+          src={displayUrl}
           alt={recipeName ? `${recipeName} dish photo` : 'Dish photo'}
           class="photo-img"
         />
-      {:else if !removed && loading}
-        <div class="photo-placeholder" aria-busy="true">
-          <span class="placeholder-label">Loading photo…</span>
-        </div>
       {:else}
         <div class="photo-placeholder">
           <Icon name="camera" size={22} />
