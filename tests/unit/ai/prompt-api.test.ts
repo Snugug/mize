@@ -573,4 +573,41 @@ describe('shared shipped Chrome 148+ Prompt API runtime', () => {
     expect(create2).toHaveBeenCalledTimes(1);
     expect(warmDestroy).toHaveBeenCalledTimes(1);
   });
+
+  it('destroys a newly cloned session if aborted while base.clone() is pending', async () => {
+    const cloneGate = deferred<LanguageModelSession>();
+    const clonedDestroy = vi.fn();
+    const baseDestroy = vi.fn();
+
+    globalThis.LanguageModel = {
+      availability: vi.fn().mockResolvedValue('available'),
+      create: vi.fn().mockResolvedValue({
+        prompt: vi.fn(),
+        clone: vi.fn().mockReturnValue(cloneGate.promise),
+        destroy: baseDestroy,
+      }),
+    };
+
+    await warmPromptSession('text', 'AbortDuringClone');
+
+    const ac = new AbortController();
+    const run = runStructuredPrompt({
+      modality: 'text',
+      systemPrompt: 'AbortDuringClone',
+      userPrompt: 'Bread',
+      schema: SIMPLE_SCHEMA,
+      signal: ac.signal,
+    });
+
+    await Promise.resolve();
+    await Promise.resolve();
+    ac.abort();
+    cloneGate.resolve({
+      prompt: vi.fn(),
+      destroy: clonedDestroy,
+    });
+
+    await expect(run).rejects.toMatchObject({ name: 'AbortError' });
+    expect(clonedDestroy).toHaveBeenCalledTimes(1);
+  });
 });

@@ -70,8 +70,22 @@ function storeBaseSession(key: string, session: LanguageModelSession): void {
   cachedBaseSessions.set(key, session);
 }
 
-function throwIfAborted(signal?: AbortSignal): void {
+function throwIfAborted(
+  signal?: AbortSignal,
+  session?: LanguageModelSession | null,
+): void {
   if (signal?.aborted) {
+    session?.destroy();
+    throw new DOMException('Aborted', 'AbortError');
+  }
+}
+
+function throwIfInvalidated(
+  startEpoch: number,
+  session?: LanguageModelSession | null,
+): void {
+  if (cacheEpoch !== startEpoch) {
+    session?.destroy();
     throw new DOMException('Aborted', 'AbortError');
   }
 }
@@ -222,7 +236,8 @@ export async function acquireTaskSession(
   const existing = cachedBaseSessions.get(key);
   if (existing) {
     const cloned = await tryCloneOrEvict(key, existing);
-    throwIfAborted(signal);
+    throwIfAborted(signal, cloned);
+    throwIfInvalidated(startEpoch, cloned);
     if (cloned) return cloned;
   }
 
@@ -231,12 +246,11 @@ export async function acquireTaskSession(
     if (pending) {
       const base = await pending;
       throwIfAborted(signal);
-      if (cacheEpoch !== startEpoch) {
-        throw new DOMException('Aborted', 'AbortError');
-      }
+      throwIfInvalidated(startEpoch);
       if (base) {
         const cloned = await tryCloneOrEvict(key, base);
-        throwIfAborted(signal);
+        throwIfAborted(signal, cloned);
+        throwIfInvalidated(startEpoch, cloned);
         if (cloned) return cloned;
       }
     }
@@ -250,7 +264,7 @@ export async function acquireTaskSession(
     onDownloadProgress,
     signal,
   );
-  throwIfAborted(signal);
+  throwIfAborted(signal, first.session);
   if (first.invalidated || cacheEpoch !== startEpoch) {
     first.session?.destroy();
     throw new DOMException('Aborted', 'AbortError');
@@ -265,7 +279,7 @@ export async function acquireTaskSession(
     onDownloadProgress,
     signal,
   );
-  throwIfAborted(signal);
+  throwIfAborted(signal, fallback.session);
   if (fallback.invalidated || cacheEpoch !== startEpoch) {
     fallback.session?.destroy();
     throw new DOMException('Aborted', 'AbortError');
