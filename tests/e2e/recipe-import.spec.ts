@@ -150,16 +150,16 @@ test('left spine rail keeps fixed modal size across all 5 states, encrypts key, 
   expect(Math.abs(linkBox!.height - fileBox!.height)).toBeLessThanOrEqual(1);
   await expect(dialog.locator('.modal-footer')).toHaveCSS('border-top-width', '1px');
 
-  // Check Scan and Text tabs keep exact same modal size
+  // Check Scan and Text tabs keep exact same modal size (no Dish photo, no visible titles)
   await dialog.getByRole('tab', { name: 'Scan' }).click();
-  await expect(dialog).toContainText('Recipe pages');
-  await expect(dialog).toContainText('Dish photo');
+  await expect(dialog.getByRole('group', { name: 'Recipe pages' })).toBeVisible();
+  await expect(dialog).not.toContainText('Dish photo');
   const scanBox = await dialog.boundingBox();
   expect(Math.abs(scanBox!.height - fileBox!.height)).toBeLessThanOrEqual(1);
 
   await dialog.getByRole('tab', { name: 'Text' }).click();
   await expect(dialog.getByLabel('Recipe text')).toBeVisible();
-  await expect(dialog).toContainText('Dish photo');
+  await expect(dialog).not.toContainText('Dish photo');
   const textBox = await dialog.boundingBox();
   expect(Math.abs(textBox!.height - fileBox!.height)).toBeLessThanOrEqual(1);
 
@@ -277,6 +277,7 @@ test('handles Scan roles split, full-bleed hero scrim, Web Share .mizerecipe, an
                       yieldText: '2 servings',
                       difficulty: 'easy',
                       equipment: ['Saucepan'],
+                      dishPhotoIndex: 1,
                       groups: [
                         {
                           title: 'Cook',
@@ -323,17 +324,12 @@ test('handles Scan roles split, full-bleed hero scrim, Web Share .mizerecipe, an
   await dialog.getByLabel('Save encrypted locally').uncheck();
   await dialog.getByRole('button', { name: 'Save Key' }).click();
 
-  // Switch to Scan tab: attach a recipe page in living grid + dedicated dish photo
+  // Switch to Scan tab: attach a recipe page + dish photo in square grid
   await dialog.getByRole('tab', { name: 'Scan' }).click();
   await dialog
     .locator('.pages-grid input[type="file"]')
-    .setInputFiles('public/icons/icon-192.png');
-  await expect(dialog.locator('.page-tile')).toHaveCount(1);
-
-  await dialog
-    .locator('.dish-col input[type="file"]')
-    .setInputFiles('public/icons/icon-192.png');
-  await expect(dialog.locator('.dish-preview img')).toBeVisible();
+    .setInputFiles(['public/icons/icon-192.png', 'public/icons/icon-192.png']);
+  await expect(dialog.locator('.page-tile')).toHaveCount(2);
 
   await dialog.getByRole('button', { name: 'Import', exact: true }).click();
   await expect(dialog).toBeHidden();

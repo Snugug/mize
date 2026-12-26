@@ -99,9 +99,13 @@ test('available Prompt API enables offline Text and multimodal Scan without an A
             );
           });
         calls.push({ modality, hasImage });
-        return hasImage
-          ? 'Sheet Pan Miso Salmon\n4 salmon fillets, 2 tbsp miso. Roast 12 min.'
-          : recipeJson;
+        if (hasImage) {
+          const imageCallIndex = calls.filter((c) => c.hasImage).length;
+          return imageCallIndex === 2
+            ? '[DISH_PHOTO]'
+            : 'Sheet Pan Miso Salmon\n4 salmon fillets, 2 tbsp miso. Roast 12 min.';
+        }
+        return recipeJson;
       },
       destroy: () => {},
     });
@@ -126,13 +130,21 @@ test('available Prompt API enables offline Text and multimodal Scan without an A
   const dialog = page.locator('dialog[open]');
   await expect(dialog).toBeVisible();
 
-  // Default tab remains File with clean drop zone (no API key prose)
+  // Default tab remains File with centered square drop zone and aligned footer dividers
   await expect(dialog.getByRole('tab', { name: 'File' })).toHaveAttribute(
     'aria-selected',
     'true',
   );
   await expect(dialog).not.toContainText('Set up Gemini API key');
   const fileBox = await dialog.boundingBox();
+  const fileDropBox = await dialog.locator('.file-drop').boundingBox();
+  expect(Math.abs(fileDropBox!.width - fileDropBox!.height)).toBeLessThanOrEqual(2);
+  const footAlign = await page.evaluate(() => {
+    const railFoot = document.querySelector('dialog[open] .rail-foot')!.getBoundingClientRect();
+    const mainFoot = document.querySelector('dialog[open] .modal-footer')!.getBoundingClientRect();
+    return Math.abs(railFoot.top - mainFoot.top);
+  });
+  expect(footAlign).toBeLessThanOrEqual(1);
 
   // Link still requires Gemini API key
   await dialog.getByRole('tab', { name: 'Link' }).click();
@@ -140,22 +152,22 @@ test('available Prompt API enables offline Text and multimodal Scan without an A
     dialog.getByRole('button', { name: 'Set up Gemini API key' }),
   ).toBeVisible();
 
-  // Scan opens directly without key gate and preserves fixed modal size
+  // Scan opens directly without key gate, shows square Add page grid (no titles, no x/y, no Dish photo)
   await dialog.getByRole('tab', { name: 'Scan' }).click();
-  await expect(dialog).toContainText('Recipe pages');
+  await expect(dialog.getByRole('group', { name: 'Recipe pages' })).toBeVisible();
+  await expect(dialog).not.toContainText('Dish photo');
+  await expect(dialog).not.toContainText('0/6');
+  const addTileBox = await dialog.locator('.add-tile').boundingBox();
+  expect(Math.abs(addTileBox!.width - addTileBox!.height)).toBeLessThanOrEqual(2);
   const scanBox = await dialog.boundingBox();
   expect(Math.abs(scanBox!.width - fileBox!.width)).toBeLessThanOrEqual(1);
   expect(Math.abs(scanBox!.height - fileBox!.height)).toBeLessThanOrEqual(1);
 
-  // Attach a page and import via multimodal Prompt API without any API key
+  // Attach recipe page + dish photo in Scan grid and import via multimodal Prompt API without API key
   await dialog
     .locator('.pages-grid input[type="file"]')
-    .setInputFiles('public/icons/icon-192.png');
-  await expect(dialog.locator('.page-tile')).toHaveCount(1);
-  await dialog
-    .locator('.dish-col input[type="file"]')
-    .setInputFiles('public/icons/icon-192.png');
-  await expect(dialog.locator('.dish-preview img')).toBeVisible();
+    .setInputFiles(['public/icons/icon-192.png', 'public/icons/icon-192.png']);
+  await expect(dialog.locator('.page-tile')).toHaveCount(2);
 
   await dialog.getByRole('button', { name: 'Import', exact: true }).click();
   await expect(dialog).toBeHidden();
@@ -164,12 +176,13 @@ test('available Prompt API enables offline Text and multimodal Scan without an A
   ).toBeVisible();
   await expect(page.locator('.photo-preview-img')).toBeVisible();
 
-  // Verify offline Text import works completely offline after page/worker boot
+  // Verify offline Text import works completely offline with clean textarea only (no Dish photo)
   await context.setOffline(true);
   await page.getByRole('button', { name: 'Import recipe' }).click();
   await expect(dialog).toBeVisible();
   await dialog.getByRole('tab', { name: 'Text' }).click();
   await expect(dialog.getByLabel('Recipe text')).toBeVisible();
+  await expect(dialog).not.toContainText('Dish photo');
   await dialog
     .getByLabel('Recipe text')
     .fill('Sheet Pan Miso Salmon: 4 fillets, 2 tbsp miso. Roast 12 min.');
@@ -184,6 +197,7 @@ test('available Prompt API enables offline Text and multimodal Scan without an A
       }).__promptApiCalls,
   );
   expect(calls).toEqual([
+    { modality: 'multimodal', hasImage: true },
     { modality: 'multimodal', hasImage: true },
     { modality: 'text', hasImage: false },
     { modality: 'text', hasImage: false },
@@ -336,7 +350,7 @@ for (const viewport of [
         window as unknown as { __dlCtrl: { finish: () => void } }
       ).__dlCtrl.finish();
     });
-    await expect(dialog).toContainText('Recipe pages');
+    await expect(dialog.getByRole('group', { name: 'Recipe pages' })).toBeVisible();
     await expect(
       dialog.locator('p.sr-only[role="status"][aria-live="polite"]'),
     ).toHaveText('On-device AI model ready.');

@@ -1,6 +1,6 @@
 <script lang="ts">
   /**
-   * Dedicated `.mizerecipe` file import pane (works offline with zero API key).
+   * Dedicated `.mizerecipe` file import pane: centered square drop target.
    */
   import Icon from '$components/ui/Icon.svelte';
 
@@ -40,7 +40,7 @@
     ondragleave={() => (dragging = false)}
     ondrop={handleDrop}
   >
-    <Icon name="upload-file" size={24} />
+    <Icon name="upload-file" size={26} />
     <span class="drop-title">.mizerecipe file</span>
     <input
       type="file"
@@ -56,18 +56,18 @@
   .file-pane {
     flex: 1 1 auto;
     min-block-size: 0;
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-3);
+    display: grid;
+    place-items: center;
   }
 
   .file-drop {
-    flex: 1 1 auto;
+    aspect-ratio: 1 / 1;
+    block-size: min(100%, 14rem);
+    max-inline-size: 100%;
     display: grid;
     place-content: center;
     justify-items: center;
-    gap: 0.45rem;
-    min-block-size: 9rem;
+    gap: 0.5rem;
     padding: var(--space-4);
     border: 1.5px dashed var(--ink-faint);
     border-radius: var(--radius-md);
@@ -79,7 +79,7 @@
   }
 
   .drop-title {
-    font-size: 0.94rem;
+    font-size: 0.9rem;
     font-weight: var(--font-body-bold-weight);
   }
 

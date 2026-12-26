@@ -1,44 +1,38 @@
 <script lang="ts">
   /**
-   * Dedicated Scan pane: living 2-column Recipe pages grid alongside an optional Dish photo slot.
+   * Dedicated Scan pane: 3×2 square grid (up to 6 recipe pages) flowing across
+   * and down with no visible headings or x/y counters.
    */
   import { onMount } from 'svelte';
   import Icon from '$components/ui/Icon.svelte';
   import { MAX_IMPORT_IMAGES, type PhotoPreview } from '$lib/import/input';
   import { suppressPointerFocusIfNeeded } from '$lib/ui/focus-modality';
-  import ImportDishSlot from './ImportDishSlot.svelte';
 
   interface Props {
     pages: PhotoPreview[];
-    dishPhoto: PhotoPreview | null;
     busy: boolean;
     focusOnMount?: boolean;
     onAddPages: (files: FileList | File[]) => void;
     onRemovePage: (id: string) => void;
-    onSetDishPhoto: (file: File) => void;
-    onClearDishPhoto: () => void;
   }
 
   const {
     pages,
-    dishPhoto,
     busy,
     focusOnMount = false,
     onAddPages,
     onRemovePage,
-    onSetDishPhoto,
-    onClearDishPhoto,
   }: Props = $props();
 
   let dragging = $state(false);
-  let splitEl = $state<HTMLDivElement | undefined>(undefined);
+  let gridEl = $state<HTMLDivElement | undefined>(undefined);
   let addInputEl = $state<HTMLInputElement | undefined>(undefined);
 
   onMount(() => {
     if (!focusOnMount) return;
     const target =
       addInputEl ??
-      splitEl?.querySelector<HTMLElement>('.tile-remove, input[type="file"]');
+      gridEl?.querySelector<HTMLElement>('.tile-remove, input[type="file"]');
     if (target) {
       target.focus();
       suppressPointerFocusIfNeeded(target);
@@ -67,112 +61,70 @@
   }
 </script>
 
-<div bind:this={splitEl} class="roles-split">
-  <div class="pages-col">
-    <span class="col-label">
-      Recipe pages <span class="col-count">({pages.length}/{MAX_IMPORT_IMAGES})</span>
-    </span>
-
-    <div
-      class={['pages-grid', pages.length === 0 && 'is-empty']}
-      role="group"
-      aria-label="Recipe pages"
-    >
-      {#each pages as page (page.id)}
-        <div class="page-tile">
-          <img src={page.url} alt={page.file.name || 'Recipe page'} />
-          <button
-            type="button"
-            class="tile-remove"
-            aria-label={`Remove ${page.file.name || 'page'}`}
-            title="Remove page"
-            disabled={busy}
-            onclick={() => onRemovePage(page.id)}
-          >
-            <Icon name="close" size={14} />
-          </button>
-        </div>
-      {/each}
-
-      {#if pages.length < MAX_IMPORT_IMAGES}
-        <label
-          class={['add-tile', dragging && 'is-dragging', busy && 'is-disabled']}
-          ondragover={handleDragOver}
-          ondragleave={() => (dragging = false)}
-          ondrop={handleDrop}
-        >
-          <Icon name="photo-add" size={20} />
-          <span>{pages.length === 0 ? 'Add pages' : 'Add'}</span>
-          <input
-            bind:this={addInputEl}
-            type="file"
-            accept="image/*"
-            multiple
-            class="sr-only"
-            disabled={busy}
-            onchange={handleFileChange}
-          />
-        </label>
-      {/if}
+<div
+  bind:this={gridEl}
+  class="pages-grid"
+  role="group"
+  aria-label="Recipe pages"
+>
+  {#each pages as page (page.id)}
+    <div class="page-tile">
+      <img src={page.url} alt={page.file.name || 'Recipe page'} />
+      <button
+        type="button"
+        class="tile-remove"
+        aria-label={`Remove ${page.file.name || 'page'}`}
+        title="Remove page"
+        disabled={busy}
+        onclick={() => onRemovePage(page.id)}
+      >
+        <Icon name="close" size={14} />
+      </button>
     </div>
-  </div>
+  {/each}
 
-  <ImportDishSlot
-    photo={dishPhoto}
-    {busy}
-    onSelect={onSetDishPhoto}
-    onClear={onClearDishPhoto}
-  />
+  {#if pages.length < MAX_IMPORT_IMAGES}
+    <label
+      class={['add-tile', dragging && 'is-dragging', busy && 'is-disabled']}
+      ondragover={handleDragOver}
+      ondragleave={() => (dragging = false)}
+      ondrop={handleDrop}
+    >
+      <Icon name="photo-add" size={22} />
+      <span>Add page</span>
+      <input
+        bind:this={addInputEl}
+        type="file"
+        accept="image/*"
+        multiple
+        class="sr-only"
+        disabled={busy}
+        onchange={handleFileChange}
+      />
+    </label>
+  {/if}
 </div>
 
 <style>
-  .roles-split {
-    flex: 1 1 auto;
-    min-block-size: 0;
-    display: grid;
-    grid-template-columns: minmax(0, 1.45fr) minmax(0, 0.9fr);
-    gap: var(--space-3);
-  }
-
-  .pages-col {
-    display: flex;
-    flex-direction: column;
-    gap: 0.35rem;
-    min-block-size: 0;
-  }
-
-  .col-label {
-    font-size: 0.86rem;
-    font-weight: var(--font-body-bold-weight);
-  }
-
-  .col-count {
-    font-weight: var(--font-body-weight);
-    color: var(--ink-muted);
-    font-variant-numeric: lining-nums tabular-nums;
-    font-feature-settings: 'lnum' 1, 'tnum' 1;
-  }
-
   .pages-grid {
     flex: 1 1 auto;
     min-block-size: 0;
     padding: 4px;
     margin: -4px;
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    grid-auto-rows: minmax(5.5rem, 1fr);
-    gap: 0.5rem;
-    overflow-y: auto;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    align-content: start;
+    gap: 0.625rem;
   }
 
-  .pages-grid.is-empty {
-    grid-template-columns: 1fr;
-    grid-auto-rows: 1fr;
+  .page-tile,
+  .add-tile {
+    aspect-ratio: 1 / 1;
+    inline-size: 100%;
   }
 
   .page-tile {
     position: relative;
-    min-block-size: 5.5rem;
     border: 1.5px solid var(--border-strong);
     border-radius: var(--radius-md);
     overflow: hidden;
@@ -214,8 +166,7 @@
     display: grid;
     place-content: center;
     justify-items: center;
-    gap: 0.3rem;
-    min-block-size: 5.5rem;
+    gap: 0.35rem;
     padding: 0.5rem;
     border: 1.5px dashed var(--ink-faint);
     border-radius: var(--radius-md);
@@ -247,20 +198,5 @@
     outline: 2px solid var(--ink);
     outline-offset: 2px;
     box-shadow: 0 0 0 4px var(--surface);
-  }
-
-  @media (max-width: 600px) {
-    .roles-split {
-      flex: 0 0 auto;
-      grid-template-columns: 1fr;
-    }
-
-    .pages-grid {
-      overflow-y: visible;
-    }
-
-    .pages-grid.is-empty .add-tile {
-      min-block-size: 7.5rem;
-    }
   }
 </style>

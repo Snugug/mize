@@ -2,6 +2,8 @@
   /**
    * Mize espresso left mode rail (collapsing to a horizontal top rail on narrow phones)
    * separating File, Link, Scan, Text, and Gemini API Key setup.
+   * Shares exact footer padding & button height tokens with ImportRecipeDialog so the
+   * sidebar footer divider aligns flush with the main footer divider.
    */
   import Icon, { type IconName } from '$components/ui/Icon.svelte';
   import type { ImportMode } from '$lib/import/dialog-controller.svelte';
@@ -46,13 +48,13 @@
   <div class="rail-foot">
     <button
       type="button"
-      class="rail-btn"
+      class="rail-btn rail-foot-btn"
       aria-current={mode === 'key' ? 'page' : undefined}
       title="API Key"
       disabled={busy}
       onclick={() => onSelect('key')}
     >
-      <Icon name="key" size={18} />
+      <Icon name="key" size={16} />
       <span class="rail-key-label">API Key</span>
     </button>
   </div>
@@ -62,7 +64,7 @@
   .mode-rail {
     display: flex;
     flex-direction: column;
-    padding: var(--space-3) 0.5rem;
+    padding: var(--space-3) 0.5rem 0;
     background: var(--spine-bg);
     color: var(--spine-ink);
     border-inline-end: 3px solid var(--spine-orange);
@@ -75,7 +77,8 @@
 
   .rail-foot {
     margin-block-start: auto;
-    padding-block-start: var(--space-2);
+    margin-inline: -0.5rem;
+    padding: var(--import-foot-pad-y, 0.45rem) 0.5rem;
     border-block-start: 1px solid var(--spine-border);
   }
 
@@ -84,16 +87,23 @@
     display: flex;
     align-items: center;
     gap: 0.55rem;
-    min-block-size: 2.5rem;
-    padding: 0.35rem 0.6rem;
+    min-block-size: 2.35rem;
+    padding: 0.3rem 0.6rem;
     border: 1.5px solid transparent;
     border-radius: var(--radius-md);
     background: transparent;
     color: var(--spine-muted);
-    font-size: 0.86rem;
+    font-size: 0.85rem;
     font-weight: var(--font-body-bold-weight);
     text-align: left;
     transition: color 120ms ease, background-color 120ms ease, border-color 120ms ease;
+  }
+
+  .rail-foot-btn {
+    min-block-size: var(--import-foot-btn-h, 2.1rem);
+    block-size: var(--import-foot-btn-h, 2.1rem);
+    padding: 0 0.6rem;
+    font-size: 0.83rem;
   }
 
   .rail-btn:hover:not(:disabled) {
@@ -116,6 +126,10 @@
   @media (max-width: 719px), (pointer: coarse) {
     .rail-btn {
       min-block-size: 2.75rem;
+    }
+
+    .rail-foot-btn {
+      block-size: auto;
     }
   }
 
@@ -142,8 +156,8 @@
     .rail-foot {
       flex-shrink: 0;
       margin-block-start: 0;
-      padding-block-start: 0;
-      padding-inline-start: 0.35rem;
+      margin-inline: 0;
+      padding: 0 0 0 0.35rem;
       border-block-start: 0;
       border-inline-start: 1px solid var(--spine-border);
     }

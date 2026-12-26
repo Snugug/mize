@@ -214,10 +214,6 @@ export class ImportDialogController {
     this.idleNotice = notice ?? '';
   }
 
-  setDishPhoto(file: File): void {
-    this.errorMessage = this.media.setDishPhoto(file) ?? '';
-  }
-
   async importFile(
     file: File,
     onImported: (fields: ImportedRecipeFields, media?: ImportedMedia) => void,
@@ -292,7 +288,6 @@ export class ImportDialogController {
         url: validated.url,
         text: validated.text,
         pageFiles: validated.pageFiles,
-        dishPhotoFile: this.media.dishPhoto?.file,
         existingEquipment,
         signal: controller.signal,
         onStage: (label) => {

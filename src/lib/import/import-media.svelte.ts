@@ -1,6 +1,6 @@
 /**
- * Reactive Svelte 5 store managing Scan recipe page previews and optional Dish photo
- * with safe object-URL lifecycle cleanup.
+ * Reactive Svelte 5 store managing Scan recipe page previews with safe
+ * object-URL lifecycle cleanup.
  */
 import {
   createPhotoPreviews,
@@ -10,7 +10,6 @@ import {
 
 export class ImportMediaStore {
   scanPages = $state<PhotoPreview[]>([]);
-  dishPhoto = $state<PhotoPreview | null>(null);
 
   addScanPages(fileList: FileList | File[]): {
     error?: string;
@@ -34,27 +33,8 @@ export class ImportMediaStore {
     this.scanPages = this.scanPages.filter((p) => p.id !== id);
   }
 
-  setDishPhoto(file: File): string | undefined {
-    if (!file.type.startsWith('image/')) {
-      return 'Only image files can be attached.';
-    }
-    if (this.dishPhoto) URL.revokeObjectURL(this.dishPhoto.url);
-    this.dishPhoto = {
-      id: crypto.randomUUID(),
-      file,
-      url: URL.createObjectURL(file),
-    };
-    return undefined;
-  }
-
-  clearDishPhoto(): void {
-    if (this.dishPhoto) URL.revokeObjectURL(this.dishPhoto.url);
-    this.dishPhoto = null;
-  }
-
   revokeAll(): void {
     for (const p of this.scanPages) URL.revokeObjectURL(p.url);
     this.scanPages = [];
-    this.clearDishPhoto();
   }
 }

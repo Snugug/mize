@@ -1,6 +1,7 @@
 <script lang="ts">
   /**
-   * Reserved status/error slot with inline spinner and indeterminate progress bar.
+   * Compact inline footer status indicator & overlaid alert banner so status/errors
+   * cause zero layout shift and zero dead vertical whitespace inside import panes.
    */
   import Icon from '$components/ui/Icon.svelte';
   import type { ImportErrorCode } from '$lib/import/gemini';
@@ -8,6 +9,7 @@
   interface Props {
     busy: boolean;
     hasApiKey: boolean;
+    hasExistingContent?: boolean;
     statusMessage: string;
     errorMessage: string;
     errorCode?: ImportErrorCode;
@@ -17,6 +19,7 @@
   const {
     busy,
     hasApiKey,
+    hasExistingContent = false,
     statusMessage,
     errorMessage,
     errorCode,
@@ -32,14 +35,30 @@
   );
 </script>
 
-<div
-  class={['status-slot', errorMessage && 'is-error', busy && 'is-busy']}
-  role={errorMessage ? 'alert' : 'status'}
-  aria-live="polite"
->
-  {#if errorMessage}
+<div class="footer-status">
+  {#if busy}
+    <div class="status-inline is-busy" role="status" aria-live="polite">
+      <span class="spinner spinner-accent" aria-hidden="true"></span>
+      <span class="status-text">{statusMessage || 'Reading recipe…'}</span>
+    </div>
+  {:else if statusMessage}
+    <div class="status-inline" role="status" aria-live="polite">
+      <span class="status-text">{statusMessage}</span>
+    </div>
+  {:else if hasExistingContent}
+    <div class="status-inline" role="status">
+      <Icon name="warning" size={14} />
+      <span class="status-text">Replaces current draft</span>
+    </div>
+  {:else}
+    <div class="status-inline" role="status" aria-live="polite"></div>
+  {/if}
+</div>
+
+{#if errorMessage}
+  <div class="error-toast" role="alert" aria-live="assertive">
     <Icon name="warning" size={15} />
-    <span class="status-text">{errorMessage}</span>
+    <span class="error-text">{errorMessage}</span>
     {#if errorCode === 'invalid_key'}
       <button type="button" class="inline-action" onclick={onManageKey}>
         Update key
@@ -49,40 +68,59 @@
         Set up key
       </button>
     {/if}
-  {:else if busy}
-    <span class="spinner spinner-accent" aria-hidden="true"></span>
-    <span class="status-text">{statusMessage || 'Reading recipe…'}</span>
-  {:else if statusMessage}
-    <span class="status-text">{statusMessage}</span>
-  {/if}
-</div>
+  </div>
+{/if}
 
 <div class={['progress-track', busy && 'is-active']} aria-hidden="true">
   <div class="progress-bar"></div>
 </div>
 
 <style>
-  .status-slot {
-    min-block-size: 1.55rem;
+  .footer-status {
+    flex: 1 1 auto;
+    min-inline-size: 0;
+  }
+
+  .status-inline {
     display: flex;
-    flex-wrap: wrap;
     align-items: center;
-    gap: 0.45rem;
-    font-size: 0.86rem;
+    gap: 0.4rem;
+    min-inline-size: 0;
+    font-size: 0.8rem;
     color: var(--ink-muted);
   }
 
-  .status-slot.is-busy {
+  .status-inline.is-busy {
     color: var(--ink);
     font-weight: var(--font-body-bold-weight);
   }
 
-  .status-slot.is-error {
-    color: var(--danger);
-    font-weight: var(--font-body-bold-weight);
+  .status-text {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
-  .status-text {
+  .error-toast {
+    position: absolute;
+    inset-block-end: calc(100% + 0.5rem);
+    inset-inline: var(--space-3);
+    z-index: 2;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.4rem;
+    padding: 0.45rem 0.65rem;
+    border: 1px solid var(--danger);
+    border-radius: var(--radius-md);
+    background: var(--danger-soft);
+    color: var(--danger);
+    font-size: 0.82rem;
+    font-weight: var(--font-body-bold-weight);
+    box-shadow: var(--shadow-sm);
+  }
+
+  .error-text {
     flex: 1 1 auto;
     min-inline-size: 0;
   }
@@ -91,10 +129,11 @@
     border: 0;
     padding: 0;
     background: transparent;
-    color: var(--link);
+    color: var(--danger);
     text-decoration: underline;
     font-weight: var(--font-body-bold-weight);
-    font-size: 0.86rem;
+    font-size: 0.82rem;
+    cursor: pointer;
   }
 
   @media (max-width: 719px), (pointer: coarse) {
@@ -107,12 +146,14 @@
   }
 
   .progress-track {
-    position: relative;
-    block-size: 3px;
-    border-radius: var(--radius-md);
-    background: var(--surface-subtle);
+    position: absolute;
+    inset-block-start: -1px;
+    inset-inline: 0;
+    block-size: 2.5px;
+    background: transparent;
     overflow: hidden;
     opacity: 0;
+    pointer-events: none;
     transition: opacity 150ms ease;
   }
 
@@ -134,8 +175,8 @@
 
   .spinner {
     display: inline-block;
-    inline-size: 0.95rem;
-    block-size: 0.95rem;
+    inline-size: 0.85rem;
+    block-size: 0.85rem;
     border-radius: 50%;
     border: 2px solid transparent;
     flex-shrink: 0;

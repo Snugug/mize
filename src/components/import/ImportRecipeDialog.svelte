@@ -6,7 +6,6 @@
    */
   import { onDestroy, untrack } from 'svelte';
   import Dialog from '$components/ui/Dialog.svelte';
-  import Icon from '$components/ui/Icon.svelte';
   import {
     ImportDialogController,
     type ImportedMedia,
@@ -55,17 +54,13 @@
 
   function handleDialogPaste(e: ClipboardEvent): void {
     if (!ctrl.ready || ctrl.busy || !ctrl.canSubmitActiveMode) return;
+    if (ctrl.mode !== 'scan') return;
     const files = Array.from(e.clipboardData?.files ?? []).filter((f) =>
       f.type.startsWith('image/'),
     );
     if (files.length === 0) return;
-    if (ctrl.mode === 'scan') {
-      e.preventDefault();
-      ctrl.addScanPages(files);
-    } else if (ctrl.mode === 'text') {
-      e.preventDefault();
-      ctrl.setDishPhoto(files[0]);
-    }
+    e.preventDefault();
+    ctrl.addScanPages(files);
   }
 
   function handleMainSubmit(e: SubmitEvent): void {
@@ -142,75 +137,71 @@
             {:else if ctrl.mode === 'scan'}
               <ImportScanPane
                 pages={ctrl.media.scanPages}
-                dishPhoto={ctrl.media.dishPhoto}
                 busy={ctrl.busy}
                 focusOnMount={ctrl.focusScanOnMount}
                 onAddPages={(f) => ctrl.addScanPages(f)}
                 onRemovePage={(id) => ctrl.media.removeScanPage(id)}
-                onSetDishPhoto={(f) => ctrl.setDishPhoto(f)}
-                onClearDishPhoto={() => ctrl.media.clearDishPhoto()}
               />
             {:else}
               <ImportTextPane
                 value={ctrl.recipeText}
-                dishPhoto={ctrl.media.dishPhoto}
                 busy={ctrl.busy}
                 onChange={(v) => {
                   ctrl.recipeText = v;
                   if (ctrl.errorMessage) ctrl.errorMessage = '';
                 }}
-                onSetDishPhoto={(f) => ctrl.setDishPhoto(f)}
-                onClearDishPhoto={() => ctrl.media.clearDishPhoto()}
               />
             {/if}
-
-            {#if hasExistingContent}
-              <p class="overwrite-note">
-                <Icon name="warning" size={14} />
-                <span>Replaces current draft</span>
-              </p>
-            {/if}
-
-            <ImportStatusBar
-              busy={ctrl.busy}
-              hasApiKey={ctrl.keys.hasKey}
-              statusMessage={ctrl.statusMessage}
-              errorMessage={ctrl.errorMessage}
-              errorCode={ctrl.errorCode}
-              onManageKey={() => ctrl.setMode('key')}
-            />
           </form>
         {/if}
 
         <footer class="modal-footer">
-          <button type="button" class="btn btn-ghost" onclick={handleDialogClose}>
-            Cancel
-          </button>
+          <ImportStatusBar
+            busy={ctrl.busy}
+            hasApiKey={ctrl.keys.hasKey}
+            hasExistingContent={hasExistingContent &&
+              ctrl.mode !== 'key' &&
+              ctrl.activeGate === 'none'}
+            statusMessage={ctrl.statusMessage}
+            errorMessage={ctrl.errorMessage}
+            errorCode={ctrl.errorCode}
+            onManageKey={() => ctrl.setMode('key')}
+          />
 
-          {#if ctrl.mode === 'key'}
+          <div class="footer-actions">
             <button
-              type="submit"
-              form="gemini-key-form"
-              class="btn btn-primary btn-submit"
-              disabled={ctrl.keys.saving}
+              type="button"
+              class="btn btn-ghost btn-foot"
+              onclick={handleDialogClose}
             >
-              {ctrl.keys.saving ? 'Saving…' : 'Save Key'}
+              Cancel
             </button>
-          {:else if ctrl.canSubmitActiveMode}
-            <button
-              type="submit"
-              form="import-active-form"
-              class="btn btn-primary btn-submit"
-              disabled={ctrl.busy}
-            >
-              {#if ctrl.busy}
-                <span class="spinner-light" aria-hidden="true"></span>
-                <span>Importing…</span>
-              {:else}
-                <span>Import</span>
-              {/if}
-            </button>
-          {/if}
+
+            {#if ctrl.mode === 'key'}
+              <button
+                type="submit"
+                form="gemini-key-form"
+                class="btn btn-primary btn-foot btn-submit"
+                disabled={ctrl.keys.saving}
+              >
+                {ctrl.keys.saving ? 'Saving…' : 'Save Key'}
+              </button>
+            {:else if ctrl.canSubmitActiveMode}
+              <button
+                type="submit"
+                form="import-active-form"
+                class="btn btn-primary btn-foot btn-submit"
+                disabled={ctrl.busy}
+              >
+                {#if ctrl.busy}
+                  <span class="spinner-light" aria-hidden="true"></span>
+                  <span>Importing…</span>
+                {:else}
+                  <span>Import</span>
+                {/if}
+              </button>
+            {/if}
+          </div>
         </footer>
       </div>
     </div>
@@ -219,10 +210,13 @@
 
 <style>
   .import-shell {
+    --import-foot-pad-y: 0.45rem;
+    --import-foot-btn-h: 2.1rem;
+
     margin: calc(var(--space-4) * -1);
-    block-size: min(28.5rem, 72dvh);
+    block-size: min(25.5rem, 72dvh);
     display: grid;
-    grid-template-columns: 8.75rem minmax(0, 1fr);
+    grid-template-columns: 8.5rem minmax(0, 1fr);
     overflow: hidden;
   }
 
@@ -236,7 +230,7 @@
   .pane-scroll {
     flex: 1 1 auto;
     min-block-size: 0;
-    padding: var(--space-4);
+    padding: var(--space-3) var(--space-4);
     display: flex;
     flex-direction: column;
     gap: var(--space-3);
@@ -255,37 +249,39 @@
     color: var(--ink-muted);
   }
 
-  .overwrite-note {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.35rem;
-    align-self: start;
-    padding: 0.25rem 0.55rem;
-    background: var(--surface-subtle);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-md);
-    font-size: 0.8rem;
-    color: var(--ink);
-  }
-
   .modal-footer {
+    position: relative;
     display: flex;
     align-items: center;
-    justify-content: flex-end;
+    justify-content: space-between;
     gap: var(--space-2);
-    padding: var(--space-3) var(--space-4);
+    padding: var(--import-foot-pad-y) var(--space-4);
     border-block-start: 1px solid var(--border);
     flex-shrink: 0;
   }
 
+  .footer-actions {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    flex-shrink: 0;
+  }
+
+  .btn-foot {
+    min-block-size: var(--import-foot-btn-h);
+    block-size: var(--import-foot-btn-h);
+    padding: 0 0.75rem;
+    font-size: 0.83rem;
+  }
+
   .btn-submit {
-    min-inline-size: 7.5rem;
+    min-inline-size: 5.5rem;
   }
 
   .spinner-light {
     display: inline-block;
-    inline-size: 0.9rem;
-    block-size: 0.9rem;
+    inline-size: 0.8rem;
+    block-size: 0.8rem;
     border-radius: 50%;
     border: 2px solid rgb(255 251 245 / 0.35);
     border-top-color: var(--accent-ink);
@@ -307,11 +303,25 @@
     }
   }
 
+  @media (max-width: 719px), (pointer: coarse) {
+    .import-shell {
+      --import-foot-btn-h: 2.75rem;
+    }
+  }
+
   @media (max-width: 600px) {
     .import-shell {
-      block-size: min(31rem, 76dvh);
+      block-size: min(21.5rem, 76dvh);
       grid-template-columns: minmax(0, 1fr);
       grid-template-rows: auto minmax(0, 1fr);
+    }
+
+    .pane-scroll {
+      padding: var(--space-3);
+    }
+
+    .modal-footer {
+      padding: var(--import-foot-pad-y) var(--space-3);
     }
   }
 </style>
