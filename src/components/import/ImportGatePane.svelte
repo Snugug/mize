@@ -1,7 +1,7 @@
 <script lang="ts">
   /**
-   * Centered gate pane for ImportRecipeDialog: renders either the Gemini API key gate
-   * or the on-device Prompt API model download gate with zero vertical layout shift.
+   * Centered gate pane for ImportRecipeDialog: single-action Gemini API key prompt
+   * or extension-aligned on-device AI model download step with zero vertical layout shift.
    */
   import { onMount, tick } from 'svelte';
   import Icon from '$components/ui/Icon.svelte';
@@ -34,7 +34,7 @@
     onSetupKey,
   }: Props = $props();
 
-  let headingEl = $state<HTMLHeadingElement | undefined>(undefined);
+  let focusTargetEl = $state<HTMLElement | undefined>(undefined);
 
   const isRetry = $derived(Boolean(error) && !errorWasNotAllowed);
   const primaryLabel = $derived(
@@ -48,29 +48,30 @@
   );
 
   onMount(() => {
-    if (focusOnMount) headingEl?.focus();
+    if (focusOnMount) focusTargetEl?.focus();
   });
 
   async function handleDownloadClick(): Promise<void> {
     // Call onDownload() synchronously BEFORE awaiting tick() to preserve Chrome's user gesture.
     onDownload();
     await tick();
-    headingEl?.focus();
+    focusTargetEl?.focus();
   }
 </script>
 
 <div class="gate-pane">
   {#if gate === 'key'}
-    <Icon name="key" size={26} />
-    <h2 bind:this={headingEl} tabindex="-1" class="gate-title">
-      Gemini API key required
-    </h2>
-    <button type="button" class="btn btn-primary" onclick={onSetupKey}>
-      Set up key
+    <button
+      bind:this={focusTargetEl}
+      type="button"
+      class="btn btn-primary key-action-btn"
+      onclick={onSetupKey}
+    >
+      <Icon name="key" size={18} />
+      <span>Set up Gemini API key</span>
     </button>
   {:else}
-    <Icon name="download" size={26} />
-    <h2 bind:this={headingEl} tabindex="-1" class="gate-title">
+    <h2 bind:this={focusTargetEl} tabindex="-1" class="gate-title">
       {downloading ? 'Downloading AI model…' : 'AI model required'}
     </h2>
 
@@ -128,6 +129,11 @@
     gap: 0.65rem;
     color: var(--ink-muted);
     overflow-y: auto;
+  }
+
+  .key-action-btn {
+    min-block-size: 2.75rem;
+    padding-inline: 1.15rem;
   }
 
   .gate-title {

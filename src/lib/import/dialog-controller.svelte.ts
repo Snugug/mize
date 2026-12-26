@@ -17,7 +17,6 @@ import {
   checkImportCapabilities,
   classifyImportFailure,
   executeRecipeImport,
-  fileKeyPromptPrefix,
   modalityForMode,
   resolveImportGate,
   validateImportInputs,
@@ -94,13 +93,6 @@ export class ImportDialogController {
       this.ready &&
       (this.mode === 'url' || this.mode === 'scan' || this.mode === 'text') &&
       this.activeGate === 'none'
-    );
-  }
-
-  get filePromptPrefix(): string {
-    return fileKeyPromptPrefix(
-      this.model.textAvailability,
-      this.model.scanAvailability,
     );
   }
 

@@ -53,13 +53,13 @@ test('missing LanguageModel falls back to Gemini API key gate with zero console 
     'aria-selected',
     'true',
   );
-  await expect(dialog).toContainText('Link, scan, or text?');
+  await expect(dialog).not.toContainText('Set up Gemini API key');
   const baseBox = await dialog.boundingBox();
 
   for (const tab of ['Link', 'Scan', 'Text'] as const) {
     await dialog.getByRole('tab', { name: tab }).click();
     await expect(
-      dialog.getByRole('heading', { name: 'Gemini API key required' }),
+      dialog.getByRole('button', { name: 'Set up Gemini API key' }),
     ).toBeVisible();
     const box = await dialog.boundingBox();
     expect(Math.abs(box!.width - baseBox!.width)).toBeLessThanOrEqual(1);
@@ -124,18 +124,18 @@ test('available Prompt API enables offline Text and multimodal Scan without an A
   const dialog = page.locator('dialog[open]');
   await expect(dialog).toBeVisible();
 
-  // Default tab remains File, with accurate key prompt prefix
+  // Default tab remains File with clean drop zone (no API key prose)
   await expect(dialog.getByRole('tab', { name: 'File' })).toHaveAttribute(
     'aria-selected',
     'true',
   );
-  await expect(dialog).toContainText('Import from a link?');
+  await expect(dialog).not.toContainText('Set up Gemini API key');
   const fileBox = await dialog.boundingBox();
 
   // Link still requires Gemini API key
   await dialog.getByRole('tab', { name: 'Link' }).click();
   await expect(
-    dialog.getByRole('heading', { name: 'Gemini API key required' }),
+    dialog.getByRole('button', { name: 'Set up Gemini API key' }),
   ).toBeVisible();
 
   // Scan opens directly without key gate and preserves fixed modal size
@@ -259,13 +259,12 @@ for (const viewport of [
 
     const dialog = page.locator('dialog[open]');
     await expect(dialog).toBeVisible();
-    await expect(dialog).toContainText('Link or text?');
     const modalBox = await dialog.boundingBox();
 
-    // Text is unavailable -> shows key gate
+    // Text is unavailable -> shows single Set up Gemini API key button
     await dialog.getByRole('tab', { name: 'Text' }).click();
     await expect(
-      dialog.getByRole('heading', { name: 'Gemini API key required' }),
+      dialog.getByRole('button', { name: 'Set up Gemini API key' }),
     ).toBeVisible();
 
     // Scan is downloadable -> shows Download gate with identical modal size
@@ -320,10 +319,10 @@ for (const viewport of [
     await expect(progressEl).toHaveAttribute('value', '0.4');
     await expect(dialog).toContainText('40%');
 
-    // Cross-tab isolation: switching to unavailable Text mid-download still shows key gate (never Scan progress)
+    // Cross-tab isolation: switching to unavailable Text mid-download still shows key button (never Scan progress)
     await dialog.getByRole('tab', { name: 'Text' }).click();
     await expect(
-      dialog.getByRole('heading', { name: 'Gemini API key required' }),
+      dialog.getByRole('button', { name: 'Set up Gemini API key' }),
     ).toBeVisible();
     await dialog.getByRole('tab', { name: 'Scan' }).click();
     await expect(dlHeading).toBeVisible();

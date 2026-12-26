@@ -5,20 +5,11 @@
   import Icon from '$components/ui/Icon.svelte';
 
   interface Props {
-    hasApiKey: boolean;
-    keyPromptPrefix?: string;
     busy: boolean;
     onSelectFile: (file: File) => void;
-    onSetupGemini: () => void;
   }
 
-  const {
-    hasApiKey,
-    keyPromptPrefix = 'Link, scan, or text?',
-    busy,
-    onSelectFile,
-    onSetupGemini,
-  }: Props = $props();
+  const { busy, onSelectFile }: Props = $props();
 
   let dragging = $state(false);
 
@@ -59,20 +50,6 @@
       onchange={handleChange}
     />
   </label>
-
-  {#if !hasApiKey}
-    <p class="gemini-link-line">
-      {keyPromptPrefix}
-      <button
-        type="button"
-        class="inline-setup-btn"
-        disabled={busy}
-        onclick={onSetupGemini}
-      >
-        Set up Gemini API key
-      </button>
-    </p>
-  {/if}
 </div>
 
 <style>
@@ -125,33 +102,5 @@
     outline: 2px solid var(--ink);
     outline-offset: 2px;
     box-shadow: 0 0 0 4px var(--surface);
-  }
-
-  .gemini-link-line {
-    font-size: 0.86rem;
-    color: var(--ink-muted);
-  }
-
-  .inline-setup-btn {
-    border: 0;
-    padding: 0;
-    background: transparent;
-    color: var(--link);
-    text-decoration: underline;
-    text-underline-offset: 0.18em;
-    font-weight: var(--font-body-bold-weight);
-  }
-
-  .inline-setup-btn:hover:not(:disabled) {
-    color: var(--accent-hover);
-  }
-
-  @media (max-width: 719px), (pointer: coarse) {
-    .inline-setup-btn {
-      display: inline-flex;
-      align-items: center;
-      min-block-size: 2.75rem;
-      padding-inline: 0.25rem;
-    }
   }
 </style>

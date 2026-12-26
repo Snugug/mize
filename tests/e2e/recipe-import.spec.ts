@@ -102,15 +102,17 @@ test('left spine rail keeps fixed modal size across all 5 states, encrypts key, 
   await expect(dialog).toContainText('.mizerecipe file');
   const fileBox = await dialog.boundingBox();
 
-  // Clicking Link without key shows minimal key gate without changing modal size
+  // Clicking Link without key shows single Set up Gemini API key action without changing modal size
   await dialog.getByRole('tab', { name: 'Link' }).click();
-  await expect(dialog).toContainText('Gemini API key required');
+  await expect(
+    dialog.getByRole('button', { name: 'Set up Gemini API key' }),
+  ).toBeVisible();
   const gateBox = await dialog.boundingBox();
   expect(Math.abs(gateBox!.width - fileBox!.width)).toBeLessThanOrEqual(1);
   expect(Math.abs(gateBox!.height - fileBox!.height)).toBeLessThanOrEqual(1);
 
   // Navigate to API Key setup -> modal stays exact same size
-  await dialog.getByRole('button', { name: 'Set up key' }).click();
+  await dialog.getByRole('button', { name: 'Set up Gemini API key' }).click();
   const keyBox = await dialog.boundingBox();
   expect(Math.abs(keyBox!.width - fileBox!.width)).toBeLessThanOrEqual(1);
   expect(Math.abs(keyBox!.height - fileBox!.height)).toBeLessThanOrEqual(1);
@@ -315,8 +317,8 @@ test('handles Scan roles split, full-bleed hero scrim, Web Share .mizerecipe, an
   await page.getByRole('button', { name: 'Import recipe' }).click();
   const dialog = page.locator('dialog[open]');
 
-  // Save session-only key
-  await dialog.getByRole('button', { name: 'Set up Gemini API key' }).click();
+  // Save session-only key via API Key rail item
+  await dialog.getByRole('button', { name: 'API Key', exact: true }).click();
   await dialog.getByLabel('Gemini API key').fill('AIzaSySessionOnlyKey123456789');
   await dialog.getByLabel('Save encrypted locally').uncheck();
   await dialog.getByRole('button', { name: 'Save Key' }).click();

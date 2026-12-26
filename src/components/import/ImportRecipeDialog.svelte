@@ -127,11 +127,8 @@
           >
             {#if ctrl.mode === 'file'}
               <ImportFileStep
-                hasApiKey={ctrl.keys.hasKey}
-                keyPromptPrefix={ctrl.filePromptPrefix}
                 busy={ctrl.busy}
                 onSelectFile={(f) => ctrl.importFile(f, onImported, onClose)}
-                onSetupGemini={() => ctrl.setMode('key')}
               />
             {:else if ctrl.mode === 'url'}
               <ImportUrlPane

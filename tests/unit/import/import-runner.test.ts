@@ -4,7 +4,6 @@ import { database } from '$lib/db/client';
 import {
   checkImportCapabilities,
   executeRecipeImport,
-  fileKeyPromptPrefix,
   isPromptApiSupported,
   modalityForMode,
   resolveImportGate,
@@ -77,21 +76,6 @@ describe('import-runner pure capability and gate helpers', () => {
     );
     expect(resolveImportGate('text', false, 'unsupported', 'downloading')).toBe(
       'key',
-    );
-  });
-
-  it('computes all 4 parallel fileKeyPromptPrefix strings accurately', () => {
-    expect(fileKeyPromptPrefix('unsupported', 'unsupported')).toBe(
-      'Link, scan, or text?',
-    );
-    expect(fileKeyPromptPrefix('available', 'unavailable')).toBe(
-      'Link or scan?',
-    );
-    expect(fileKeyPromptPrefix('unavailable', 'downloadable')).toBe(
-      'Link or text?',
-    );
-    expect(fileKeyPromptPrefix('available', 'downloading')).toBe(
-      'Import from a link?',
     );
   });
 });

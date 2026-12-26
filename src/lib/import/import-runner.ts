@@ -65,18 +65,6 @@ export function resolveImportGate(
   return 'key';
 }
 
-export function fileKeyPromptPrefix(
-  textAvail: PromptApiAvailability,
-  scanAvail: PromptApiAvailability,
-): string {
-  const textSupported = isPromptApiSupported(textAvail);
-  const scanSupported = isPromptApiSupported(scanAvail);
-  if (textSupported && scanSupported) return 'Import from a link?';
-  if (textSupported) return 'Link or scan?';
-  if (scanSupported) return 'Link or text?';
-  return 'Link, scan, or text?';
-}
-
 export async function checkImportCapabilities(): Promise<ImportCapabilities> {
   const [keyStatus, textAvailability, scanAvailability] = await Promise.all([
     getKeyStatus().catch(() => 'none' as const),
