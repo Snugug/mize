@@ -60,9 +60,8 @@ English
 | Permission | Type | Justification |
 |------------|------|---------------|
 | `sidePanel` | permissions | Displays the Download Recipe side panel alongside the recipe webpage so users can review, edit, and sync a recipe without leaving the page. |
-| `tabs` | permissions | Reads the active tab's ID and URL when the user clicks Download Recipe so the extension can extract the recipe from the current tab and detect when the user switches to a different recipe tab. |
-| `scripting` | permissions | Injects the on-demand recipe extractor script into the active tab only when the user clicks Download Recipe, reading recipe structured data, text, and dish image URLs from that page. |
-| `<all_urls>` | host_permissions | Recipes are published across thousands of independent blogs and food sites with no fixed domain list; host access is needed on user action to read the active recipe page from the side panel and fetch the selected dish photo to bundle into the recipe. |
+| `scripting` | permissions | Injects a self-contained, bundled recipe extractor script (`content-extract.js`) into the active tab strictly on-demand when the user clicks Download Recipe. No scripts are injected automatically on page load and no remote code is executed. |
+| `http://*/*`, `https://*/*` | host_permissions | Recipes are published across thousands of independent food blogs, publishers, and image CDNs with no fixed domain list. Because users trigger extraction from the persistent Chrome Side Panel—and may switch between recipe tabs while it stays open—`activeTab` does not grant access to the active tab or third-party image CDNs. HTTP/HTTPS host permissions are used solely on explicit user action to read the active webpage's URL and recipe content and fetch the selected dish photo (without cookies/credentials) to bundle into the exported recipe. |
 
 ## Privacy & Data Use
 

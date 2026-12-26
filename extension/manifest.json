@@ -4,8 +4,8 @@
   "name": "Mize — Download Recipe",
   "version": "0.1.0",
   "description": "Download recipes from any webpage into Mize mise-en-place steps using on-device AI, then sync or save a file.",
-  "permissions": ["sidePanel", "tabs", "scripting"],
-  "host_permissions": ["<all_urls>"],
+  "permissions": ["sidePanel", "scripting"],
+  "host_permissions": ["http://*/*", "https://*/*"],
   "background": {
     "service_worker": "service-worker.js",
     "type": "module"
