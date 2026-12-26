@@ -224,14 +224,15 @@ test('adaptive mobile nav keeps full wordmark & icons inline until overflow, the
       text: el.textContent?.trim(),
       iconW: el.querySelector('.icon')!.getBoundingClientRect().width,
     }));
+    const footer = dlg.querySelector('.drawer-footer')!.getBoundingClientRect();
     const footerBtns = [...dlg.querySelectorAll('.drawer-footer button')].map((el) => {
       const r = el.getBoundingClientRect();
       return {
         label: el.getAttribute('aria-label'),
         text: el.textContent?.trim(),
-        top: Math.round(r.top),
-        left: Math.round(r.left),
-        right: Math.round(r.right),
+        top: r.top,
+        left: r.left,
+        right: r.right,
         height: Math.round(r.height),
       };
     });
@@ -240,6 +241,7 @@ test('adaptive mobile nav keeps full wordmark & icons inline until overflow, the
       sheetRight: Math.round(sheet.right),
       viewportWidth: window.innerWidth,
       links,
+      footer: { left: footer.left, right: footer.right },
       footerBtns,
       activeLabel: document.activeElement?.getAttribute('aria-label'),
     };
@@ -251,15 +253,27 @@ test('adaptive mobile nav keeps full wordmark & icons inline until overflow, the
   for (const link of flyoutMetrics.links) {
     expect(link.iconW).toBeGreaterThanOrEqual(18);
   }
-  // Icon-only buttons side-by-side at bottom (no visible text)
+  // Icon-only buttons centered horizontally with equal spacing on either side and in between
   expect(flyoutMetrics.footerBtns.length).toBeGreaterThanOrEqual(1);
   for (const btn of flyoutMetrics.footerBtns) {
     expect(btn.text).toBe('');
     expect(btn.height).toBeGreaterThanOrEqual(44);
   }
   if (flyoutMetrics.footerBtns.length === 2) {
-    expect(Math.abs(flyoutMetrics.footerBtns[0].top - flyoutMetrics.footerBtns[1].top)).toBeLessThanOrEqual(1);
-    expect(flyoutMetrics.footerBtns[1].left).toBeGreaterThan(flyoutMetrics.footerBtns[0].right);
+    const [first, second] = flyoutMetrics.footerBtns;
+    expect(Math.abs(first.top - second.top)).toBeLessThanOrEqual(1);
+    const leftGap = first.left - flyoutMetrics.footer.left;
+    const betweenGap = second.left - first.right;
+    const rightGap = flyoutMetrics.footer.right - second.right;
+    expect(leftGap).toBeGreaterThan(0);
+    expect(Math.abs(leftGap - betweenGap)).toBeLessThanOrEqual(1);
+    expect(Math.abs(rightGap - betweenGap)).toBeLessThanOrEqual(1);
+    expect(Math.abs(leftGap - rightGap)).toBeLessThanOrEqual(1);
+  } else {
+    const [only] = flyoutMetrics.footerBtns;
+    const leftGap = only.left - flyoutMetrics.footer.left;
+    const rightGap = flyoutMetrics.footer.right - only.right;
+    expect(Math.abs(leftGap - rightGap)).toBeLessThanOrEqual(1);
   }
 
   // Navigate via flyout link and verify it closes
