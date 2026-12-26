@@ -487,4 +487,90 @@ describe('shared shipped Chrome 148+ Prompt API runtime', () => {
     ).rejects.toBeInstanceOf(PromptApiQuotaError);
     expect(destroyQuota).toHaveBeenCalledTimes(1);
   });
+
+  it('does not retry create() or leak a cached base session when aborted + invalidated mid-create', async () => {
+    const gate = deferred<LanguageModelSession>();
+    const firstDestroy = vi.fn();
+    const secondDestroy = vi.fn();
+    const create = vi
+      .fn()
+      .mockReturnValueOnce(gate.promise)
+      .mockResolvedValueOnce({
+        prompt: vi.fn(),
+        clone: vi.fn().mockResolvedValue({
+          prompt: vi.fn().mockResolvedValue('{"ok":true}'),
+          destroy: vi.fn(),
+        }),
+        destroy: secondDestroy,
+      });
+
+    globalThis.LanguageModel = {
+      availability: vi.fn().mockResolvedValue('available'),
+      create,
+    };
+
+    const ac = new AbortController();
+    const runPromise = runStructuredPrompt({
+      modality: 'text',
+      systemPrompt: 'AbortMidCreate',
+      userPrompt: 'Bread',
+      schema: SIMPLE_SCHEMA,
+      signal: ac.signal,
+    });
+
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(create).toHaveBeenCalledTimes(1);
+
+    // Simulate dialog close (abort + destroyCachedPromptSessions) while lm.create() is pending
+    ac.abort();
+    destroyCachedPromptSessions();
+
+    gate.resolve({
+      prompt: vi.fn(),
+      clone: vi.fn(),
+      destroy: firstDestroy,
+    });
+
+    await expect(runPromise).rejects.toMatchObject({ name: 'AbortError' });
+    expect(create).toHaveBeenCalledTimes(1);
+    expect(firstDestroy).toHaveBeenCalledTimes(1);
+    expect(secondDestroy).not.toHaveBeenCalled();
+
+    // Also verify aborting while awaiting a pending warmPromptSession does not spawn a second create()
+    const warmGate = deferred<LanguageModelSession>();
+    const warmDestroy = vi.fn();
+    const create2 = vi.fn().mockReturnValue(warmGate.promise);
+    globalThis.LanguageModel = {
+      availability: vi.fn().mockResolvedValue('available'),
+      create: create2,
+    };
+
+    const ac2 = new AbortController();
+    const warmPromise = warmPromptSession('multimodal', 'WarmAbort');
+    const run2 = runStructuredPrompt({
+      modality: 'multimodal',
+      systemPrompt: 'WarmAbort',
+      messages: [{ role: 'user', content: [{ type: 'text', value: 'hi' }] }],
+      schema: SIMPLE_SCHEMA,
+      signal: ac2.signal,
+    });
+
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(create2).toHaveBeenCalledTimes(1);
+
+    ac2.abort();
+    destroyCachedPromptSessions();
+    warmGate.resolve({
+      prompt: vi.fn(),
+      clone: vi.fn(),
+      destroy: warmDestroy,
+    });
+
+    await warmPromise;
+    await expect(run2).rejects.toMatchObject({ name: 'AbortError' });
+    expect(create2).toHaveBeenCalledTimes(1);
+    expect(warmDestroy).toHaveBeenCalledTimes(1);
+  });
 });

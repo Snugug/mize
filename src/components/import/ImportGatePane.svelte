@@ -3,7 +3,7 @@
    * Centered gate pane for ImportRecipeDialog: renders either the Gemini API key gate
    * or the on-device Prompt API model download gate with zero vertical layout shift.
    */
-  import { tick } from 'svelte';
+  import { onMount, tick } from 'svelte';
   import Icon from '$components/ui/Icon.svelte';
   import type { PromptApiAvailability } from '$lib/ai/prompt-api';
   import '$styles/progress.css';
@@ -16,6 +16,7 @@
     progress: number | null;
     error: string;
     errorWasNotAllowed: boolean;
+    focusOnMount?: boolean;
     onDownload: () => void;
     onSetupKey: () => void;
   }
@@ -28,6 +29,7 @@
     progress,
     error,
     errorWasNotAllowed,
+    focusOnMount = false,
     onDownload,
     onSetupKey,
   }: Props = $props();
@@ -36,12 +38,18 @@
 
   const isRetry = $derived(Boolean(error) && !errorWasNotAllowed);
   const primaryLabel = $derived(
-    isRetry
-      ? 'Retry'
-      : availability === 'downloading'
-        ? 'Resume download'
-        : 'Download model',
+    otherDownloading
+      ? 'Downloading…'
+      : isRetry
+        ? 'Retry'
+        : availability === 'downloading'
+          ? 'Resume download'
+          : 'Download model',
   );
+
+  onMount(() => {
+    if (focusOnMount) headingEl?.focus();
+  });
 
   async function handleDownloadClick(): Promise<void> {
     // Call onDownload() synchronously BEFORE awaiting tick() to preserve Chrome's user gesture.
@@ -54,7 +62,9 @@
 <div class="gate-pane">
   {#if gate === 'key'}
     <Icon name="key" size={26} />
-    <h2 class="gate-title">Gemini API key required</h2>
+    <h2 bind:this={headingEl} tabindex="-1" class="gate-title">
+      Gemini API key required
+    </h2>
     <button type="button" class="btn btn-primary" onclick={onSetupKey}>
       Set up key
     </button>
@@ -113,7 +123,7 @@
     display: flex;
     flex-direction: column;
     align-items: center;
-    justify-content: center;
+    justify-content: safe center;
     text-align: center;
     gap: 0.65rem;
     color: var(--ink-muted);
@@ -174,5 +184,9 @@
     line-height: 1.4;
     color: var(--danger);
     font-weight: var(--font-body-bold-weight);
+  }
+
+  .gate-error :global(.icon) {
+    margin-block-start: 0.12rem;
   }
 </style>

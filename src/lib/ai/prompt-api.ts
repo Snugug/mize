@@ -103,6 +103,9 @@ export async function runStructuredPrompt(
 
   const modality: PromptModality = args.modality ?? 'text';
   const availability = await lm.availability(MODALITY_IO[modality]);
+  if (args.signal?.aborted) {
+    throw new DOMException('Aborted', 'AbortError');
+  }
   if (availability === 'unavailable') {
     throw new PromptApiUnavailableError();
   }
@@ -115,6 +118,7 @@ export async function runStructuredPrompt(
     modality,
     args.systemPrompt,
     args.onDownloadProgress,
+    args.signal,
   );
 
   try {

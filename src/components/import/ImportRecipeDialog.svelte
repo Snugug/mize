@@ -114,6 +114,7 @@
             progress={ctrl.model.downloadProgress}
             error={ctrl.model.downloadError}
             errorWasNotAllowed={ctrl.model.downloadErrorWasNotAllowed}
+            focusOnMount={ctrl.focusGateOnMount}
             onDownload={() => void ctrl.startModelDownload()}
             onSetupKey={() => ctrl.setMode('key')}
           />

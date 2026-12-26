@@ -145,4 +145,13 @@
   .inline-setup-btn:hover:not(:disabled) {
     color: var(--accent-hover);
   }
+
+  @media (max-width: 719px), (pointer: coarse) {
+    .inline-setup-btn {
+      display: inline-flex;
+      align-items: center;
+      min-block-size: 2.75rem;
+      padding-inline: 0.25rem;
+    }
+  }
 </style>

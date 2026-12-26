@@ -25,6 +25,7 @@ import {
   type ImportMode,
 } from './import-runner';
 import { ImportKeyState } from './key-state.svelte';
+import { ImportTimer } from './import-timer.svelte';
 import { ModelDownloadStore } from './model-download.svelte';
 import { WEB_PROMPT_API_SYSTEM_PROMPT } from './prompt-api-import';
 import type { ImportedRecipeFields } from './schema';
@@ -44,18 +45,18 @@ export class ImportDialogController {
 
   busy = $state(false);
   stageLabel = $state('');
-  elapsedSec = $state(0);
   idleNotice = $state('');
   errorMessage = $state('');
   errorCode = $state<ImportErrorCode | undefined>(undefined);
   focusScanOnMount = $state(false);
+  focusGateOnMount = $state(false);
 
   readonly keys = new ImportKeyState();
   readonly media = new ImportMediaStore();
   readonly model = new ModelDownloadStore();
 
+  private readonly timer = new ImportTimer();
   private activeController: AbortController | null = null;
-  private elapsedTimer: ReturnType<typeof setInterval> | null = null;
   private openSeq = 0;
   private requestSeq = 0;
   private isOpen = false;
@@ -104,31 +105,12 @@ export class ImportDialogController {
   }
 
   get statusMessage(): string {
-    if (!this.busy) return this.idleNotice;
-    return this.elapsedSec >= 3
-      ? `${this.stageLabel} (${this.elapsedSec}s)`
-      : this.stageLabel;
-  }
-
-  private stopTimer(): void {
-    if (this.elapsedTimer) {
-      clearInterval(this.elapsedTimer);
-      this.elapsedTimer = null;
-    }
-    this.elapsedSec = 0;
-  }
-
-  private startTimer(): void {
-    this.stopTimer();
-    const started = Date.now();
-    this.elapsedTimer = setInterval(() => {
-      this.elapsedSec = Math.floor((Date.now() - started) / 1000);
-    }, 1000);
+    return this.timer.format(this.busy, this.stageLabel, this.idleNotice);
   }
 
   abort(): void {
     this.requestSeq += 1;
-    this.stopTimer();
+    this.timer.stop();
     this.activeController?.abort();
     this.activeController = null;
     this.busy = false;
@@ -148,6 +130,7 @@ export class ImportDialogController {
     this.errorCode = undefined;
     this.idleNotice = '';
     this.focusScanOnMount = false;
+    this.focusGateOnMount = false;
     this.model.clearError();
     if (next === 'key') this.keys.clearNotice();
     if (!this.keys.hasKey) {
@@ -164,6 +147,7 @@ export class ImportDialogController {
       this.openSeq += 1;
       this.abort();
       this.focusScanOnMount = false;
+      this.focusGateOnMount = false;
       this.model.resetTransient();
       destroyCachedPromptSessions();
       return;
@@ -175,29 +159,38 @@ export class ImportDialogController {
     this.idleNotice = '';
     this.keys.clearNotice();
     this.focusScanOnMount = false;
+    this.focusGateOnMount = false;
     this.model.resetTransient();
-    void checkImportCapabilities().then((caps) => {
-      if (!this.isOpen || seq !== this.openSeq) return;
-      this.keys.setStatus(caps.keyStatus);
-      this.model.setAvailability(caps.textAvailability, caps.scanAvailability);
-      const initialMode = caps.keyStatus === 'none' ? 'file' : 'url';
-      this.mode = initialMode;
-      this.lastNonKeyMode = initialMode;
-      this.ready = true;
-    });
+    void checkImportCapabilities()
+      .then((caps) => {
+        if (!this.isOpen || seq !== this.openSeq) return;
+        this.keys.setStatus(caps.keyStatus);
+        this.model.setAvailability(caps.textAvailability, caps.scanAvailability);
+        const initialMode = caps.keyStatus === 'none' ? 'file' : 'url';
+        this.mode = initialMode;
+        this.lastNonKeyMode = initialMode;
+        this.ready = true;
+      })
+      .catch(() => {
+        if (!this.isOpen || seq !== this.openSeq) return;
+        this.mode = 'file';
+        this.lastNonKeyMode = 'file';
+        this.ready = true;
+      });
   }
 
   startModelDownload(): Promise<void> {
     const target = this.activeModality;
     if (!target) return Promise.resolve();
     this.focusScanOnMount = false;
-    return this.model.startDownload(target, (completedModality) => {
+    this.focusGateOnMount = false;
+    return this.model.startDownload(target, () => {
       if (!this.isOpen || this.keys.hasKey) return;
-      if (this.activeModality !== completedModality) return;
-      if (this.activeGate !== 'none') return;
+      const active = this.activeModality;
+      if (!active || this.activeGate !== 'none') return;
       this.model.statusAnnouncement = 'On-device AI model ready.';
       this.focusScanOnMount = this.mode === 'scan';
-      this.model.warmIfReady(completedModality, WEB_PROMPT_API_SYSTEM_PROMPT);
+      this.model.warmIfReady(active, WEB_PROMPT_API_SYSTEM_PROMPT);
     });
   }
 
@@ -273,6 +266,7 @@ export class ImportDialogController {
     let apiKey: string | undefined;
     if (this.keys.hasKey) {
       apiKey = await this.keys.unlock();
+      if (!this.isOpen) return;
       if (!apiKey) {
         this.mode = 'key';
         return;
@@ -287,7 +281,7 @@ export class ImportDialogController {
     this.errorMessage = '';
     this.errorCode = undefined;
     this.idleNotice = '';
-    this.startTimer();
+    this.timer.start();
 
     try {
       const { fields, dishFile } = await executeRecipeImport({
@@ -310,7 +304,7 @@ export class ImportDialogController {
       this.urlInput = '';
       this.recipeText = '';
       this.media.revokeAll();
-      this.stopTimer();
+      this.timer.stop();
       this.stageLabel = '';
       this.activeController = null;
       this.busy = false;
@@ -321,6 +315,7 @@ export class ImportDialogController {
         return;
       }
       if (err instanceof PromptApiModelNotReadyError) {
+        this.focusGateOnMount = true;
         await this.model.refreshAvailability();
         this.stageLabel = '';
         return;
@@ -333,7 +328,7 @@ export class ImportDialogController {
       this.stageLabel = '';
     } finally {
       if (seq === this.requestSeq) {
-        this.stopTimer();
+        this.timer.stop();
         this.activeController = null;
         this.busy = false;
       }

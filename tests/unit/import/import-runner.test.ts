@@ -1,12 +1,15 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { destroyCachedPromptSessions } from '$lib/ai/prompt-api';
+import { database } from '$lib/db/client';
 import {
+  checkImportCapabilities,
   executeRecipeImport,
   fileKeyPromptPrefix,
   isPromptApiSupported,
   modalityForMode,
   resolveImportGate,
 } from '$lib/import/import-runner';
+import { resetKeyStoreMemory } from '$lib/import/key-store';
 
 const VALID_EXTRACTED_JSON = JSON.stringify({
   isRecipe: true,
@@ -179,5 +182,27 @@ describe('executeRecipeImport routing and dish photo selection', () => {
     await expect(
       executeRecipeImport({ mode: 'url', url: 'https://example.com/r' }),
     ).rejects.toMatchObject({ code: 'invalid_key' });
+  });
+
+  it('degrades cleanly to keyStatus none when IndexedDB secret lookup rejects', async () => {
+    resetKeyStoreMemory();
+    const hasSecretSpy = vi
+      .spyOn(database, 'hasSecret')
+      .mockRejectedValue(new Error('IDB blocked'));
+    globalThis.LanguageModel = {
+      availability: vi.fn().mockResolvedValue('available'),
+      create: vi.fn(),
+    };
+
+    try {
+      const caps = await checkImportCapabilities();
+      expect(caps).toEqual({
+        keyStatus: 'none',
+        textAvailability: 'available',
+        scanAvailability: 'available',
+      });
+    } finally {
+      hasSecretSpy.mockRestore();
+    }
   });
 });

@@ -1,7 +1,7 @@
 /**
  * Race-free, leak-free Chrome 148+ Prompt API base-session pool and download monitor.
  * Handles modality I/O configs, opportunistic warming, in-flight create deduplication,
- * non-cloneable session isolation, clone failure eviction, and epoch-safe cleanup.
+ * non-cloneable session isolation, single-destroy clone failure eviction, and abort/epoch-safe cleanup.
  */
 
 export type PromptModality = 'text' | 'multimodal';
@@ -70,6 +70,12 @@ function storeBaseSession(key: string, session: LanguageModelSession): void {
   cachedBaseSessions.set(key, session);
 }
 
+function throwIfAborted(signal?: AbortSignal): void {
+  if (signal?.aborted) {
+    throw new DOMException('Aborted', 'AbortError');
+  }
+}
+
 export function destroyCachedPromptSessions(): void {
   cacheEpoch += 1;
   for (const session of cachedBaseSessions.values()) {
@@ -79,16 +85,20 @@ export function destroyCachedPromptSessions(): void {
   pendingBaseCreates.clear();
 }
 
+interface BaseCreateOutcome {
+  cachedBase: LanguageModelSession | null;
+  privateSession: LanguageModelSession | null;
+  invalidated: boolean;
+}
+
 async function createBaseForCache(
   lm: LanguageModelStatic,
   modality: PromptModality,
   systemPrompt: string,
   keepNonCloneableForCaller: boolean,
   onDownloadProgress?: (fraction: number) => void,
-): Promise<{
-  cachedBase: LanguageModelSession | null;
-  privateSession: LanguageModelSession | null;
-}> {
+  signal?: AbortSignal,
+): Promise<BaseCreateOutcome> {
   const key = cacheKey(modality, systemPrompt);
   const epoch = cacheEpoch;
   let resolveShared!: (session: LanguageModelSession | null) => void;
@@ -107,25 +117,25 @@ async function createBaseForCache(
       monitor: attachDownloadMonitor(onDownloadProgress),
     });
 
-    if (epoch !== cacheEpoch) {
+    if (epoch !== cacheEpoch || signal?.aborted) {
       created.destroy();
       resolveShared(null);
-      return { cachedBase: null, privateSession: null };
+      return { cachedBase: null, privateSession: null, invalidated: true };
     }
 
     if (typeof created.clone === 'function') {
       storeBaseSession(key, created);
       resolveShared(created);
-      return { cachedBase: created, privateSession: null };
+      return { cachedBase: created, privateSession: null, invalidated: false };
     }
 
     // Never share a non-cloneable session through pendingBaseCreates.
     resolveShared(null);
     if (keepNonCloneableForCaller) {
-      return { cachedBase: null, privateSession: created };
+      return { cachedBase: null, privateSession: created, invalidated: false };
     }
     created.destroy();
-    return { cachedBase: null, privateSession: null };
+    return { cachedBase: null, privateSession: null, invalidated: false };
   } catch (err) {
     resolveShared(null);
     throw err;
@@ -165,8 +175,8 @@ async function tryCloneOrEvict(
   } catch {
     if (cachedBaseSessions.get(key) === base) {
       cachedBaseSessions.delete(key);
+      base.destroy();
     }
-    base.destroy();
     return null;
   }
 }
@@ -176,20 +186,26 @@ async function acquireFreshSession(
   modality: PromptModality,
   systemPrompt: string,
   onDownloadProgress?: (fraction: number) => void,
-): Promise<LanguageModelSession | null> {
+  signal?: AbortSignal,
+): Promise<{ session: LanguageModelSession | null; invalidated: boolean }> {
   const key = cacheKey(modality, systemPrompt);
-  const { cachedBase, privateSession } = await createBaseForCache(
+  const outcome = await createBaseForCache(
     lm,
     modality,
     systemPrompt,
     true,
     onDownloadProgress,
+    signal,
   );
-  if (privateSession) return privateSession;
-  if (cachedBase) {
-    return tryCloneOrEvict(key, cachedBase);
+  if (outcome.invalidated) return { session: null, invalidated: true };
+  if (outcome.privateSession) {
+    return { session: outcome.privateSession, invalidated: false };
   }
-  return null;
+  if (outcome.cachedBase) {
+    const cloned = await tryCloneOrEvict(key, outcome.cachedBase);
+    return { session: cloned, invalidated: false };
+  }
+  return { session: null, invalidated: false };
 }
 
 export async function acquireTaskSession(
@@ -197,11 +213,16 @@ export async function acquireTaskSession(
   modality: PromptModality,
   systemPrompt: string,
   onDownloadProgress?: (fraction: number) => void,
+  signal?: AbortSignal,
 ): Promise<LanguageModelSession> {
+  throwIfAborted(signal);
+  const startEpoch = cacheEpoch;
   const key = cacheKey(modality, systemPrompt);
+
   const existing = cachedBaseSessions.get(key);
   if (existing) {
     const cloned = await tryCloneOrEvict(key, existing);
+    throwIfAborted(signal);
     if (cloned) return cloned;
   }
 
@@ -209,32 +230,47 @@ export async function acquireTaskSession(
     const pending = pendingBaseCreates.get(key);
     if (pending) {
       const base = await pending;
+      throwIfAborted(signal);
+      if (cacheEpoch !== startEpoch) {
+        throw new DOMException('Aborted', 'AbortError');
+      }
       if (base) {
         const cloned = await tryCloneOrEvict(key, base);
+        throwIfAborted(signal);
         if (cloned) return cloned;
       }
     }
   }
 
-  const fresh = await acquireFreshSession(
+  throwIfAborted(signal);
+  const first = await acquireFreshSession(
     lm,
     modality,
     systemPrompt,
     onDownloadProgress,
+    signal,
   );
-  if (fresh) return fresh;
+  throwIfAborted(signal);
+  if (first.invalidated || cacheEpoch !== startEpoch) {
+    first.session?.destroy();
+    throw new DOMException('Aborted', 'AbortError');
+  }
+  if (first.session) return first.session;
 
-  const retried = await acquireFreshSession(
+  // Single recovery attempt if a freshly created base session failed clone()
+  const fallback = await acquireFreshSession(
     lm,
     modality,
     systemPrompt,
     onDownloadProgress,
+    signal,
   );
-  if (retried) return retried;
+  throwIfAborted(signal);
+  if (fallback.invalidated || cacheEpoch !== startEpoch) {
+    fallback.session?.destroy();
+    throw new DOMException('Aborted', 'AbortError');
+  }
+  if (fallback.session) return fallback.session;
 
-  return lm.create({
-    ...MODALITY_IO[modality],
-    initialPrompts: [{ role: 'system', content: systemPrompt }],
-    monitor: attachDownloadMonitor(onDownloadProgress),
-  });
+  throw new Error('Could not initialize on-device AI session.');
 }

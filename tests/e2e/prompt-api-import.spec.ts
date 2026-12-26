@@ -88,14 +88,16 @@ test('available Prompt API enables offline Text and multimodal Scan without an A
       prompt: async (input: unknown) => {
         const hasImage =
           Array.isArray(input) &&
-          input.some(
-            (m: { content?: unknown[] }) =>
-              Array.isArray(m.content) &&
-              m.content.some(
-                (part: { type?: string; value?: unknown }) =>
-                  part.type === 'image' && part.value instanceof Blob,
-              ),
-          );
+          input.some((msg) => {
+            const content = (msg as { content?: unknown[] }).content;
+            return (
+              Array.isArray(content) &&
+              content.some((part) => {
+                const p = part as { type?: string; value?: unknown };
+                return p.type === 'image' && p.value instanceof Blob;
+              })
+            );
+          });
         calls.push({ modality, hasImage });
         return recipeJson;
       },

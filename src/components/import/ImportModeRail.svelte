@@ -134,6 +134,8 @@
       display: flex;
       gap: 0.2rem;
       flex: 1 1 auto;
+      padding: 4px;
+      margin: -4px 0 -4px -4px;
       overflow-x: auto;
     }
 

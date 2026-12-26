@@ -79,7 +79,7 @@ export function fileKeyPromptPrefix(
 
 export async function checkImportCapabilities(): Promise<ImportCapabilities> {
   const [keyStatus, textAvailability, scanAvailability] = await Promise.all([
-    getKeyStatus(),
+    getKeyStatus().catch(() => 'none' as const),
     checkPromptApiAvailability('text'),
     checkPromptApiAvailability('multimodal'),
   ]);
