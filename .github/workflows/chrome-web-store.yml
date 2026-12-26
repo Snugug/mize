@@ -1,0 +1,117 @@
+name: Build & Deploy Chrome Extension
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+    tags:
+      - 'ext-v*'
+  workflow_dispatch:
+    inputs:
+      upload_only:
+        description: 'Upload draft to Chrome Web Store without submitting for review'
+        type: boolean
+        default: false
+      publish_type:
+        description: 'Chrome Web Store publish mode'
+        type: choice
+        default: DEFAULT_PUBLISH
+        options:
+          - DEFAULT_PUBLISH
+          - STAGED_PUBLISH
+      force:
+        description: 'Skip remote version check and attempt upload anyway'
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: chrome-web-store-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build_and_test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm check:ext
+      - run: pnpm test
+      - run: pnpm build:ext
+      - run: pnpm e2e:ext
+      - run: pnpm package:ext
+
+      - name: Resolve extension version
+        id: ext
+        run: |
+          VERSION=$(node -p "JSON.parse(require('fs').readFileSync('dist-extension/manifest.json','utf8')).version")
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "zip=dist-extension-v${VERSION}.zip" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mize-chrome-extension-v${{ steps.ext.outputs.version }}
+          path: ${{ steps.ext.outputs.zip }}
+          retention-days: 14
+
+    outputs:
+      version: ${{ steps.ext.outputs.version }}
+      zip: ${{ steps.ext.outputs.zip }}
+
+  deploy_chrome_web_store:
+    needs: build_and_test
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/ext-v')))
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: mize-chrome-extension-v${{ needs.build_and_test.outputs.version }}
+          path: .
+
+      - name: Authenticate via Google Cloud OIDC (optional)
+        id: gcp_auth
+        if: ${{ vars.CWS_WIF_PROVIDER != '' && vars.CWS_SERVICE_ACCOUNT_EMAIL != '' }}
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.CWS_WIF_PROVIDER }}
+          service_account: ${{ vars.CWS_SERVICE_ACCOUNT_EMAIL }}
+          token_format: access_token
+          access_token_scopes: https://www.googleapis.com/auth/chromewebstore
+          create_credentials_file: false
+          export_environment_variables: false
+
+      - name: Upload & Publish to Chrome Web Store (API v2)
+        env:
+          CWS_PUBLISHER_ID: ${{ vars.CWS_PUBLISHER_ID || secrets.CWS_PUBLISHER_ID }}
+          CWS_EXTENSION_ID: ${{ vars.CWS_EXTENSION_ID || secrets.CWS_EXTENSION_ID }}
+          CWS_SERVICE_ACCOUNT: ${{ secrets.CWS_SERVICE_ACCOUNT }}
+          CWS_ACCESS_TOKEN: ${{ steps.gcp_auth.outputs.access_token }}
+          CWS_ZIP_PATH: ${{ needs.build_and_test.outputs.zip }}
+          CWS_VERSION: ${{ needs.build_and_test.outputs.version }}
+          CWS_UPLOAD_ONLY: ${{ inputs.upload_only || false }}
+          CWS_PUBLISH_TYPE: ${{ inputs.publish_type || 'DEFAULT_PUBLISH' }}
+          CWS_FORCE: ${{ inputs.force || false }}
+        run: node scripts/publish-extension.mjs
