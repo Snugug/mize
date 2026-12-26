@@ -96,7 +96,14 @@ export class ModelDownloadStore {
 
     return dlPromise
       .then(async () => {
-        await this.refreshAvailability();
+        const [text, scan] = await Promise.all([
+          checkPromptApiAvailability('text'),
+          checkPromptApiAvailability('multimodal'),
+        ]);
+        // Apply availability updates and invoke onReady synchronously in the same tick
+        // so Svelte 5 batches focusScanOnMount before the unlocked pane mounts.
+        this.textAvailability = text;
+        this.scanAvailability = scan;
         if (seq !== this.downloadSeq) return;
         if (this.availabilityFor(modality) === 'available') {
           onReady?.(modality);
