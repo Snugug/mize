@@ -1,0 +1,264 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import {
+  destroyCachedPromptSessions,
+  PromptApiModelNotReadyError,
+} from '$lib/ai/prompt-api';
+import { ImportError } from '$lib/import/gemini-http';
+import {
+  buildPromptApiRecipeSchema,
+  extractRecipeWithPromptApi,
+} from '$lib/import/prompt-api-import';
+
+const SAMPLE_RECIPE_JSON = JSON.stringify({
+  isRecipe: true,
+  name: 'Brown Butter Sage Gnocchi',
+  source: '',
+  yieldText: '4 servings',
+  difficulty: 'easy',
+  equipment: ['Skillet', 'Saucepan'],
+  groups: [
+    {
+      title: 'Boil & Sear',
+      ingredients: ['1 lb potato gnocchi', '4 tbsp butter', '12 sage leaves'],
+      procedureLines: [
+        'Boil gnocchi 2 minutes until floating.',
+        'Brown butter with sage 3 minutes and toss gnocchi.',
+      ],
+      activeMinutes: 8,
+      inactiveMinutes: 2,
+      restMinutes: 0,
+    },
+  ],
+});
+
+describe('buildPromptApiRecipeSchema', () => {
+  it('uses standard JSON Schema without propertyOrdering or minItems and conditionally includes dishPhotoIndex with minimum -1', () => {
+    const textSchema = buildPromptApiRecipeSchema(false);
+    expect(JSON.stringify(textSchema)).not.toContain('propertyOrdering');
+    expect(textSchema.additionalProperties).toBe(false);
+    const textProps = textSchema.properties as Record<
+      string,
+      Record<string, unknown>
+    >;
+    expect(textProps.dishPhotoIndex).toBeUndefined();
+    expect(textProps.groups.minItems).toBeUndefined();
+
+    const scanSchema = buildPromptApiRecipeSchema(true);
+    const scanProps = scanSchema.properties as Record<
+      string,
+      Record<string, unknown>
+    >;
+    expect(scanProps.dishPhotoIndex).toEqual({ type: 'integer', minimum: -1 });
+    expect(scanSchema.required).toContain('dishPhotoIndex');
+  });
+});
+
+describe('extractRecipeWithPromptApi', () => {
+  const originalLM = globalThis.LanguageModel;
+
+  afterEach(() => {
+    destroyCachedPromptSessions();
+    globalThis.LanguageModel = originalLM;
+    vi.unstubAllGlobals();
+  });
+
+  it('rejects empty requests without invoking LanguageModel', async () => {
+    const create = vi.fn();
+    globalThis.LanguageModel = {
+      availability: vi.fn().mockResolvedValue('available'),
+      create,
+    };
+
+    await expect(extractRecipeWithPromptApi({})).rejects.toMatchObject({
+      name: 'ImportError',
+      code: 'not_a_recipe',
+    });
+    expect(create).not.toHaveBeenCalled();
+  });
+
+  it('extracts pasted text offline with existingEquipment hint, fence stripping, and context shrinking', async () => {
+    vi.stubGlobal('navigator', { onLine: false });
+
+    const destroy = vi.fn();
+    const prompt = vi
+      .fn()
+      .mockResolvedValue(`\`\`\`json\n${SAMPLE_RECIPE_JSON}\n\`\`\``);
+    const measureContextUsage = vi
+      .fn()
+      .mockResolvedValueOnce(5000)
+      .mockResolvedValueOnce(800);
+    const create = vi.fn().mockResolvedValue({
+      contextWindow: 4096,
+      contextUsage: 400,
+      measureContextUsage,
+      prompt,
+      destroy,
+    });
+
+    globalThis.LanguageModel = {
+      availability: vi.fn().mockResolvedValue('available'),
+      create,
+    };
+
+    const equipment = Array.from({ length: 50 }, (_, i) => `Tool ${i}`);
+    const result = await extractRecipeWithPromptApi({
+      text: 'Brown butter sage gnocchi recipe. '.repeat(250),
+      existingEquipment: equipment,
+    });
+
+    expect(result.name).toBe('Brown Butter Sage Gnocchi');
+    expect(result.groups).toHaveLength(1);
+    const promptText = prompt.mock.calls[0][0] as string;
+    expect(promptText).toContain('Tool 39');
+    expect(promptText).not.toContain('Tool 40');
+    expect(measureContextUsage).toHaveBeenCalledTimes(2);
+    expect(destroy).toHaveBeenCalledTimes(1);
+  });
+
+  it('extracts multimodal scan pages with Blob parts and handles dishPhotoIndex (-1 vs >=0 vs explicit dish photo)', async () => {
+    const page0 = new Blob(['page0'], { type: 'image/jpeg' });
+    const page1 = new Blob(['page1'], { type: 'image/jpeg' });
+
+    const prompt = vi
+      .fn()
+      .mockResolvedValueOnce(
+        JSON.stringify({
+          ...JSON.parse(SAMPLE_RECIPE_JSON),
+          dishPhotoIndex: -1,
+        }),
+      )
+      .mockResolvedValueOnce(
+        JSON.stringify({
+          ...JSON.parse(SAMPLE_RECIPE_JSON),
+          dishPhotoIndex: 1,
+        }),
+      )
+      .mockResolvedValueOnce(SAMPLE_RECIPE_JSON);
+
+    const create = vi.fn().mockResolvedValue({
+      prompt,
+      destroy: vi.fn(),
+    });
+
+    globalThis.LanguageModel = {
+      availability: vi.fn().mockResolvedValue('available'),
+      create,
+    };
+
+    // 1. dishPhotoIndex: -1 -> undefined
+    const res1 = await extractRecipeWithPromptApi({ images: [page0, page1] });
+    expect(res1.dishPhotoIndex).toBeUndefined();
+    const msg1 = prompt.mock.calls[0][0] as LanguageModelMessage[];
+    expect(msg1).toHaveLength(1);
+    expect(msg1[0].role).toBe('user');
+    const parts = msg1[0].content as LanguageModelContentPart[];
+    expect(parts).toEqual(
+      expect.arrayContaining([
+        { type: 'text', value: 'Photo 0:' },
+        { type: 'image', value: page0 },
+        { type: 'text', value: 'Photo 1:' },
+        { type: 'image', value: page1 },
+      ]),
+    );
+
+    // 2. dishPhotoIndex: 1 -> 1
+    const res2 = await extractRecipeWithPromptApi({ images: [page0, page1] });
+    expect(res2.dishPhotoIndex).toBe(1);
+
+    // 3. Explicit dish photo -> omits dishPhotoIndex from schema
+    await extractRecipeWithPromptApi({
+      images: [page0],
+      hasExplicitDishPhoto: true,
+    });
+    const schema3 = (prompt.mock.calls[2][1] as LanguageModelPromptOptions)
+      .responseConstraint as Record<string, unknown>;
+    expect(
+      (schema3.properties as Record<string, unknown>).dishPhotoIndex,
+    ).toBeUndefined();
+  });
+
+  it('maps isRecipe:false, invalid JSON, quota, unavailable, abort, and rethrows PromptApiModelNotReadyError', async () => {
+    const makeLm = (
+      availability: LanguageModelAvailability,
+      promptImpl: () => Promise<string>,
+    ) => {
+      globalThis.LanguageModel = {
+        availability: vi.fn().mockResolvedValue(availability),
+        create: vi.fn().mockResolvedValue({
+          prompt: vi.fn().mockImplementation(promptImpl),
+          destroy: vi.fn(),
+        }),
+      };
+    };
+
+    // isRecipe: false
+    makeLm('available', async () =>
+      JSON.stringify({
+        isRecipe: false,
+        name: '',
+        source: '',
+        yieldText: '',
+        difficulty: 'easy',
+        equipment: [],
+        groups: [],
+      }),
+    );
+    await expect(
+      extractRecipeWithPromptApi({ text: 'Hello world' }),
+    ).rejects.toMatchObject({ code: 'not_a_recipe' });
+
+    // Invalid JSON
+    makeLm('available', async () => 'not json at all');
+    await expect(
+      extractRecipeWithPromptApi({ text: 'Hello world' }),
+    ).rejects.toMatchObject({
+      code: 'invalid_response',
+      message: 'Could not read a valid recipe.',
+    });
+
+    // QuotaExceededError (text vs scan)
+    makeLm('available', async () => {
+      throw new DOMException('Over quota', 'QuotaExceededError');
+    });
+    await expect(
+      extractRecipeWithPromptApi({ text: 'Huge recipe' }),
+    ).rejects.toMatchObject({
+      code: 'quota_exceeded',
+      message: 'Recipe text is too long for on-device AI. Shorten it.',
+    });
+    await expect(
+      extractRecipeWithPromptApi({
+        images: [new Blob(['x'], { type: 'image/jpeg' })],
+      }),
+    ).rejects.toMatchObject({
+      code: 'quota_exceeded',
+      message: 'Too many pages for on-device AI. Try fewer pages.',
+    });
+
+    // Unavailable
+    makeLm('unavailable', async () => SAMPLE_RECIPE_JSON);
+    await expect(
+      extractRecipeWithPromptApi({ text: 'Pasta' }),
+    ).rejects.toMatchObject({
+      code: 'prompt_api_unavailable',
+      message: 'On-device AI is unavailable.',
+    });
+
+    // Model evicted mid-session -> rethrows PromptApiModelNotReadyError untouched
+    makeLm('downloadable', async () => SAMPLE_RECIPE_JSON);
+    await expect(
+      extractRecipeWithPromptApi({ text: 'Pasta' }),
+    ).rejects.toBeInstanceOf(PromptApiModelNotReadyError);
+
+    // AbortError
+    const ac = new AbortController();
+    ac.abort();
+    makeLm('available', async () => SAMPLE_RECIPE_JSON);
+    const err = await extractRecipeWithPromptApi({
+      text: 'Pasta',
+      signal: ac.signal,
+    }).catch((e) => e);
+    expect(err).toBeInstanceOf(ImportError);
+    expect((err as ImportError).code).toBe('aborted');
+  });
+});
