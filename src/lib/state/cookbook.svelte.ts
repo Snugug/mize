@@ -9,7 +9,6 @@ import {
 } from '$lib/grocery';
 import { pruneMealPlan } from '$lib/planner';
 import { setMealDateTime } from '$lib/planner/mutations';
-import { createDemoMeal, createDemoRecipes } from '$lib/proto/demo-data';
 import { recipeEntryKey, resolveRecipeVariant } from '$lib/recipe/variants';
 import {
   cleanExcludedOptionalIds,
@@ -42,35 +41,17 @@ export const cookbook = $state<{
 const pendingImages = new Set<string>();
 let inFlightLoad: Promise<void> | undefined;
 let loadSeq = 0;
-let demoSeeded = false;
 
 export function loadCookbook(): Promise<void> {
   const seq = ++loadSeq;
   const current = (async () => {
     try {
-      let [recipes, meals, draftKeys, grocery] = await Promise.all([
+      const [recipes, meals, draftKeys, grocery] = await Promise.all([
         database.allRecipes(),
         database.allMeals(),
         database.allDraftKeys(),
         database.getGroceryList(),
       ]);
-      if (
-        !demoSeeded &&
-        typeof window !== 'undefined' &&
-        !import.meta.env.VITEST &&
-        recipes.length === 0 &&
-        meals.length === 0
-      ) {
-        demoSeeded = true;
-        const seededRecipes = createDemoRecipes();
-        const seededMeal = createDemoMeal();
-        await Promise.all([
-          ...seededRecipes.map((r) => database.putRecipe(r)),
-          database.putMeal(seededMeal),
-        ]);
-        recipes = seededRecipes;
-        meals = [seededMeal];
-      }
       cookbook.recipes = recipes.sort((a, b) => b.updatedAt - a.updatedAt);
       cookbook.meals = meals.sort(
         (a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id),

@@ -168,7 +168,7 @@ test('verifies hover states, meals list, per-meal scaling, grocery list layout, 
       expect(editorMetrics.stepLeftDelta).toBeLessThanOrEqual(0.5);
 
       await assertHoverNoTanNoShift(page.locator('.diff-opt').first());
-      await assertHoverNoTanNoShift(page.getByRole('button', { name: 'Add Step' }));
+      await assertHoverNoTanNoShift(page.getByRole('button', { name: 'Add Step' }).last());
     }
 
     if (rIdx === 2) {
@@ -304,7 +304,7 @@ test('verifies hover states, meals list, per-meal scaling, grocery list layout, 
 
     for (let sIdx = 0; sIdx < seed.steps.length; sIdx++) {
       if (sIdx > 0) {
-        await page.getByRole('button', { name: 'Add Step' }).click();
+        await page.getByRole('button', { name: 'Add Step' }).last().click();
       }
       const step = seed.steps[sIdx];
       const card = page.locator('section.step-card').nth(sIdx);

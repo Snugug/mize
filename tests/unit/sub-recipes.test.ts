@@ -4,8 +4,8 @@ import {
   buildMealContributions,
 } from '$lib/grocery';
 import { buildMealPrepPlanWithSubRecipes } from '$lib/planner/sub-recipes';
-import { DEMO_IDS } from '$lib/proto/demo-components';
-import { createDemoMeal, createDemoRecipes } from '$lib/proto/demo-data';
+import { DEMO_IDS } from './fixtures/demo-components';
+import { createDemoMeal, createDemoRecipes } from './fixtures/demo-data';
 import {
   detectCycle,
   resolveRecipeWithSubRecipes,
