@@ -1,13 +1,14 @@
 /**
  * Pure picker-target helpers for applying a selected sub-recipe (or variant)
- * to a base step, variant override, variant inserted step, or new step.
+ * to a base step, variant override, variant inserted step, or new insertion slot.
  */
 import { recipeEntryKey } from '$lib/recipe/variants';
 import type { RecipeEditorController } from '$lib/state/recipe-editor.svelte';
 import type { RecipeGroup, RecipeVariant } from '$lib/types';
 
 export type SubRecipePickerTarget =
-  | { kind: 'add' }
+  | { kind: 'insert-base'; index: number }
+  | { kind: 'insert-variant'; variantId: string; afterGroupId: string | null }
   | { kind: 'base'; index: number }
   | { kind: 'override'; variantId: string; baseGroupId: string }
   | { kind: 'inserted'; variantId: string; groupId: string };
@@ -17,7 +18,13 @@ export function getPickerSelectedKey(
   groups: readonly RecipeGroup[],
   variants: readonly RecipeVariant[],
 ): string | undefined {
-  if (!target || target.kind === 'add') return undefined;
+  if (
+    !target ||
+    target.kind === 'insert-base' ||
+    target.kind === 'insert-variant'
+  ) {
+    return undefined;
+  }
   if (target.kind === 'base') {
     const ref = groups[target.index]?.subRecipe;
     return ref ? recipeEntryKey(ref.recipeId, ref.variantId) : undefined;
@@ -45,8 +52,12 @@ export function applySubRecipeSelection(
     scale,
   });
 
-  if (target.kind === 'add') {
-    editor.addStep(makeRef(1));
+  if (target.kind === 'insert-base') {
+    editor.insertGroupAt(target.index, makeRef(1));
+    return;
+  }
+  if (target.kind === 'insert-variant') {
+    editor.insertVariantStep(target.variantId, target.afterGroupId, makeRef(1));
     return;
   }
   if (target.kind === 'base') {

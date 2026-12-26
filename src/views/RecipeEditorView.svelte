@@ -216,18 +216,22 @@
     onUpdateGroup={(idx, next) => editor.updateGroup(idx, next)}
     onMoveGroup={(from, to) => editor.moveGroup(from, to)}
     onRemoveGroup={(idx) => editor.removeGroup(idx)}
+    onInsertGroupAt={(index) => editor.insertGroupAt(index)}
     onCustomizeBase={(vid, g) => editor.customizeBaseStep(vid, g)}
     onUpdateOverride={(vid, gid, next) =>
       editor.updateVariantOverride(vid, gid, next)}
     onResetOverride={(vid, gid) => editor.resetVariantOverride(vid, gid)}
     onSkipBase={(vid, gid) => editor.skipBaseStep(vid, gid)}
     onRestoreBase={(vid, gid) => editor.restoreBaseStep(vid, gid)}
-    onInsertStep={(vid, afterId) => editor.insertVariantStep(vid, afterId)}
+    onInsertVariantStep={(vid, afterId) =>
+      editor.insertVariantStep(vid, afterId)}
     onUpdateInserted={(vid, gid, next) =>
       editor.updateInsertedStep(vid, gid, next)}
     onRemoveInserted={(vid, gid) => editor.removeInsertedStep(vid, gid)}
-    onAddStep={() => editor.addStep()}
-    onRequestAddSubRecipe={() => (pickerTarget = { kind: 'add' })}
+    onRequestInsertBaseSubRecipe={(index) =>
+      (pickerTarget = { kind: 'insert-base', index })}
+    onRequestInsertVariantSubRecipe={(variantId, afterGroupId) =>
+      (pickerTarget = { kind: 'insert-variant', variantId, afterGroupId })}
     onRequestPickBase={(index) => (pickerTarget = { kind: 'base', index })}
     onRequestPickOverride={(variantId, baseGroupId) =>
       (pickerTarget = { kind: 'override', variantId, baseGroupId })}

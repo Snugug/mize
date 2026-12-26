@@ -1,11 +1,13 @@
 <script lang="ts">
   /**
-   * Renders the active recipe editor step stack (Base or active Variant) and
-   * bottom action bar (+ Add Step, + Link Sub-Recipe, and Delete confirmation).
+   * Renders the active recipe editor step stack (Base or active Variant) using
+   * unified StepInsertDivider hairlines (top, between steps, and bottom) plus
+   * the recipe delete confirmation bar.
    */
   import type { RecipeGroup, RecipeRecord, RecipeVariant } from '$lib/types';
   import Icon from '$components/ui/Icon.svelte';
   import StepEditorItem from './StepEditorItem.svelte';
+  import StepInsertDivider from './StepInsertDivider.svelte';
   import VariantStepsEditor from './VariantStepsEditor.svelte';
 
   interface Props {
@@ -17,16 +19,20 @@
     onUpdateGroup: (idx: number, next: RecipeGroup) => void;
     onMoveGroup: (from: number, to: number) => void;
     onRemoveGroup: (idx: number) => void;
+    onInsertGroupAt: (index: number) => void;
     onCustomizeBase: (variantId: string, group: RecipeGroup) => void;
     onUpdateOverride: (variantId: string, gid: string, next: RecipeGroup) => void;
     onResetOverride: (variantId: string, gid: string) => void;
     onSkipBase: (variantId: string, gid: string) => void;
     onRestoreBase: (variantId: string, gid: string) => void;
-    onInsertStep: (variantId: string, afterId: string | null) => void;
+    onInsertVariantStep: (variantId: string, afterId: string | null) => void;
     onUpdateInserted: (variantId: string, gid: string, next: RecipeGroup) => void;
     onRemoveInserted: (variantId: string, gid: string) => void;
-    onAddStep: () => void;
-    onRequestAddSubRecipe: () => void;
+    onRequestInsertBaseSubRecipe: (index: number) => void;
+    onRequestInsertVariantSubRecipe: (
+      variantId: string,
+      afterId: string | null,
+    ) => void;
     onRequestPickBase: (idx: number) => void;
     onRequestPickOverride: (variantId: string, baseGroupId: string) => void;
     onRequestPickInserted: (variantId: string, groupId: string) => void;
@@ -43,16 +49,17 @@
     onUpdateGroup,
     onMoveGroup,
     onRemoveGroup,
+    onInsertGroupAt,
     onCustomizeBase,
     onUpdateOverride,
     onResetOverride,
     onSkipBase,
     onRestoreBase,
-    onInsertStep,
+    onInsertVariantStep,
     onUpdateInserted,
     onRemoveInserted,
-    onAddStep,
-    onRequestAddSubRecipe,
+    onRequestInsertBaseSubRecipe,
+    onRequestInsertVariantSubRecipe,
     onRequestPickBase,
     onRequestPickOverride,
     onRequestPickInserted,
@@ -76,7 +83,10 @@
       onResetOverride={(gid) => onResetOverride(activeVariant.id, gid)}
       onSkipBase={(gid) => onSkipBase(activeVariant.id, gid)}
       onRestoreBase={(gid) => onRestoreBase(activeVariant.id, gid)}
-      onInsertStep={(afterId) => onInsertStep(activeVariant.id, afterId)}
+      onInsertStep={(afterId) =>
+        onInsertVariantStep(activeVariant.id, afterId)}
+      onRequestInsertSubRecipe={(afterId) =>
+        onRequestInsertVariantSubRecipe(activeVariant.id, afterId)}
       onUpdateInserted={(gid, next) =>
         onUpdateInserted(activeVariant.id, gid, next)}
       onRemoveInserted={(gid) => onRemoveInserted(activeVariant.id, gid)}
@@ -88,6 +98,11 @@
     />
   {:else}
     <div class="groups-stack">
+      <StepInsertDivider
+        onStep={() => onInsertGroupAt(0)}
+        onSubRecipe={() => onRequestInsertBaseSubRecipe(0)}
+      />
+
       {#each groups as group, idx (group.id)}
         <StepEditorItem
           {group}
@@ -102,25 +117,26 @@
           onRequestPickSubRecipe={() => onRequestPickBase(idx)}
           {onOpenSubRecipe}
         />
+
+        {#if idx < groups.length - 1}
+          <StepInsertDivider
+            onStep={() => onInsertGroupAt(idx + 1)}
+            onSubRecipe={() => onRequestInsertBaseSubRecipe(idx + 1)}
+          />
+        {/if}
       {/each}
+
+      <StepInsertDivider
+        mode="add"
+        onStep={() => onInsertGroupAt(groups.length)}
+        onSubRecipe={() => onRequestInsertBaseSubRecipe(groups.length)}
+      />
     </div>
   {/if}
 {/key}
 
-<div class="bottom-bar">
-  <div class="add-actions">
-    <button type="button" class="btn" onclick={onAddStep}>
-      <Icon name="plus" size={18} />
-      <span>Add Step</span>
-    </button>
-
-    <button type="button" class="btn" onclick={onRequestAddSubRecipe}>
-      <Icon name="book" size={17} />
-      <span>Add Sub-Recipe</span>
-    </button>
-  </div>
-
-  {#if recipeId && onDelete}
+{#if recipeId && onDelete}
+  <div class="bottom-bar">
     <div class="danger-slot">
       {#if confirmingDelete}
         <button type="button" class="btn btn-danger btn-sm" onclick={onDelete}>
@@ -144,28 +160,18 @@
         </button>
       {/if}
     </div>
-  {/if}
-</div>
+  </div>
+{/if}
 
 <style>
   .groups-stack {
     display: grid;
-    gap: var(--space-4);
+    gap: var(--space-3);
   }
 
   .bottom-bar {
     display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--space-3);
-  }
-
-  .add-actions {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.55rem;
+    justify-content: flex-end;
   }
 
   .danger-slot {

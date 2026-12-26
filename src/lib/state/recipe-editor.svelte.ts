@@ -205,6 +205,14 @@ export class RecipeEditorController {
     this.markDirty();
   }
 
+  insertGroupAt(index: number, subRecipe?: SubRecipeRef): void {
+    const clamped = Math.max(0, Math.min(index, this.groups.length));
+    const copy = [...this.groups];
+    copy.splice(clamped, 0, createEmptyGroup(subRecipe));
+    this.groups = copy;
+    this.markDirty();
+  }
+
   addStep(subRecipe?: SubRecipeRef): void {
     if (this.activeVariantId) {
       this.insertVariantStep(
@@ -214,8 +222,7 @@ export class RecipeEditorController {
       );
       return;
     }
-    this.groups = [...this.groups, createEmptyGroup(subRecipe)];
-    this.markDirty();
+    this.insertGroupAt(this.groups.length, subRecipe);
   }
 
   private mutateVariants(
