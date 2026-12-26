@@ -113,6 +113,12 @@
     cursor: not-allowed;
   }
 
+  @media (max-width: 719px), (pointer: coarse) {
+    .rail-btn {
+      min-block-size: 2.75rem;
+    }
+  }
+
   @media (max-width: 600px) {
     .mode-rail {
       flex-direction: row;

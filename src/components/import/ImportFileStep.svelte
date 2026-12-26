@@ -6,12 +6,19 @@
 
   interface Props {
     hasApiKey: boolean;
+    keyPromptPrefix?: string;
     busy: boolean;
     onSelectFile: (file: File) => void;
     onSetupGemini: () => void;
   }
 
-  const { hasApiKey, busy, onSelectFile, onSetupGemini }: Props = $props();
+  const {
+    hasApiKey,
+    keyPromptPrefix = 'Link, scan, or text?',
+    busy,
+    onSelectFile,
+    onSetupGemini,
+  }: Props = $props();
 
   let dragging = $state(false);
 
@@ -55,7 +62,7 @@
 
   {#if !hasApiKey}
     <p class="gemini-link-line">
-      Link, scan, or text?
+      {keyPromptPrefix}
       <button
         type="button"
         class="inline-setup-btn"

@@ -1,9 +1,10 @@
 <script lang="ts">
   /**
    * Fixed-size modal with Mize's left espresso mode rail separating File, Link, Scan, Text,
-   * and Gemini API Key setup into distinct minimal panes.
+   * and Gemini API Key setup into distinct minimal panes, with on-device Prompt API
+   * progressive enhancement for Scan and Text.
    */
-  import { onDestroy } from 'svelte';
+  import { onDestroy, untrack } from 'svelte';
   import Dialog from '$components/ui/Dialog.svelte';
   import Icon from '$components/ui/Icon.svelte';
   import {
@@ -13,6 +14,7 @@
   import type { ImportedRecipeFields } from '$lib/import/schema';
   import GeminiKeyStep from './GeminiKeyStep.svelte';
   import ImportFileStep from './ImportFileStep.svelte';
+  import ImportGatePane from './ImportGatePane.svelte';
   import ImportModeRail from './ImportModeRail.svelte';
   import ImportScanPane from './ImportScanPane.svelte';
   import ImportStatusBar from './ImportStatusBar.svelte';
@@ -37,18 +39,9 @@
 
   const ctrl = new ImportDialogController();
 
-  const hasApiKey = $derived(ctrl.keyStatus !== 'none');
-  const needsKeyGate = $derived(
-    !hasApiKey &&
-      (ctrl.mode === 'url' || ctrl.mode === 'scan' || ctrl.mode === 'text'),
-  );
-  const showImportSubmit = $derived(
-    hasApiKey &&
-      (ctrl.mode === 'url' || ctrl.mode === 'scan' || ctrl.mode === 'text'),
-  );
-
   $effect(() => {
-    ctrl.syncOpen(open);
+    const isOpen = open;
+    untrack(() => ctrl.syncOpen(isOpen));
   });
 
   onDestroy(() => {
@@ -61,7 +54,7 @@
   }
 
   function handleDialogPaste(e: ClipboardEvent): void {
-    if (ctrl.busy || !hasApiKey) return;
+    if (!ctrl.ready || ctrl.busy || !ctrl.canSubmitActiveMode) return;
     const files = Array.from(e.clipboardData?.files ?? []).filter((f) =>
       f.type.startsWith('image/'),
     );
@@ -77,8 +70,8 @@
 
   function handleMainSubmit(e: SubmitEvent): void {
     e.preventDefault();
-    if (!ctrl.busy && showImportSubmit) {
-      void ctrl.runGeminiImport(onImported, onClose, existingEquipment);
+    if (!ctrl.busy && ctrl.canSubmitActiveMode) {
+      void ctrl.runImport(onImported, onClose, existingEquipment);
     }
   }
 </script>
@@ -94,6 +87,10 @@
       />
 
       <div class="import-main">
+        <p class="sr-only" role="status" aria-live="polite">
+          {ctrl.model.statusAnnouncement}
+        </p>
+
         {#if !ctrl.ready}
           <div class="pane-scroll pane-center">
             <p class="muted" role="status">Loading…</p>
@@ -101,25 +98,25 @@
         {:else if ctrl.mode === 'key'}
           <div class="pane-scroll">
             <GeminiKeyStep
-              keyStatus={ctrl.keyStatus}
-              notice={ctrl.keyNotice}
-              saving={ctrl.savingKey}
+              keyStatus={ctrl.keys.status}
+              notice={ctrl.keys.notice}
+              saving={ctrl.keys.saving}
               onSave={(key, remember) => ctrl.saveKey(key, remember)}
-              onForget={() => ctrl.forgetKey()}
+              onForget={() => ctrl.keys.forget()}
             />
           </div>
-        {:else if needsKeyGate}
-          <div class="pane-scroll pane-center">
-            <Icon name="key" size={26} />
-            <p class="gate-title">Gemini API key required</p>
-            <button
-              type="button"
-              class="btn btn-primary"
-              onclick={() => ctrl.setMode('key')}
-            >
-              Set up key
-            </button>
-          </div>
+        {:else if ctrl.activeGate !== 'none'}
+          <ImportGatePane
+            gate={ctrl.activeGate}
+            availability={ctrl.activePromptAvailability}
+            downloading={ctrl.isDownloadingActiveMode}
+            otherDownloading={ctrl.isOtherModalityDownloading}
+            progress={ctrl.model.downloadProgress}
+            error={ctrl.model.downloadError}
+            errorWasNotAllowed={ctrl.model.downloadErrorWasNotAllowed}
+            onDownload={() => void ctrl.startModelDownload()}
+            onSetupKey={() => ctrl.setMode('key')}
+          />
         {:else}
           <form
             id="import-active-form"
@@ -129,7 +126,8 @@
           >
             {#if ctrl.mode === 'file'}
               <ImportFileStep
-                {hasApiKey}
+                hasApiKey={ctrl.keys.hasKey}
+                keyPromptPrefix={ctrl.filePromptPrefix}
                 busy={ctrl.busy}
                 onSelectFile={(f) => ctrl.importFile(f, onImported, onClose)}
                 onSetupGemini={() => ctrl.setMode('key')}
@@ -145,25 +143,26 @@
               />
             {:else if ctrl.mode === 'scan'}
               <ImportScanPane
-                pages={ctrl.scanPages}
-                dishPhoto={ctrl.dishPhoto}
+                pages={ctrl.media.scanPages}
+                dishPhoto={ctrl.media.dishPhoto}
                 busy={ctrl.busy}
+                focusOnMount={ctrl.focusScanOnMount}
                 onAddPages={(f) => ctrl.addScanPages(f)}
-                onRemovePage={(id) => ctrl.removeScanPage(id)}
+                onRemovePage={(id) => ctrl.media.removeScanPage(id)}
                 onSetDishPhoto={(f) => ctrl.setDishPhoto(f)}
-                onClearDishPhoto={() => ctrl.clearDishPhoto()}
+                onClearDishPhoto={() => ctrl.media.clearDishPhoto()}
               />
             {:else}
               <ImportTextPane
                 value={ctrl.recipeText}
-                dishPhoto={ctrl.dishPhoto}
+                dishPhoto={ctrl.media.dishPhoto}
                 busy={ctrl.busy}
                 onChange={(v) => {
                   ctrl.recipeText = v;
                   if (ctrl.errorMessage) ctrl.errorMessage = '';
                 }}
                 onSetDishPhoto={(f) => ctrl.setDishPhoto(f)}
-                onClearDishPhoto={() => ctrl.clearDishPhoto()}
+                onClearDishPhoto={() => ctrl.media.clearDishPhoto()}
               />
             {/if}
 
@@ -176,6 +175,7 @@
 
             <ImportStatusBar
               busy={ctrl.busy}
+              hasApiKey={ctrl.keys.hasKey}
               statusMessage={ctrl.statusMessage}
               errorMessage={ctrl.errorMessage}
               errorCode={ctrl.errorCode}
@@ -194,11 +194,11 @@
               type="submit"
               form="gemini-key-form"
               class="btn btn-primary btn-submit"
-              disabled={ctrl.savingKey}
+              disabled={ctrl.keys.saving}
             >
-              {ctrl.savingKey ? 'Saving…' : 'Save Key'}
+              {ctrl.keys.saving ? 'Saving…' : 'Save Key'}
             </button>
-          {:else if showImportSubmit}
+          {:else if ctrl.canSubmitActiveMode}
             <button
               type="submit"
               form="import-active-form"
@@ -251,12 +251,6 @@
     text-align: center;
     gap: 0.65rem;
     color: var(--ink-muted);
-  }
-
-  .gate-title {
-    color: var(--ink);
-    font-weight: var(--font-body-bold-weight);
-    font-size: 0.96rem;
   }
 
   .muted {

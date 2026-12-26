@@ -1,33 +1,35 @@
 /**
  * Stateful Svelte 5 controller for the 4-modality ImportRecipeDialog:
- * File (.mizerecipe), Link (URL), Scan (OCR pages + dish photo), Text (+ dish photo),
- * and Gemini API key management.
+ * File (.mizerecipe), Link (URL), Scan (multimodal pages + dish photo), Text (+ dish photo),
+ * Gemini API key management, and Chrome on-device Prompt API progressive enhancement.
  */
 import {
-  extractRecipeWithGemini,
-  ImportError,
-  type ImportErrorCode,
-} from './gemini';
-import {
-  classifyTextInput,
-  createPhotoPreviews,
-  MAX_IMPORT_IMAGES,
-  prepareImagesForGemini,
-  type PhotoPreview,
-} from './input';
-import {
-  clearApiKey,
-  getKeyStatus,
-  loadApiKey,
-  saveApiKey,
-  type KeyStatus,
-} from './key-store';
-import { mapExtractedToEditorInput } from './mapper';
-import type { ImportedRecipeFields } from './schema';
+  destroyCachedPromptSessions,
+  PromptApiModelNotReadyError,
+  type PromptApiAvailability,
+  type PromptModality,
+} from '$lib/ai/prompt-api';
 import { parseMizeRecipeFile } from '$lib/recipe/share';
 import type { ImageRecord } from '$lib/types';
+import type { ImportErrorCode } from './gemini';
+import { ImportMediaStore } from './import-media.svelte';
+import {
+  checkImportCapabilities,
+  classifyImportFailure,
+  executeRecipeImport,
+  fileKeyPromptPrefix,
+  modalityForMode,
+  resolveImportGate,
+  validateImportInputs,
+  type ImportGate,
+  type ImportMode,
+} from './import-runner';
+import { ImportKeyState } from './key-state.svelte';
+import { ModelDownloadStore } from './model-download.svelte';
+import { WEB_PROMPT_API_SYSTEM_PROMPT } from './prompt-api-import';
+import type { ImportedRecipeFields } from './schema';
 
-export type ImportMode = 'file' | 'url' | 'scan' | 'text' | 'key';
+export type { ImportGate, ImportMode };
 
 export interface ImportedMedia {
   file?: File;
@@ -36,15 +38,9 @@ export interface ImportedMedia {
 
 export class ImportDialogController {
   mode = $state<ImportMode>('file');
-  keyStatus = $state<KeyStatus>('none');
-  keyNotice = $state('');
-  savingKey = $state(false);
   ready = $state(false);
-
   urlInput = $state('');
   recipeText = $state('');
-  scanPages = $state<PhotoPreview[]>([]);
-  dishPhoto = $state<PhotoPreview | null>(null);
 
   busy = $state(false);
   stageLabel = $state('');
@@ -52,12 +48,60 @@ export class ImportDialogController {
   idleNotice = $state('');
   errorMessage = $state('');
   errorCode = $state<ImportErrorCode | undefined>(undefined);
+  focusScanOnMount = $state(false);
+
+  readonly keys = new ImportKeyState();
+  readonly media = new ImportMediaStore();
+  readonly model = new ModelDownloadStore();
 
   private activeController: AbortController | null = null;
   private elapsedTimer: ReturnType<typeof setInterval> | null = null;
+  private openSeq = 0;
   private requestSeq = 0;
   private isOpen = false;
   private lastNonKeyMode: Exclude<ImportMode, 'key'> = 'file';
+
+  get activeGate(): ImportGate {
+    return resolveImportGate(
+      this.mode,
+      this.keys.hasKey,
+      this.model.textAvailability,
+      this.model.scanAvailability,
+    );
+  }
+
+  get activeModality(): PromptModality | null {
+    return modalityForMode(this.mode);
+  }
+
+  get activePromptAvailability(): PromptApiAvailability {
+    return this.model.availabilityFor(this.activeModality);
+  }
+
+  get isDownloadingActiveMode(): boolean {
+    return this.model.isDownloading(this.activeModality);
+  }
+
+  get isOtherModalityDownloading(): boolean {
+    return (
+      this.model.downloadingModality !== null && !this.isDownloadingActiveMode
+    );
+  }
+
+  get canSubmitActiveMode(): boolean {
+    return (
+      this.ready &&
+      (this.mode === 'url' || this.mode === 'scan' || this.mode === 'text') &&
+      this.activeGate === 'none'
+    );
+  }
+
+  get filePromptPrefix(): string {
+    return fileKeyPromptPrefix(
+      this.model.textAvailability,
+      this.model.scanAvailability,
+    );
+  }
 
   get statusMessage(): string {
     if (!this.busy) return this.idleNotice;
@@ -85,27 +129,15 @@ export class ImportDialogController {
   abort(): void {
     this.requestSeq += 1;
     this.stopTimer();
-    if (this.activeController) {
-      this.activeController.abort();
-      this.activeController = null;
-    }
+    this.activeController?.abort();
+    this.activeController = null;
     this.busy = false;
     this.stageLabel = '';
   }
 
-  revokeAllPhotos(): void {
-    for (const p of this.scanPages) URL.revokeObjectURL(p.url);
-    this.scanPages = [];
-    if (this.dishPhoto) {
-      URL.revokeObjectURL(this.dishPhoto.url);
-      this.dishPhoto = null;
-    }
-  }
-
   destroy(): void {
-    this.isOpen = false;
-    this.abort();
-    this.revokeAllPhotos();
+    this.syncOpen(false);
+    this.media.revokeAll();
   }
 
   setMode(next: ImportMode): void {
@@ -115,89 +147,80 @@ export class ImportDialogController {
     this.errorMessage = '';
     this.errorCode = undefined;
     this.idleNotice = '';
-    if (next === 'key') this.keyNotice = '';
+    this.focusScanOnMount = false;
+    this.model.clearError();
+    if (next === 'key') this.keys.clearNotice();
+    if (!this.keys.hasKey) {
+      this.model.warmIfReady(
+        modalityForMode(next),
+        WEB_PROMPT_API_SYSTEM_PROMPT,
+      );
+    }
   }
 
   syncOpen(open: boolean): void {
     this.isOpen = open;
     if (!open) {
+      this.openSeq += 1;
       this.abort();
+      this.focusScanOnMount = false;
+      this.model.resetTransient();
+      destroyCachedPromptSessions();
       return;
     }
+    const seq = ++this.openSeq;
     this.ready = false;
     this.errorMessage = '';
     this.errorCode = undefined;
     this.idleNotice = '';
-    this.keyNotice = '';
-    void getKeyStatus().then((status) => {
-      if (!this.isOpen) return;
-      this.keyStatus = status;
-      const initialMode = status === 'none' ? 'file' : 'url';
+    this.keys.clearNotice();
+    this.focusScanOnMount = false;
+    this.model.resetTransient();
+    void checkImportCapabilities().then((caps) => {
+      if (!this.isOpen || seq !== this.openSeq) return;
+      this.keys.setStatus(caps.keyStatus);
+      this.model.setAvailability(caps.textAvailability, caps.scanAvailability);
+      const initialMode = caps.keyStatus === 'none' ? 'file' : 'url';
       this.mode = initialMode;
       this.lastNonKeyMode = initialMode;
       this.ready = true;
     });
   }
 
-  async saveKey(apiKey: string, rememberOnDevice: boolean): Promise<void> {
-    this.savingKey = true;
-    try {
-      const outcome = await saveApiKey(apiKey, rememberOnDevice);
-      this.keyStatus = outcome.status;
-      this.keyNotice = '';
-      this.errorMessage = '';
-      this.errorCode = undefined;
-      this.idleNotice = outcome.fallbackNotice ?? '';
-      this.mode = this.lastNonKeyMode === 'file' ? 'url' : this.lastNonKeyMode;
-    } finally {
-      this.savingKey = false;
-    }
+  startModelDownload(): Promise<void> {
+    const target = this.activeModality;
+    if (!target) return Promise.resolve();
+    this.focusScanOnMount = false;
+    return this.model.startDownload(target, (completedModality) => {
+      if (!this.isOpen || this.keys.hasKey) return;
+      if (this.activeModality !== completedModality) return;
+      if (this.activeGate !== 'none') return;
+      this.model.statusAnnouncement = 'On-device AI model ready.';
+      this.focusScanOnMount = this.mode === 'scan';
+      this.model.warmIfReady(completedModality, WEB_PROMPT_API_SYSTEM_PROMPT);
+    });
   }
 
-  async forgetKey(): Promise<void> {
-    await clearApiKey();
-    this.keyStatus = 'none';
-    this.keyNotice = 'API key removed.';
+  async saveKey(apiKey: string, rememberOnDevice: boolean): Promise<void> {
+    const { fallbackNotice } = await this.keys.save(apiKey, rememberOnDevice);
+    this.errorMessage = '';
+    this.errorCode = undefined;
+    this.idleNotice = fallbackNotice;
+    this.mode = this.lastNonKeyMode === 'file' ? 'url' : this.lastNonKeyMode;
   }
 
   addScanPages(fileList: FileList | File[]): void {
-    const remaining = MAX_IMPORT_IMAGES - this.scanPages.length;
-    const { previews, truncated, hadImages } = createPhotoPreviews(
-      fileList,
-      remaining,
-    );
-    if (!hadImages) {
-      this.errorMessage = 'Only image files can be attached.';
+    const { error, notice } = this.media.addScanPages(fileList);
+    if (error) {
+      this.errorMessage = error;
       return;
     }
-    this.scanPages = [...this.scanPages, ...previews];
     this.errorMessage = '';
-    this.idleNotice = truncated ? `Max ${MAX_IMPORT_IMAGES} pages.` : '';
-  }
-
-  removeScanPage(id: string): void {
-    const target = this.scanPages.find((p) => p.id === id);
-    if (target) URL.revokeObjectURL(target.url);
-    this.scanPages = this.scanPages.filter((p) => p.id !== id);
+    this.idleNotice = notice ?? '';
   }
 
   setDishPhoto(file: File): void {
-    if (!file.type.startsWith('image/')) {
-      this.errorMessage = 'Only image files can be attached.';
-      return;
-    }
-    if (this.dishPhoto) URL.revokeObjectURL(this.dishPhoto.url);
-    this.dishPhoto = {
-      id: crypto.randomUUID(),
-      file,
-      url: URL.createObjectURL(file),
-    };
-    this.errorMessage = '';
-  }
-
-  clearDishPhoto(): void {
-    if (this.dishPhoto) URL.revokeObjectURL(this.dishPhoto.url);
-    this.dishPhoto = null;
+    this.errorMessage = this.media.setDishPhoto(file) ?? '';
   }
 
   async importFile(
@@ -213,7 +236,7 @@ export class ImportDialogController {
       const parsed = await parseMizeRecipeFile(file);
       this.urlInput = '';
       this.recipeText = '';
-      this.revokeAllPhotos();
+      this.media.revokeAll();
       this.busy = false;
       onImported(
         parsed.fields,
@@ -228,46 +251,32 @@ export class ImportDialogController {
     }
   }
 
-  async runGeminiImport(
+  async runImport(
     onImported: (fields: ImportedRecipeFields, media?: ImportedMedia) => void,
     onClose: () => void,
     existingEquipment: string[] = [],
   ): Promise<void> {
     const mode = this.mode;
-    let url: string | undefined;
-    let text: string | undefined;
-    let pageFiles: File[] = [];
+    if (mode !== 'url' && mode !== 'scan' && mode !== 'text') return;
 
-    if (mode === 'url') {
-      const classified = classifyTextInput(this.urlInput);
-      if (!classified.url) {
-        this.errorMessage = 'Enter a valid recipe URL.';
-        return;
-      }
-      url = classified.url;
-    } else if (mode === 'scan') {
-      if (this.scanPages.length === 0) {
-        this.errorMessage = 'Add at least one recipe page.';
-        return;
-      }
-      pageFiles = this.scanPages.map((p) => p.file);
-    } else if (mode === 'text') {
-      const trimmed = this.recipeText.trim();
-      if (!trimmed) {
-        this.errorMessage = 'Paste recipe text.';
-        return;
-      }
-      text = trimmed;
-    } else {
+    const validated = validateImportInputs(
+      mode,
+      this.urlInput,
+      this.recipeText,
+      this.media.scanPages.map((p) => p.file),
+    );
+    if (!validated.ok) {
+      this.errorMessage = validated.error;
       return;
     }
 
-    const apiKey = await loadApiKey();
-    if (!apiKey) {
-      this.keyStatus = 'none';
-      this.keyNotice = 'Saved key could not be unlocked. Paste it again.';
-      this.mode = 'key';
-      return;
+    let apiKey: string | undefined;
+    if (this.keys.hasKey) {
+      apiKey = await this.keys.unlock();
+      if (!apiKey) {
+        this.mode = 'key';
+        return;
+      }
     }
 
     this.abort();
@@ -278,62 +287,48 @@ export class ImportDialogController {
     this.errorMessage = '';
     this.errorCode = undefined;
     this.idleNotice = '';
-    this.stageLabel =
-      pageFiles.length > 0
-        ? 'Preparing pages…'
-        : url
-          ? 'Fetching recipe…'
-          : 'Reading recipe…';
     this.startTimer();
 
     try {
-      const encodedImages =
-        pageFiles.length > 0 ? await prepareImagesForGemini(pageFiles) : [];
-      if (controller.signal.aborted || seq !== this.requestSeq || !this.isOpen) {
-        return;
-      }
-      if (pageFiles.length > 0) this.stageLabel = 'Reading recipe…';
-
-      const extracted = await extractRecipeWithGemini({
+      const { fields, dishFile } = await executeRecipeImport({
+        mode,
         apiKey,
-        url,
-        text,
-        images: encodedImages,
+        url: validated.url,
+        text: validated.text,
+        pageFiles: validated.pageFiles,
+        dishPhotoFile: this.media.dishPhoto?.file,
         existingEquipment,
         signal: controller.signal,
+        onStage: (label) => {
+          if (seq === this.requestSeq && this.isOpen) this.stageLabel = label;
+        },
       });
       if (controller.signal.aborted || seq !== this.requestSeq || !this.isOpen) {
         return;
       }
 
-      const mapped = mapExtractedToEditorInput(extracted, url ?? '');
-      const dishFile =
-        (mode === 'scan' || mode === 'text' ? this.dishPhoto?.file : undefined) ??
-        (mode === 'scan' && extracted.dishPhotoIndex !== undefined
-          ? pageFiles[extracted.dishPhotoIndex]
-          : undefined);
-
       this.urlInput = '';
       this.recipeText = '';
-      this.revokeAllPhotos();
+      this.media.revokeAll();
       this.stopTimer();
       this.stageLabel = '';
       this.activeController = null;
       this.busy = false;
-      onImported(mapped, dishFile ? { file: dishFile } : undefined);
+      onImported(fields, dishFile ? { file: dishFile } : undefined);
       onClose();
     } catch (err) {
       if (controller.signal.aborted || seq !== this.requestSeq || !this.isOpen) {
         return;
       }
-      if (err instanceof ImportError) {
-        if (err.code === 'aborted') return;
-        this.errorCode = err.code;
-        this.errorMessage = err.message;
-      } else {
-        this.errorCode = undefined;
-        this.errorMessage =
-          err instanceof Error ? err.message : 'Recipe import failed.';
+      if (err instanceof PromptApiModelNotReadyError) {
+        await this.model.refreshAvailability();
+        this.stageLabel = '';
+        return;
+      }
+      const failure = classifyImportFailure(err);
+      if (!failure.aborted) {
+        this.errorCode = failure.code;
+        this.errorMessage = failure.message;
       }
       this.stageLabel = '';
     } finally {

@@ -62,11 +62,13 @@
               browser.
             </p>
             <p>
-              If you use the optional AI recipe import (from a link, photo scan,
-              or pasted text), you provide your own Google Gemini API key. That
-              key is stored locally on your device (encrypted in IndexedDB, or
-              kept in memory for the current session only) and sent directly
-              from your browser to
+              In supported Chrome browsers, photo scan and pasted-text import
+              can run locally on your device using Chrome's built-in Prompt API
+              (<code>LanguageModel</code>) without an API key or sending recipe
+              content to external servers. If you configure a Google Gemini API
+              key for link, scan, or text import, that key is stored locally on
+              your device (encrypted in IndexedDB, or kept in memory for the
+              current session only) and sent directly from your browser to
               <a
                 href="https://ai.google.dev/gemini-api/terms"
                 rel="noopener noreferrer"

@@ -2,14 +2,17 @@
   /**
    * Dedicated Scan pane: living 2-column Recipe pages grid alongside an optional Dish photo slot.
    */
+  import { onMount } from 'svelte';
   import Icon from '$components/ui/Icon.svelte';
   import { MAX_IMPORT_IMAGES, type PhotoPreview } from '$lib/import/input';
+  import { suppressPointerFocusIfNeeded } from '$lib/ui/focus-modality';
   import ImportDishSlot from './ImportDishSlot.svelte';
 
   interface Props {
     pages: PhotoPreview[];
     dishPhoto: PhotoPreview | null;
     busy: boolean;
+    focusOnMount?: boolean;
     onAddPages: (files: FileList | File[]) => void;
     onRemovePage: (id: string) => void;
     onSetDishPhoto: (file: File) => void;
@@ -20,6 +23,7 @@
     pages,
     dishPhoto,
     busy,
+    focusOnMount = false,
     onAddPages,
     onRemovePage,
     onSetDishPhoto,
@@ -27,6 +31,19 @@
   }: Props = $props();
 
   let dragging = $state(false);
+  let splitEl = $state<HTMLDivElement | undefined>(undefined);
+  let addInputEl = $state<HTMLInputElement | undefined>(undefined);
+
+  onMount(() => {
+    if (!focusOnMount) return;
+    const target =
+      addInputEl ??
+      splitEl?.querySelector<HTMLElement>('.tile-remove, input[type="file"]');
+    if (target) {
+      target.focus();
+      suppressPointerFocusIfNeeded(target);
+    }
+  });
 
   function handleFileChange(e: Event): void {
     const input = e.currentTarget as HTMLInputElement;
@@ -50,7 +67,7 @@
   }
 </script>
 
-<div class="roles-split">
+<div bind:this={splitEl} class="roles-split">
   <div class="pages-col">
     <span class="col-label">
       Recipe pages <span class="col-count">({pages.length}/{MAX_IMPORT_IMAGES})</span>
@@ -87,6 +104,7 @@
           <Icon name="photo-add" size={20} />
           <span>{pages.length === 0 ? 'Add pages' : 'Add'}</span>
           <input
+            bind:this={addInputEl}
             type="file"
             accept="image/*"
             multiple
@@ -138,6 +156,8 @@
   .pages-grid {
     flex: 1 1 auto;
     min-block-size: 0;
+    padding: 4px;
+    margin: -4px;
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     grid-auto-rows: minmax(5.5rem, 1fr);
@@ -221,7 +241,7 @@
     cursor: not-allowed;
   }
 
-  .add-tile:has(:focus-visible) {
+  .add-tile:has(:focus-visible:not([data-pointer-focus])) {
     border-style: solid;
     border-color: var(--border-strong);
     outline: 2px solid var(--ink);

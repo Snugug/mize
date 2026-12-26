@@ -7,14 +7,29 @@
 
   interface Props {
     busy: boolean;
+    hasApiKey: boolean;
     statusMessage: string;
     errorMessage: string;
     errorCode?: ImportErrorCode;
     onManageKey: () => void;
   }
 
-  const { busy, statusMessage, errorMessage, errorCode, onManageKey }: Props =
-    $props();
+  const {
+    busy,
+    hasApiKey,
+    statusMessage,
+    errorMessage,
+    errorCode,
+    onManageKey,
+  }: Props = $props();
+
+  const showSetupKeyAction = $derived(
+    !hasApiKey &&
+      (errorCode === 'quota_exceeded' ||
+        errorCode === 'prompt_api_unavailable' ||
+        errorCode === 'unsupported_image' ||
+        errorCode === 'invalid_response'),
+  );
 </script>
 
 <div
@@ -28,6 +43,10 @@
     {#if errorCode === 'invalid_key'}
       <button type="button" class="inline-action" onclick={onManageKey}>
         Update key
+      </button>
+    {:else if showSetupKeyAction}
+      <button type="button" class="inline-action" onclick={onManageKey}>
+        Set up key
       </button>
     {/if}
   {:else if busy}
@@ -76,6 +95,15 @@
     text-decoration: underline;
     font-weight: var(--font-body-bold-weight);
     font-size: 0.86rem;
+  }
+
+  @media (max-width: 719px), (pointer: coarse) {
+    .inline-action {
+      display: inline-flex;
+      align-items: center;
+      min-block-size: 2.75rem;
+      padding-inline: 0.35rem;
+    }
   }
 
   .progress-track {
