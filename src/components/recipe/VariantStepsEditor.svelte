@@ -278,7 +278,6 @@
   {/each}
 
   <StepInsertDivider
-    mode="add"
     onStep={() => onInsertStep(lastBaseId)}
     onSubRecipe={() => onRequestInsertSubRecipe(lastBaseId)}
   />

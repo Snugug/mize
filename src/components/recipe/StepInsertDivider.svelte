@@ -1,34 +1,28 @@
 <script lang="ts">
   /**
-   * Centered dashed hairline divider with Step and Sub-Recipe actions.
+   * Centered dashed hairline divider with Add Step and Insert Sub-Recipe actions.
    * Reused across both Base recipe editing and Variant editing (top, between steps, and bottom).
    */
   import Icon from '$components/ui/Icon.svelte';
 
   interface Props {
-    mode?: 'insert' | 'add';
     onStep: () => void;
     onSubRecipe: () => void;
   }
 
-  const { mode = 'insert', onStep, onSubRecipe }: Props = $props();
-
-  const stepLabel = $derived(mode === 'add' ? 'Add Step' : 'Insert Step');
-  const subLabel = $derived(
-    mode === 'add' ? 'Add Sub-Recipe' : 'Insert Sub-Recipe',
-  );
+  const { onStep, onSubRecipe }: Props = $props();
 </script>
 
 <div class="insert-divider">
   <div class="insert-actions">
     <button type="button" class="insert-btn" onclick={onStep}>
       <Icon name="plus" size={14} />
-      <span>{stepLabel}</span>
+      <span>Add Step</span>
     </button>
 
     <button type="button" class="insert-btn" onclick={onSubRecipe}>
       <Icon name="book" size={14} />
-      <span>{subLabel}</span>
+      <span>Insert Sub-Recipe</span>
     </button>
   </div>
 </div>

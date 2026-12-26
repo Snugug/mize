@@ -127,7 +127,6 @@
       {/each}
 
       <StepInsertDivider
-        mode="add"
         onStep={() => onInsertGroupAt(groups.length)}
         onSubRecipe={() => onRequestInsertBaseSubRecipe(groups.length)}
       />

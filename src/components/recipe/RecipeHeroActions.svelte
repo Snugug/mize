@@ -4,7 +4,7 @@
    * Add/Remove from Global Grocery List, Share, and Edit.
    */
   import { shareRecipeFile } from '$lib/recipe/share';
-  import { hasDraft, updateRecipeMeta } from '$lib/state/cookbook.svelte';
+  import { updateRecipeMeta } from '$lib/state/cookbook.svelte';
   import { buildRecipeEditUrl } from '$lib/state/recipe-view-helpers';
   import { navigate } from '$lib/state/router.svelte';
   import type { RecipeRecord } from '$lib/types';
@@ -84,22 +84,16 @@
 
 <button
   type="button"
-  class={[
-    'btn',
-    'btn-ghost',
-    'btn-icon',
-    hasDraft(`recipe:${recipe.id}`) && 'draft-active',
-  ]}
-  aria-label={hasDraft(`recipe:${recipe.id}`) ? 'Edit Draft' : 'Edit'}
-  title={hasDraft(`recipe:${recipe.id}`) ? 'Edit Draft' : 'Edit'}
+  class="btn btn-ghost btn-icon"
+  aria-label="Edit"
+  title="Edit"
   onclick={() => navigate(buildRecipeEditUrl(recipe.id, variantId))}
 >
   <Icon name="edit" size={18} />
 </button>
 
 <style>
-  .grocery-active,
-  .draft-active {
+  .grocery-active {
     color: var(--spine-gold-bright) !important;
   }
 
