@@ -135,7 +135,7 @@ describe('CWS API v2 helpers & publishToChromeWebStore', () => {
     ).toBe('0.2.0');
   });
 
-  it('skips cleanly when local version is <= remote published/submitted version', async () => {
+  it('fails loudly when local version is <= remote published/submitted version', async () => {
     const fetchMock = vi.fn(async () =>
       new Response(
         JSON.stringify({
@@ -147,21 +147,82 @@ describe('CWS API v2 helpers & publishToChromeWebStore', () => {
       ),
     );
 
-    const res = await publishToChromeWebStore({
-      publisherId: 'pub-123',
-      itemId: 'ext-abc',
-      zipBytes: new Uint8Array([1, 2, 3]),
-      version: '0.1.0',
-      accessToken: 'tok',
-      fetchImpl: fetchMock as unknown as typeof fetch,
+    await expect(
+      publishToChromeWebStore({
+        publisherId: 'pub-123',
+        itemId: 'ext-abc',
+        zipBytes: new Uint8Array([1, 2, 3]),
+        version: '0.1.0',
+        accessToken: 'tok',
+        fetchImpl: fetchMock as unknown as typeof fetch,
+      }),
+    ).rejects.toThrow(/not greater than remote version 0\.1\.0/);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('fails loudly when uploadState is not SUCCEEDED or publish state is rejected/missing', async () => {
+    const badUploadFetch = vi.fn(async (url: string) => {
+      if (url.endsWith(':fetchStatus')) {
+        return new Response(JSON.stringify({}), { status: 200 });
+      }
+      if (url.endsWith(':upload')) {
+        return new Response(JSON.stringify({ uploadState: 'NOT_FOUND' }), {
+          status: 200,
+        });
+      }
+      throw new Error(`Unexpected fetch: ${url}`);
     });
 
-    expect(res).toMatchObject({
-      action: 'skipped',
-      version: '0.1.0',
-      remoteVersion: '0.1.0',
+    await expect(
+      publishToChromeWebStore({
+        publisherId: 'pub-123',
+        itemId: 'ext-abc',
+        zipBytes: new Uint8Array([1, 2, 3]),
+        version: '0.1.1',
+        accessToken: 'tok',
+        fetchImpl: badUploadFetch as unknown as typeof fetch,
+      }),
+    ).rejects.toThrow(/upload did not succeed/i);
+
+    const badPublishFetch = vi.fn(async (url: string) => {
+      if (url.endsWith(':fetchStatus')) {
+        return new Response(JSON.stringify({}), { status: 200 });
+      }
+      if (url.endsWith(':upload')) {
+        return new Response(JSON.stringify({ uploadState: 'SUCCEEDED' }), {
+          status: 200,
+        });
+      }
+      if (url.endsWith(':publish')) {
+        return new Response(JSON.stringify({ state: 'REJECTED' }), {
+          status: 200,
+        });
+      }
+      throw new Error(`Unexpected fetch: ${url}`);
     });
-    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    await expect(
+      publishToChromeWebStore({
+        publisherId: 'pub-123',
+        itemId: 'ext-abc',
+        zipBytes: new Uint8Array([1, 2, 3]),
+        version: '0.1.1',
+        accessToken: 'tok',
+        fetchImpl: badPublishFetch as unknown as typeof fetch,
+      }),
+    ).rejects.toThrow(/publish did not enter an accepted state/i);
+  });
+
+  it('fails CLI publish-extension.mjs with non-zero exit when credentials are missing', async () => {
+    const { execFile } = await import('node:child_process');
+    const { promisify } = await import('node:util');
+    const execFileAsync = promisify(execFile);
+
+    await expect(
+      execFileAsync('node', [path.resolve('scripts/publish-extension.mjs')], {
+        env: { PATH: process.env.PATH ?? '' },
+      }),
+    ).rejects.toThrow(/missing required configuration.*CWS_PUBLISHER_ID/s);
   });
 
   it('uploads via API v2, polls IN_PROGRESS upload until SUCCEEDED, and publishes', async () => {

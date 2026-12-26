@@ -29,12 +29,6 @@ export interface PublishToCwsOptions {
 
 export type PublishToCwsResult =
   | {
-      action: 'skipped';
-      version: string;
-      remoteVersion: string;
-      reason: string;
-    }
-  | {
       action: 'uploaded';
       version: string;
       remoteVersion: string | null;

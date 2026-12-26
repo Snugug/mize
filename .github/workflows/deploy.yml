@@ -61,8 +61,9 @@ jobs:
       run_id: ${{ steps.ci.outputs.run_id }}
       head_sha: ${{ steps.ci.outputs.head_sha }}
       deploy_firebase: ${{ steps.ci.outputs.deploy_firebase }}
-      deploy_cws: ${{ steps.ci.outputs.deploy_cws }}
-      is_manual: ${{ steps.ci.outputs.is_manual }}
+      deploy_cws: ${{ steps.cws.outputs.deploy_cws }}
+      ext_version: ${{ steps.cws.outputs.version }}
+      ext_zip: ${{ steps.cws.outputs.zip }}
     steps:
       - name: Resolve passing CI run
         id: ci
@@ -112,11 +113,11 @@ jobs:
 
           IS_MANUAL="false"
           DEPLOY_FIREBASE="true"
-          DEPLOY_CWS="true"
+          WANT_CWS="true"
           if [ "${EVENT_NAME}" = "workflow_dispatch" ]; then
             IS_MANUAL="true"
             if [ "${INPUT_TARGET}" = "firebase" ]; then
-              DEPLOY_CWS="false"
+              WANT_CWS="false"
             elif [ "${INPUT_TARGET}" = "chrome-web-store" ]; then
               DEPLOY_FIREBASE="false"
             fi
@@ -126,18 +127,60 @@ jobs:
             echo "run_id=${RUN_ID}"
             echo "head_sha=${HEAD_SHA}"
             echo "deploy_firebase=${DEPLOY_FIREBASE}"
-            echo "deploy_cws=${DEPLOY_CWS}"
+            echo "want_cws=${WANT_CWS}"
             echo "is_manual=${IS_MANUAL}"
           } >> "$GITHUB_OUTPUT"
 
-          {
-            echo "### Deploying Artifacts from CI"
-            echo ""
-            echo "- **CI Run:** [#${RUN_ID}](${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${RUN_ID})"
-            echo "- **Commit:** \`${HEAD_SHA}\`"
-            echo "- **Firebase Hosting:** \`${DEPLOY_FIREBASE}\`"
-            echo "- **Chrome Web Store:** \`${DEPLOY_CWS}\`"
-          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Download Chrome extension artifact metadata
+        if: ${{ steps.ci.outputs.want_cws == 'true' }}
+        uses: actions/download-artifact@v4
+        with:
+          name: chrome-extension
+          path: _ext_meta
+          run-id: ${{ steps.ci.outputs.run_id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Evaluate Chrome Web Store deploy gate
+        id: cws
+        env:
+          WANT_CWS: ${{ steps.ci.outputs.want_cws }}
+          IS_MANUAL: ${{ steps.ci.outputs.is_manual }}
+          RUN_ID: ${{ steps.ci.outputs.run_id }}
+          HEAD_SHA: ${{ steps.ci.outputs.head_sha }}
+          DEPLOY_FIREBASE: ${{ steps.ci.outputs.deploy_firebase }}
+        run: |
+          node --input-type=module -e '
+            import fs from "node:fs";
+            let deployCws = false;
+            let version = "";
+            let zip = "";
+            let cwsNote = "not selected";
+            if (process.env.WANT_CWS === "true") {
+              const meta = JSON.parse(fs.readFileSync("_ext_meta/extension-metadata.json", "utf8"));
+              version = meta.version;
+              zip = meta.zip;
+              deployCws = process.env.IS_MANUAL === "true" || meta.changed === true;
+              cwsNote = deployCws
+                ? `v${version} (${meta.reason})`
+                : "skipped (no extension-relevant files changed)";
+            }
+            fs.appendFileSync(process.env.GITHUB_OUTPUT, [
+              `deploy_cws=${deployCws}`,
+              `version=${version}`,
+              `zip=${zip}`,
+            ].join("\n") + "\n");
+            if (process.env.GITHUB_STEP_SUMMARY) {
+              const url = `${process.env.GITHUB_SERVER_URL}/${process.env.GITHUB_REPOSITORY}/actions/runs/${process.env.RUN_ID}`;
+              fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, [
+                "### Deploying Artifacts from CI",
+                "",
+                `- **CI Run:** [#${process.env.RUN_ID}](${url})`,
+                `- **Commit:** \`${process.env.HEAD_SHA}\``,
+                `- **Firebase Hosting:** \`${process.env.DEPLOY_FIREBASE}\``,
+                `- **Chrome Web Store:** \`${deployCws}\` (${cwsNote})`,
+              ].join("\n") + "\n");
+            }
+          '
 
   deploy_firebase:
     name: Deploy to Firebase Hosting
@@ -191,35 +234,9 @@ jobs:
           run-id: ${{ needs.resolve.outputs.run_id }}
           github-token: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Read extension artifact metadata
-        id: ext
-        env:
-          IS_MANUAL: ${{ needs.resolve.outputs.is_manual }}
-        run: |
-          node --input-type=module -e '
-            import fs from "node:fs";
-            const meta = JSON.parse(fs.readFileSync("extension-metadata.json", "utf8"));
-            const shouldDeploy = process.env.IS_MANUAL === "true" || meta.changed === true;
-            fs.appendFileSync(process.env.GITHUB_OUTPUT, [
-              `version=${meta.version}`,
-              `zip=${meta.zip}`,
-              `changed=${meta.changed}`,
-              `should_deploy=${shouldDeploy}`,
-            ].join("\n") + "\n");
-            if (!shouldDeploy) {
-              console.log("Skipping Chrome Web Store deploy: no extension-relevant files changed in this push.");
-              if (process.env.GITHUB_STEP_SUMMARY) {
-                fs.appendFileSync(
-                  process.env.GITHUB_STEP_SUMMARY,
-                  "### Chrome Web Store Deploy Skipped\n\nNo extension-relevant files changed in this push.\n",
-                );
-              }
-            }
-          '
-
       - name: Authenticate via Google Cloud OIDC (optional)
         id: gcp_auth
-        if: ${{ steps.ext.outputs.should_deploy == 'true' && vars.CWS_WIF_PROVIDER != '' && vars.CWS_SERVICE_ACCOUNT_EMAIL != '' }}
+        if: ${{ vars.CWS_WIF_PROVIDER != '' && vars.CWS_SERVICE_ACCOUNT_EMAIL != '' }}
         uses: google-github-actions/auth@v2
         with:
           workload_identity_provider: ${{ vars.CWS_WIF_PROVIDER }}
@@ -230,14 +247,13 @@ jobs:
           export_environment_variables: false
 
       - name: Upload & Publish to Chrome Web Store (API v2)
-        if: ${{ steps.ext.outputs.should_deploy == 'true' }}
         env:
           CWS_PUBLISHER_ID: ${{ vars.CWS_PUBLISHER_ID || secrets.CWS_PUBLISHER_ID }}
           CWS_EXTENSION_ID: ${{ vars.CWS_EXTENSION_ID || secrets.CWS_EXTENSION_ID }}
           CWS_SERVICE_ACCOUNT: ${{ secrets.CWS_SERVICE_ACCOUNT }}
           CWS_ACCESS_TOKEN: ${{ steps.gcp_auth.outputs.access_token }}
-          CWS_ZIP_PATH: ${{ steps.ext.outputs.zip }}
-          CWS_VERSION: ${{ steps.ext.outputs.version }}
+          CWS_ZIP_PATH: ${{ needs.resolve.outputs.ext_zip }}
+          CWS_VERSION: ${{ needs.resolve.outputs.ext_version }}
           CWS_UPLOAD_ONLY: ${{ inputs.upload_only || false }}
           CWS_PUBLISH_TYPE: ${{ inputs.publish_type || 'DEFAULT_PUBLISH' }}
           CWS_FORCE: ${{ inputs.force || false }}

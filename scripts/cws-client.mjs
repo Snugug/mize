@@ -120,6 +120,13 @@ function isInProgressUpload(state) {
   return state === 'IN_PROGRESS' || state === 'UPLOAD_IN_PROGRESS';
 }
 
+const ACCEPTED_PUBLISH_STATES = new Set([
+  'PENDING_REVIEW',
+  'STAGED',
+  'PUBLISHED',
+  'PUBLISHED_TO_TESTERS',
+]);
+
 export async function publishToChromeWebStore(options) {
   const {
     publisherId,
@@ -135,6 +142,18 @@ export async function publishToChromeWebStore(options) {
     fetchImpl = fetch,
     sleep = (ms) => new Promise((r) => setTimeout(r, ms)),
   } = options;
+
+  if (!publisherId || !itemId || !accessToken) {
+    throw new Error(
+      'Chrome Web Store deploy requires non-empty publisherId, itemId, and accessToken.',
+    );
+  }
+  if (!zipBytes || zipBytes.byteLength === 0) {
+    throw new Error('Chrome Web Store deploy requires a non-empty extension ZIP.');
+  }
+  if (!version) {
+    throw new Error('Chrome Web Store deploy requires a manifest version.');
+  }
 
   const resourcePath = `publishers/${encodeURIComponent(publisherId)}/items/${encodeURIComponent(itemId)}`;
   const authHeader = { Authorization: `Bearer ${accessToken}` };
@@ -152,12 +171,9 @@ export async function publishToChromeWebStore(options) {
     highestRemote &&
     compareExtensionVersions(version, highestRemote) <= 0
   ) {
-    return {
-      action: 'skipped',
-      version,
-      remoteVersion: highestRemote,
-      reason: `Manifest version ${version} is already uploaded/published (${highestRemote}). Bump extension/manifest.json to publish a new release.`,
-    };
+    throw new Error(
+      `Chrome Web Store deploy aborted: local version ${version} is not greater than remote version ${highestRemote}. Bump the version or re-run with force=true.`,
+    );
   }
 
   const uploadUrl = `${CWS_API_BASE}/upload/v2/${resourcePath}:upload`;
@@ -171,14 +187,8 @@ export async function publishToChromeWebStore(options) {
   });
   const uploadPayload = await readJsonOrThrow(uploadRes, 'upload');
   let uploadState = uploadPayload.uploadState;
-
-  if (uploadState === 'FAILED') {
-    throw new Error(
-      `Chrome Web Store rejected upload: ${JSON.stringify(uploadPayload)}`,
-    );
-  }
-
   let attempts = 0;
+
   while (isInProgressUpload(uploadState)) {
     attempts += 1;
     if (attempts > maxPollAttempts) {
@@ -193,11 +203,12 @@ export async function publishToChromeWebStore(options) {
     });
     const pollStatus = await readJsonOrThrow(pollRes, 'fetchStatus (poll)');
     uploadState = pollStatus.lastAsyncUploadState;
-    if (uploadState === 'FAILED') {
-      throw new Error(
-        `Chrome Web Store async upload failed: ${JSON.stringify(pollStatus)}`,
-      );
-    }
+  }
+
+  if (uploadState !== 'SUCCEEDED') {
+    throw new Error(
+      `Chrome Web Store upload did not succeed (uploadState=${JSON.stringify(uploadState)}, payload=${JSON.stringify(uploadPayload)}).`,
+    );
   }
 
   if (uploadOnly) {
@@ -205,7 +216,7 @@ export async function publishToChromeWebStore(options) {
       action: 'uploaded',
       version,
       remoteVersion: highestRemote,
-      uploadState: uploadState ?? 'SUCCEEDED',
+      uploadState,
     };
   }
 
@@ -219,11 +230,18 @@ export async function publishToChromeWebStore(options) {
     body: JSON.stringify({ publishType }),
   });
   const publishPayload = await readJsonOrThrow(publishRes, 'publish');
+  const state = publishPayload.state;
+
+  if (!ACCEPTED_PUBLISH_STATES.has(state)) {
+    throw new Error(
+      `Chrome Web Store publish did not enter an accepted state (state=${JSON.stringify(state)}, payload=${JSON.stringify(publishPayload)}).`,
+    );
+  }
 
   return {
     action: 'published',
     version,
     remoteVersion: highestRemote,
-    state: publishPayload.state ?? 'PENDING_REVIEW',
+    state,
   };
 }
