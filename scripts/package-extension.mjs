@@ -6,6 +6,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import zlib from 'node:zlib';
+import { assertValidCwsVersion } from './extension-version.mjs';
 
 const EXCLUDED_NAMES = new Set([
   '.DS_Store',
@@ -15,7 +16,6 @@ const EXCLUDED_NAMES = new Set([
 ]);
 
 const EXCLUDED_EXTS = new Set(['.map']);
-const CWS_VERSION_RE = /^\d+(?:\.\d+){0,3}$/;
 
 const CRC_TABLE = (() => {
   const table = new Uint32Array(256);
@@ -127,14 +127,7 @@ export async function validateDistManifest(distDir) {
   if (typeof manifest.name !== 'string' || !manifest.name.trim()) {
     throw new Error('manifest.json must declare a non-empty name.');
   }
-  if (
-    typeof manifest.version !== 'string' ||
-    !CWS_VERSION_RE.test(manifest.version)
-  ) {
-    throw new Error(
-      `manifest.json version "${manifest.version}" is not a valid Chrome Web Store version.`,
-    );
-  }
+  assertValidCwsVersion(manifest.version);
   if (
     typeof manifest.description === 'string' &&
     manifest.description.length > 132

@@ -9,6 +9,10 @@ import {
   mintServiceAccountToken,
   publishToChromeWebStore,
 } from '../../../scripts/cws-client.mjs';
+import {
+  assertValidCwsVersion,
+  resolveExtensionVersion,
+} from '../../../scripts/extension-version.mjs';
 import { packageExtension } from '../../../scripts/package-extension.mjs';
 
 const tempDirs: string[] = [];
@@ -23,6 +27,27 @@ afterEach(async () => {
   for (const dir of tempDirs.splice(0)) {
     await fs.rm(dir, { recursive: true, force: true });
   }
+});
+
+describe('resolveExtensionVersion', () => {
+  it('appends monotonic build/commit number to base version and respects explicit overrides', () => {
+    expect(
+      resolveExtensionVersion('0.1.0', { env: {}, commitCount: 123 }),
+    ).toBe('0.1.0.123');
+    expect(
+      resolveExtensionVersion('0.2.0', {
+        env: { EXT_BUILD_NUMBER: '42' },
+        commitCount: 123,
+      }),
+    ).toBe('0.2.0.42');
+    expect(
+      resolveExtensionVersion('0.1.0', {
+        env: { EXT_VERSION: '1.0.0' },
+        commitCount: 123,
+      }),
+    ).toBe('1.0.0');
+    expect(() => assertValidCwsVersion('0.1.0.70000')).toThrow(/65535/);
+  });
 });
 
 describe('packageExtension', () => {

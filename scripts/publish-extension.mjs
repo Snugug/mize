@@ -36,8 +36,6 @@ async function main() {
       '### Chrome Web Store Deploy Skipped',
       '',
       msg,
-      '',
-      'See `CHROMEWEBSTORE.md` for the one-time Chrome Web Store Developer Dashboard and GitHub Secrets setup.',
     ]);
     return;
   }
