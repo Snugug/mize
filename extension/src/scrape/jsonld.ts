@@ -195,47 +195,82 @@ function readInstructions(value: unknown): InstructionSection[] {
   return sections;
 }
 
-function readImageUrls(
+export interface JsonLdImage {
+  url: string;
+  width?: number;
+  height?: number;
+}
+
+function parsePixelDim(value: unknown): number | undefined {
+  if (typeof value === 'number' && Number.isFinite(value) && value > 0) {
+    return Math.round(value);
+  }
+  if (typeof value === 'string') {
+    const match = /^\s*(\d+(?:\.\d+)?)\s*(?:px)?\s*$/i.exec(value);
+    if (match) {
+      const n = Number(match[1]);
+      if (Number.isFinite(n) && n > 0) return Math.round(n);
+    }
+  }
+  if (isRecord(value)) {
+    return parsePixelDim(value.value);
+  }
+  return undefined;
+}
+
+function readImageEntries(
   value: unknown,
   byId: Map<string, JsonRecord>,
   pageUrl: string,
   seen = new Set<unknown>(),
-): string[] {
+): JsonLdImage[] {
   if (!value || seen.has(value)) return [];
   if (typeof value === 'string') {
     const resolved = resolveHttpUrl(value, pageUrl);
-    return resolved ? [resolved] : [];
+    return resolved ? [{ url: resolved }] : [];
   }
   if (Array.isArray(value)) {
-    const out: string[] = [];
+    const out: JsonLdImage[] = [];
     for (const item of value) {
-      out.push(...readImageUrls(item, byId, pageUrl, seen));
+      out.push(...readImageEntries(item, byId, pageUrl, seen));
     }
     return out;
   }
   if (!isRecord(value)) return [];
   seen.add(value);
 
-  const urls: string[] = [];
+  const width = parsePixelDim(value.width);
+  const height = parsePixelDim(value.height);
+  const entries: JsonLdImage[] = [];
   for (const field of [value.url, value.contentUrl]) {
     if (typeof field === 'string') {
       const resolved = resolveHttpUrl(field, pageUrl);
-      if (resolved) urls.push(resolved);
+      if (resolved) {
+        entries.push({
+          url: resolved,
+          ...(width ? { width } : {}),
+          ...(height ? { height } : {}),
+        });
+      }
     }
   }
-  if (urls.length === 0 && typeof value['@id'] === 'string') {
+  if (entries.length === 0 && typeof value['@id'] === 'string') {
     const target = byId.get(value['@id'].trim());
     if (target && target !== value) {
-      urls.push(...readImageUrls(target, byId, pageUrl, seen));
+      entries.push(...readImageEntries(target, byId, pageUrl, seen));
     }
   }
-  return urls;
+  return entries;
 }
 
 export function extractJsonLdRecipe(
   rawScripts: string[],
   pageUrl: string,
-): { hint: StructuredRecipeHint | null; images: string[] } {
+): {
+  hint: StructuredRecipeHint | null;
+  images: string[];
+  imageMeta: JsonLdImage[];
+} {
   const byId = new Map<string, JsonRecord>();
   const recipes: JsonRecord[] = [];
 
@@ -251,7 +286,7 @@ export function extractJsonLdRecipe(
   }
 
   if (recipes.length === 0) {
-    return { hint: null, images: [] };
+    return { hint: null, images: [], imageMeta: [] };
   }
 
   // Prefer the recipe node with the richest ingredient/instruction payload
@@ -265,7 +300,14 @@ export function extractJsonLdRecipe(
     return score(curr) > score(prev) ? curr : prev;
   });
 
-  const images = [...new Set(readImageUrls(best.image, byId, pageUrl))];
+  const seenUrls = new Set<string>();
+  const imageMeta: JsonLdImage[] = [];
+  for (const entry of readImageEntries(best.image, byId, pageUrl)) {
+    if (seenUrls.has(entry.url)) continue;
+    seenUrls.add(entry.url);
+    imageMeta.push(entry);
+  }
+  const images = imageMeta.map((e) => e.url);
   const keywordsRaw = best.keywords;
   const keywords =
     typeof keywordsRaw === 'string'
@@ -289,5 +331,5 @@ export function extractJsonLdRecipe(
     keywords,
   };
 
-  return { hint, images };
+  return { hint, images, imageMeta };
 }

@@ -2,10 +2,16 @@
  * Pure DOM recipe scraper: JSON-LD -> Microdata -> cleaned readable text + dish image candidates.
  */
 import {
+  dedupeImageCandidates,
+  type ImageCandidateInput,
+} from './image-dedupe';
+import { pickBestSrcsetUrl } from './srcset';
+import {
   cleanHtmlText,
   extractJsonLdRecipe,
   parseIsoDurationMinutes,
   resolveHttpUrl,
+  type JsonLdImage,
 } from './jsonld';
 import type { ScrapedPage, StructuredRecipeHint } from './types';
 
@@ -29,6 +35,20 @@ const NOISE_SELECTORS = [
   '[class*="comment-list" i]',
   '[class*="newsletter" i]',
   '[class*="sidebar" i]',
+].join(', ');
+
+const IMAGE_NOISE_ANCESTOR_SELECTOR = [
+  'nav',
+  'footer',
+  'aside',
+  '[role="navigation"]',
+  '[aria-hidden="true"]',
+  '#comments',
+  '.comments',
+  '[class*="comment-list" i]',
+  '[class*="newsletter" i]',
+  '[class*="sidebar" i]',
+  '[class*="related" i]',
 ].join(', ');
 
 const BAD_IMAGE_RE =
@@ -111,25 +131,6 @@ function extractMicrodataRecipe(
   return { hint, images };
 }
 
-function pickBestSrcsetUrl(srcset: string | null): string | null {
-  if (!srcset) return null;
-  let bestUrl: string | null = null;
-  let bestWidth = -1;
-  for (const candidate of srcset.split(',')) {
-    const parts = candidate.trim().split(/\s+/);
-    const url = parts[0];
-    if (!url) continue;
-    const descriptor = parts[1] ?? '';
-    const widthMatch = /^(\d+)w$/i.exec(descriptor);
-    const width = widthMatch ? Number(widthMatch[1]) : 0;
-    if (width >= bestWidth) {
-      bestWidth = width;
-      bestUrl = url;
-    }
-  }
-  return bestUrl;
-}
-
 const BLOCK_TAG_SELECTOR =
   'h1, h2, h3, h4, h5, h6, p, div, li, tr, br, section, article, blockquote, dt, dd';
 
@@ -145,43 +146,67 @@ function firstNonEmpty(...values: Array<string | null | undefined>): string | nu
 function collectImageCandidates(
   doc: Document,
   pageUrl: string,
-  prioritized: string[],
+  prioritized: JsonLdImage[],
 ): string[] {
-  const seen = new Set<string>();
-  const out: string[] = [];
+  const rawCandidates: ImageCandidateInput[] = [];
 
-  const pushUrl = (raw: string | null | undefined, checkHeuristics = false): void => {
-    if (!raw || out.length >= MAX_IMAGE_CANDIDATES) return;
+  const pushCandidate = (
+    raw: string | null | undefined,
+    source: ImageCandidateInput['source'],
+    checkHeuristics = false,
+    width?: number,
+    height?: number,
+  ): void => {
+    if (!raw) return;
     const resolved = resolveHttpUrl(raw, pageUrl);
-    if (!resolved || seen.has(resolved)) return;
+    if (!resolved) return;
     if (/\.svg(?:\?|$)/i.test(resolved)) return;
     if (checkHeuristics && BAD_IMAGE_RE.test(resolved)) return;
-    seen.add(resolved);
-    out.push(resolved);
+    rawCandidates.push({
+      url: resolved,
+      source,
+      ...(width ? { width } : {}),
+      ...(height ? { height } : {}),
+    });
   };
 
-  for (const url of prioritized) pushUrl(url, false);
+  for (const item of prioritized) {
+    pushCandidate(item.url, 'jsonld', false, item.width, item.height);
+  }
 
   for (const sel of [
     'meta[property="og:image"]',
     'meta[property="og:image:secure_url"]',
     'meta[name="twitter:image"]',
   ]) {
-    pushUrl(doc.querySelector(sel)?.getAttribute('content'), true);
+    pushCandidate(doc.querySelector(sel)?.getAttribute('content'), 'meta', true);
   }
 
   const scope =
     doc.querySelector('article') ?? doc.querySelector('main') ?? doc.body;
   if (scope) {
-    const scored: Array<{ url: string; area: number }> = [];
+    const scored: Array<{
+      url: string;
+      area: number;
+      width: number;
+      height: number;
+    }> = [];
     for (const img of scope.querySelectorAll('img')) {
+      if (img.closest(IMAGE_NOISE_ANCESTOR_SELECTOR)) continue;
       const clsAndAlt = `${img.className} ${img.getAttribute('alt') ?? ''}`;
       if (BAD_IMAGE_RE.test(clsAndAlt)) continue;
 
+      const bestSrcset = pickBestSrcsetUrl(
+        firstNonEmpty(
+          img.getAttribute('data-lazy-srcset'),
+          img.getAttribute('data-srcset'),
+          img.getAttribute('srcset'),
+        ),
+      );
       const rawSrc = firstNonEmpty(
+        bestSrcset?.url,
         img.getAttribute('data-lazy-src'),
         img.getAttribute('data-src'),
-        pickBestSrcsetUrl(img.getAttribute('srcset')),
         img.currentSrc,
         img.getAttribute('src'),
       );
@@ -195,13 +220,20 @@ function collectImageCandidates(
       const height = img.naturalHeight || attrH;
       if (width < 300 || height < 200) continue;
 
-      scored.push({ url: resolved, area: width * height });
+      scored.push({
+        url: resolved,
+        area: width * height,
+        width: Math.max(width, bestSrcset?.width ?? 0),
+        height,
+      });
     }
     scored.sort((a, b) => b.area - a.area);
-    for (const item of scored) pushUrl(item.url, false);
+    for (const item of scored) {
+      pushCandidate(item.url, 'dom', false, item.width, item.height);
+    }
   }
 
-  return out;
+  return dedupeImageCandidates(rawCandidates, MAX_IMAGE_CANDIDATES);
 }
 
 function extractReadableText(doc: Document): string {
@@ -251,7 +283,10 @@ export function extractRecipeFromDocument(
     : extractMicrodataRecipe(doc, pageUrl);
 
   const structured = fromJsonLd.hint ?? fromMicrodata.hint;
-  const prioritizedImages = [...fromJsonLd.images, ...fromMicrodata.images];
+  const prioritizedImages: JsonLdImage[] = [
+    ...fromJsonLd.imageMeta,
+    ...fromMicrodata.images.map((url) => ({ url })),
+  ];
   const imageCandidates = collectImageCandidates(
     doc,
     pageUrl,
