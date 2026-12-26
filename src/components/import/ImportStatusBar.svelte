@@ -38,7 +38,6 @@
 <div class="footer-status">
   {#if busy}
     <div class="status-inline is-busy" role="status" aria-live="polite">
-      <span class="spinner spinner-accent" aria-hidden="true"></span>
       <span class="status-text">{statusMessage || 'Reading recipe…'}</span>
     </div>
   {:else if statusMessage}
@@ -173,27 +172,6 @@
     animation: mize-import-sweep 1.25s ease-in-out infinite;
   }
 
-  .spinner {
-    display: inline-block;
-    inline-size: 0.85rem;
-    block-size: 0.85rem;
-    border-radius: 50%;
-    border: 2px solid transparent;
-    flex-shrink: 0;
-    animation: mize-spin 0.75s linear infinite;
-  }
-
-  .spinner-accent {
-    border-color: var(--surface-subtle);
-    border-top-color: var(--accent);
-  }
-
-  @keyframes mize-spin {
-    to {
-      transform: rotate(360deg);
-    }
-  }
-
   @keyframes mize-import-sweep {
     0% {
       transform: translateX(-100%);
@@ -204,12 +182,6 @@
   }
 
   @media (prefers-reduced-motion: reduce) {
-    .spinner {
-      animation: none;
-      border-color: currentColor;
-      border-style: dotted;
-    }
-
     .progress-track.is-active .progress-bar {
       animation: none;
       inline-size: 100%;

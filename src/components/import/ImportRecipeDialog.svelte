@@ -193,12 +193,7 @@
                 class="btn btn-primary btn-foot btn-submit"
                 disabled={ctrl.busy}
               >
-                {#if ctrl.busy}
-                  <span class="spinner-light" aria-hidden="true"></span>
-                  <span>Importing…</span>
-                {:else}
-                  <span>Import</span>
-                {/if}
+                {ctrl.busy ? 'Importing…' : 'Import'}
               </button>
             {/if}
           </div>
@@ -276,31 +271,6 @@
 
   .btn-submit {
     min-inline-size: 5.5rem;
-  }
-
-  .spinner-light {
-    display: inline-block;
-    inline-size: 0.8rem;
-    block-size: 0.8rem;
-    border-radius: 50%;
-    border: 2px solid rgb(255 251 245 / 0.35);
-    border-top-color: var(--accent-ink);
-    flex-shrink: 0;
-    animation: mize-btn-spin 0.75s linear infinite;
-  }
-
-  @keyframes mize-btn-spin {
-    to {
-      transform: rotate(360deg);
-    }
-  }
-
-  @media (prefers-reduced-motion: reduce) {
-    .spinner-light {
-      animation: none;
-      border-color: currentColor;
-      border-style: dotted;
-    }
   }
 
   @media (max-width: 719px), (pointer: coarse) {

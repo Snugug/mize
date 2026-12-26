@@ -213,7 +213,7 @@ test('left spine rail keeps fixed modal size across all 5 states, encrypts key, 
     .getByLabel('Recipe URL')
     .fill('https://example.com/herb-roast-chicken');
   await dialog.getByRole('button', { name: 'Import', exact: true }).click();
-  await expect(dialog.locator('.spinner').first()).toBeVisible();
+  await expect(dialog.locator('.spinner, .spinner-light')).toHaveCount(0);
   await expect(dialog.locator('.progress-track.is-active')).toBeVisible();
 
   await expect(dialog).toBeHidden();
@@ -374,6 +374,7 @@ test('handles Scan roles split, full-bleed hero scrim, Web Share .mizerecipe, an
       value: async (data: ShareData) => {
         const file = data.files?.[0];
         (window as unknown as { __shared: unknown }).__shared = {
+          keys: Object.keys(data),
           title: data.title,
           name: file?.name,
           text: file ? await file.text() : '',
@@ -389,10 +390,16 @@ test('handles Scan roles split, full-bleed hero scrim, Web Share .mizerecipe, an
   const shared = await page.evaluate(
     () =>
       (window as unknown as {
-        __shared: { title: string; name: string; text: string };
+        __shared: {
+          keys: string[];
+          title?: string;
+          name: string;
+          text: string;
+        };
       }).__shared,
   );
-  expect(shared.title).toBe('Plated Pasta');
+  expect(shared.keys).toEqual(['files']);
+  expect(shared.title).toBeUndefined();
   expect(shared.name).toBe('plated-pasta.mizerecipe');
 
   // Round-trip: import the shared .mizerecipe file via File tab into a new recipe editor
