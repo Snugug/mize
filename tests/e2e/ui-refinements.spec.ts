@@ -620,3 +620,106 @@ test('verifies hover states, meals list, per-meal scaling, grocery list layout, 
 
   expect(errors).toEqual([]);
 });
+
+test('recipe listing preview media keeps a fixed aspect ratio regardless of uploaded image shape', async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on('pageerror', (err) => errors.push(err.message));
+
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto('/');
+
+  const samples = [
+    { name: 'No Photo Toast', img: null },
+    { name: 'Landscape Toast', img: { width: 1200, height: 675, color: '#e46a1a' } },
+    { name: 'Square Toast', img: { width: 1200, height: 1200, color: '#c43b29' } },
+    { name: 'Portrait Toast', img: { width: 800, height: 1200, color: '#3f5d22' } },
+  ];
+
+  for (const sample of samples) {
+    await page.getByRole('button', { name: 'New Recipe' }).first().click();
+    await page.getByLabel('Recipe Name').fill(sample.name);
+    await page.getByLabel('Yield').fill('2 servings');
+    await page.locator('textarea[name="step-1-ingredients"]').fill('2 slices bread');
+    await page.locator('textarea[name="step-1-procedure"]').fill('Toast for 5 minutes.');
+
+    if (sample.img) {
+      const pngBytes = await page.evaluate(async ({ width, height, color }) => {
+        const c = document.createElement('canvas');
+        c.width = width;
+        c.height = height;
+        const ctx = c.getContext('2d')!;
+        ctx.fillStyle = color;
+        ctx.fillRect(0, 0, width, height);
+        const blob = await new Promise<Blob | null>((r) => c.toBlob(r, 'image/png'));
+        return Array.from(new Uint8Array(await blob!.arrayBuffer()));
+      }, sample.img);
+
+      await page.locator('.photo-panel input[type="file"]').first().setInputFiles({
+        name: `${sample.name.toLowerCase().replace(/\s+/g, '-')}.png`,
+        mimeType: 'image/png',
+        buffer: Buffer.from(pngBytes),
+      });
+      await expect(page.locator('.photo-preview-img')).toBeVisible();
+    }
+
+    await page.getByRole('button', { name: 'Save' }).click();
+    await expect(page.getByRole('tab', { name: 'Cook' })).toBeVisible();
+    await page.getByRole('link', { name: 'Recipes', exact: true }).click();
+  }
+
+  // Every card must match height across square, portrait, landscape, and fallback art
+  for (const vp of [
+    { width: 1280, height: 900, expectRatio: 1.6 },
+    { width: 700, height: 900, expectRatio: null },
+    { width: 530, height: 900, expectRatio: null },
+    { width: 375, height: 812, expectRatio: 1.6 },
+  ]) {
+    await page.setViewportSize({ width: vp.width, height: vp.height });
+    const metrics = await page.locator('article.card').evaluateAll((cards) =>
+      cards.map((card) => {
+        const cardRect = card.getBoundingClientRect();
+        const mediaRect = card.querySelector('.card-media')!.getBoundingClientRect();
+        const img = card.querySelector('.card-media img');
+        const imgRect = img?.getBoundingClientRect() ?? null;
+        return {
+          cardH: cardRect.height,
+          mediaW: mediaRect.width,
+          mediaH: mediaRect.height,
+          imgW: imgRect?.width ?? null,
+          imgH: imgRect?.height ?? null,
+          objectFit: img ? getComputedStyle(img).objectFit : null,
+        };
+      }),
+    );
+
+    expect(metrics).toHaveLength(samples.length);
+    const baseline = metrics[0];
+    for (const m of metrics) {
+      expect(Math.abs(m.cardH - baseline.cardH)).toBeLessThanOrEqual(1);
+      expect(Math.abs(m.mediaH - baseline.mediaH)).toBeLessThanOrEqual(1);
+      if (vp.expectRatio !== null) {
+        expect(Math.abs(m.mediaW / m.mediaH - vp.expectRatio)).toBeLessThanOrEqual(0.05);
+      }
+      if (m.imgW !== null && m.imgH !== null) {
+        expect(m.objectFit).toBe('cover');
+        expect(Math.abs(m.imgW - m.mediaW)).toBeLessThanOrEqual(2);
+        expect(Math.abs(m.imgH - m.mediaH)).toBeLessThanOrEqual(2);
+      }
+    }
+  }
+
+  // Clicking the preview image still triggers the stretched card link
+  await page.setViewportSize({ width: 1280, height: 900 });
+  const squareCard = page.locator('article.card', { hasText: 'Square Toast' });
+  const mediaBox = await squareCard.locator('.card-media').boundingBox();
+  expect(mediaBox).not.toBeNull();
+  await page.mouse.click(
+    mediaBox!.x + mediaBox!.width / 2,
+    mediaBox!.y + mediaBox!.height / 2,
+  );
+  await expect(page.getByRole('heading', { level: 1, name: 'Square Toast' })).toBeVisible();
+
+  expect(errors).toEqual([]);
+});

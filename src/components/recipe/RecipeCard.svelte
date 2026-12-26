@@ -148,6 +148,7 @@
   }
 
   .card-media {
+    position: relative;
     grid-row: 1;
     inline-size: 100%;
     aspect-ratio: 16 / 10;
@@ -157,11 +158,17 @@
     background: var(--surface-subtle);
   }
 
-  .card-media img {
+  .card-media img,
+  .card-media :global(.fallback-plate) {
+    position: absolute;
+    inset: 0;
     inline-size: 100%;
     block-size: 100%;
-    object-fit: cover;
     display: block;
+  }
+
+  .card-media img {
+    object-fit: cover;
   }
 
   /* Container query lives on the slot so .card stays a true subgrid without layout containment */
@@ -306,10 +313,9 @@
     .card-media {
       grid-column: 1;
       grid-row: 1 / span 2;
-      aspect-ratio: auto;
       max-block-size: none;
       block-size: 100%;
-      min-block-size: 8.75rem;
+      min-block-size: 0;
       border-block-end: 0;
       border-inline-end: 1.5px solid var(--border-strong);
     }
