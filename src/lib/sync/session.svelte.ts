@@ -2,6 +2,10 @@
  * Reactive Svelte 5 P2P sync session and `.recipebook` export/import actions.
  */
 import { database } from '$lib/db/client';
+import {
+  shareOrDownloadFile,
+  type ShareFileOutcome,
+} from '$lib/pwa/share-file';
 import type { MergeSummary } from '$lib/types';
 import {
   buildIndex,
@@ -228,7 +232,7 @@ export async function connect(
   );
 }
 
-export async function exportRecipeBook(): Promise<void> {
+export async function exportRecipeBook(): Promise<ShareFileOutcome> {
   const [recipes, meals, imageHashes, grocery] = await Promise.all([
     database.allRecipes(true),
     database.allMeals(true),
@@ -239,27 +243,7 @@ export async function exportRecipeBook(): Promise<void> {
   const text = await packArchive({ recipes, meals, images, grocery });
   const date = new Date().toISOString().slice(0, 10);
   const filename = `mize-cookbook-${date}.recipebook`;
-  const file = new File([text], filename, { type: 'application/json' });
-
-  if (
-    typeof navigator !== 'undefined' &&
-    typeof navigator.canShare === 'function' &&
-    navigator.canShare({ files: [file] })
-  ) {
-    try {
-      await navigator.share({ files: [file], title: 'Mize Cookbook' });
-      return;
-    } catch (err) {
-      if (err instanceof DOMException && err.name === 'AbortError') return;
-    }
-  }
-
-  const url = URL.createObjectURL(file);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = filename;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  return shareOrDownloadFile(text, filename);
 }
 
 export async function importRecipeBook(file: File): Promise<MergeSummary> {

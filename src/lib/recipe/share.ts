@@ -4,6 +4,10 @@
  */
 import { database } from '$lib/db/client';
 import type { ImportedRecipeFields } from '$lib/import/schema';
+import {
+  shareOrDownloadFile,
+  type ShareFileOutcome,
+} from '$lib/pwa/share-file';
 import { readArchive } from '$lib/sync/archive';
 import type {
   ImageRecord,
@@ -19,35 +23,8 @@ import {
 } from './pack';
 
 export { makeRecipeFilename, packSingleRecipe, RECIPE_FILE_EXT };
-const SHARE_MIMES = ['application/json', 'text/plain'] as const;
 
-export type ShareRecipeOutcome = 'shared' | 'downloaded' | 'cancelled';
-
-function triggerDownload(blob: Blob, filename: string): void {
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = filename;
-  link.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
-
-function pickShareableFile(json: string, filename: string): File | null {
-  if (
-    typeof navigator.share !== 'function' ||
-    typeof navigator.canShare !== 'function'
-  ) {
-    return null;
-  }
-
-  for (const mime of SHARE_MIMES) {
-    const file = new File([json], filename, { type: mime });
-    if (navigator.canShare({ files: [file] })) {
-      return file;
-    }
-  }
-  return null;
-}
+export type ShareRecipeOutcome = ShareFileOutcome;
 
 /**
  * Bundle a recipe (with its encoded photo, if any) into a `.mizerecipe` file and
@@ -61,27 +38,7 @@ export async function shareRecipeFile(
     : undefined;
   const json = await packSingleRecipe(recipe, image);
   const filename = makeRecipeFilename(recipe.name);
-
-  const shareFile = pickShareableFile(json, filename);
-  if (shareFile) {
-    try {
-      await navigator.share({
-        files: [shareFile],
-        title: recipe.name,
-      });
-      return 'shared';
-    } catch (err) {
-      if (err instanceof DOMException && err.name === 'AbortError') {
-        return 'cancelled';
-      }
-    }
-  }
-
-  triggerDownload(
-    new Blob([json], { type: 'application/json' }),
-    filename,
-  );
-  return 'downloaded';
+  return shareOrDownloadFile(json, filename);
 }
 
 export interface ParsedMizeRecipe {

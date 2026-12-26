@@ -291,6 +291,42 @@ test('adaptive mobile nav keeps full wordmark & icons inline until overflow, the
       () => (document.getElementById('mobile-nav-drawer') as HTMLDialogElement).open,
     ),
   ).toBe(false);
+
+  // Exporting the cookbook via Web Share passes files-only payload (no title/text/url)
+  await page.evaluate(() => {
+    (window as unknown as { __exported: unknown }).__exported = null;
+    Object.defineProperty(navigator, 'canShare', {
+      configurable: true,
+      value: (data: ShareData) => Boolean(data.files && data.files.length > 0),
+    });
+    Object.defineProperty(navigator, 'share', {
+      configurable: true,
+      value: async (data: ShareData) => {
+        const file = data.files?.[0];
+        (window as unknown as { __exported: unknown }).__exported = {
+          keys: Object.keys(data),
+          fileCount: data.files?.length ?? 0,
+          name: file?.name ?? '',
+          text: file ? await file.text() : '',
+        };
+      },
+    });
+  });
+  await page.locator('dialog[open]').getByRole('button', { name: 'Export' }).click();
+  await page.waitForFunction(
+    () => (window as unknown as { __exported: unknown }).__exported !== null,
+  );
+  const exported = await page.evaluate(
+    () =>
+      (window as unknown as {
+        __exported: { keys: string[]; fileCount: number; name: string; text: string };
+      }).__exported,
+  );
+  expect(exported.keys).toEqual(['files']);
+  expect(exported.fileCount).toBe(1);
+  expect(exported.name).toMatch(/^mize-cookbook-\d{4}-\d{2}-\d{2}\.recipebook$/);
+  expect(() => JSON.parse(exported.text)).not.toThrow();
+
   await page.locator('dialog[open]').getByRole('button', { name: 'Close' }).click();
 
   // Swaps ONLY when items cannot sit neatly next to each other

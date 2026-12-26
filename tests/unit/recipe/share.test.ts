@@ -321,7 +321,10 @@ describe('shareRecipeFile', () => {
     expect(shareMock).toHaveBeenCalledTimes(1);
 
     const arg = (shareMock.mock.calls[0] as unknown as [ShareData])[0];
-    expect(arg.title).toBe(SAMPLE_RECIPE.name);
+    expect(Object.keys(arg)).toEqual(['files']);
+    expect(arg.title).toBeUndefined();
+    expect(arg.text).toBeUndefined();
+    expect(arg.url).toBeUndefined();
     expect(arg.files).toHaveLength(1);
     const sharedFile = arg.files![0];
     expect(sharedFile.name).toBe('pierre-franeys-creamed-spinach.mizerecipe');

@@ -353,7 +353,9 @@ test('maintains zero layout shift and accessible mobile layout on 390x844', asyn
   await page.goto(`/meal/${MEAL_ID}?mode=plan`);
 
   // MealRail single-row Plan/Shop/Add container-query tiers (short / long / icon-only)
-  await page.locator('.rail-summary').click();
+  const railSummary = page.locator('.rail-summary');
+  await expect(railSummary).toHaveText('Recipes');
+  await railSummary.click();
   const railButtons = page.locator('.rail-actions .rail-action-btn');
   await expect(railButtons).toHaveCount(3);
   const mobileRowYs = await railButtons.evaluateAll((els) =>

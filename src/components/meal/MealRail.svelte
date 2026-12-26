@@ -59,10 +59,7 @@
 <nav class="rail-nav" aria-label={`${name} recipes`}>
   <details bind:this={detailsEl} class="rail" {@attach collapse}>
     <summary class="rail-summary">
-      <span class="summary-text">
-        <span class="summary-title">Recipes</span>
-        <span class="summary-count tabular">{items.length}</span>
-      </span>
+      <span class="summary-title">Recipes</span>
       <span class="chev" aria-hidden="true">
         <Icon name="right" size={19} />
       </span>
@@ -162,22 +159,9 @@
     border-end-end-radius: 0;
   }
 
-  .summary-text {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    gap: 0.25rem 0.6rem;
-    min-inline-size: 0;
-  }
-
   .summary-title {
     font-weight: var(--font-body-bold-weight);
     color: var(--ink);
-  }
-
-  .summary-count {
-    font-size: 0.8rem;
-    color: var(--ink-muted);
   }
 
   .chev {
