@@ -8,6 +8,7 @@ import { ImportError } from './gemini-http';
 
 export const MAX_IMPORT_IMAGES = 6;
 export const MAX_IMAGE_EDGE = 1600;
+export const MAX_PROMPT_API_IMAGE_EDGE = 1280;
 const JPEG_QUALITY = 0.82;
 const MAX_FALLBACK_IMAGE_BYTES = 4 * 1024 * 1024;
 const MAX_TOTAL_IMAGE_BYTES = 15 * 1024 * 1024;
@@ -84,6 +85,7 @@ export function classifyTextInput(raw: string): ClassifiedText {
 async function downscaleImageToBlob(
   file: Blob,
   allowUnresizedHeic: boolean,
+  maxEdge = MAX_IMAGE_EDGE,
 ): Promise<PreparedImageBlob> {
   let bitmap: ImageBitmap | undefined;
   let canvas: OffscreenCanvas | undefined;
@@ -91,7 +93,7 @@ async function downscaleImageToBlob(
     bitmap = await createImageBitmap(file);
     const scale = Math.min(
       1,
-      MAX_IMAGE_EDGE / Math.max(bitmap.width, bitmap.height),
+      maxEdge / Math.max(bitmap.width, bitmap.height),
     );
     canvas = new OffscreenCanvas(
       Math.max(1, Math.round(bitmap.width * scale)),
@@ -158,7 +160,11 @@ export async function prepareImageBlobsForPromptApi(
   let totalBytes = 0;
 
   for (const file of capped) {
-    const item = await downscaleImageToBlob(file, false);
+    const item = await downscaleImageToBlob(
+      file,
+      false,
+      MAX_PROMPT_API_IMAGE_EDGE,
+    );
     totalBytes += item.byteLength;
     if (totalBytes > MAX_TOTAL_IMAGE_BYTES) {
       throw new ImportError(

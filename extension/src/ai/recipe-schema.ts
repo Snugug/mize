@@ -22,7 +22,8 @@ export class NotARecipeError extends Error {
   }
 }
 
-export const EXTENSION_SYSTEM_PROMPT = `Extract the provided webpage recipe into Mize's grouped mise-en-place JSON format.
+export const EXTENSION_SYSTEM_PROMPT = `Extract the provided webpage recipe into Mize's grouped mise-en-place JSON format:
+{"isRecipe":bool,"name":str,"yieldText":str,"difficulty":"easy"|"medium"|"hard","equipment":[str],"groups":[{"title":str,"ingredients":[str],"procedureLines":[str],"activeMinutes":int,"inactiveMinutes":int,"restMinutes":int}]}
 
 If the page does NOT contain a cooking or baking recipe, return {"isRecipe":false,"name":"","yieldText":"","difficulty":"easy","equipment":[],"groups":[]}.
 

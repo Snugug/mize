@@ -26,7 +26,10 @@ import {
 import { ImportKeyState } from './key-state.svelte';
 import { ImportTimer } from './import-timer.svelte';
 import { ModelDownloadStore } from './model-download.svelte';
-import { WEB_PROMPT_API_SYSTEM_PROMPT } from './prompt-api-import';
+import {
+  WEB_PROMPT_API_OCR_SYSTEM_PROMPT,
+  WEB_PROMPT_API_SYSTEM_PROMPT,
+} from './prompt-api-import';
 import type { ImportedRecipeFields } from './schema';
 
 export type { ImportGate, ImportMode };
@@ -126,9 +129,12 @@ export class ImportDialogController {
     this.model.clearError();
     if (next === 'key') this.keys.clearNotice();
     if (!this.keys.hasKey) {
+      const modality = modalityForMode(next);
       this.model.warmIfReady(
-        modalityForMode(next),
-        WEB_PROMPT_API_SYSTEM_PROMPT,
+        modality,
+        modality === 'multimodal'
+          ? WEB_PROMPT_API_OCR_SYSTEM_PROMPT
+          : WEB_PROMPT_API_SYSTEM_PROMPT,
       );
     }
   }
@@ -182,7 +188,12 @@ export class ImportDialogController {
       if (!active || this.activeGate !== 'none') return;
       this.model.statusAnnouncement = 'On-device AI model ready.';
       this.focusScanOnMount = this.mode === 'scan';
-      this.model.warmIfReady(active, WEB_PROMPT_API_SYSTEM_PROMPT);
+      this.model.warmIfReady(
+        active,
+        active === 'multimodal'
+          ? WEB_PROMPT_API_OCR_SYSTEM_PROMPT
+          : WEB_PROMPT_API_SYSTEM_PROMPT,
+      );
     });
   }
 

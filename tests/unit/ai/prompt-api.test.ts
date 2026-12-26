@@ -8,6 +8,7 @@ import {
   PromptApiQuotaError,
   PromptApiUnavailableError,
   runStructuredPrompt,
+  runTextPrompt,
   warmPromptSession,
 } from '$lib/ai/prompt-api';
 
@@ -110,7 +111,8 @@ describe('shared shipped Chrome 148+ Prompt API runtime', () => {
 
     expect(prompt).toHaveBeenCalledWith('Hello recipe', {
       responseConstraint: SIMPLE_SCHEMA,
-      signal: ac.signal,
+      omitResponseConstraintInput: true,
+      signal: expect.any(AbortSignal),
     });
     expect(destroy).toHaveBeenCalledTimes(1);
   });
@@ -609,5 +611,107 @@ describe('shared shipped Chrome 148+ Prompt API runtime', () => {
 
     await expect(run).rejects.toMatchObject({ name: 'AbortError' });
     expect(clonedDestroy).toHaveBeenCalledTimes(1);
+  });
+
+  it('uses promptStreaming(), aborts repetition loops immediately, and supports unconstrained runTextPrompt()', async () => {
+    // 1. Streaming concatenation + omitResponseConstraintInput
+    const streamDestroy = vi.fn();
+    const promptStreaming = vi.fn().mockImplementation(async function* () {
+      yield '{"ok":';
+      yield 'true}';
+    });
+    globalThis.LanguageModel = {
+      availability: vi.fn().mockResolvedValue('available'),
+      create: vi.fn().mockResolvedValue({
+        prompt: vi.fn(),
+        promptStreaming,
+        destroy: streamDestroy,
+      }),
+    };
+
+    const out = await runStructuredPrompt({
+      modality: 'text',
+      systemPrompt: 'StreamSys',
+      userPrompt: 'Hello',
+      schema: SIMPLE_SCHEMA,
+    });
+    expect(out).toBe('{"ok":true}');
+    expect(promptStreaming).toHaveBeenCalledWith('Hello', {
+      responseConstraint: SIMPLE_SCHEMA,
+      omitResponseConstraintInput: true,
+      signal: expect.any(AbortSignal),
+    });
+    expect(streamDestroy).toHaveBeenCalledTimes(1);
+
+    // 2. Repetition loop aborts mid-stream and destroys session
+    const loopDestroy = vi.fn();
+    let abortedByGuard = false;
+    globalThis.LanguageModel = {
+      availability: vi.fn().mockResolvedValue('available'),
+      create: vi.fn().mockResolvedValue({
+        prompt: vi.fn(),
+        promptStreaming: (
+          _input: unknown,
+          opts?: LanguageModelPromptOptions,
+        ) => {
+          opts?.signal?.addEventListener('abort', () => {
+            abortedByGuard = true;
+          });
+          return (async function* () {
+            yield '{"line":"';
+            for (let i = 0; i < 20; i++) {
+              yield 'stir constantly until smooth, ';
+            }
+          })();
+        },
+        destroy: loopDestroy,
+      }),
+    };
+
+    await expect(
+      runStructuredPrompt({
+        modality: 'text',
+        systemPrompt: 'LoopSys',
+        userPrompt: 'Loop',
+        schema: SIMPLE_SCHEMA,
+      }),
+    ).rejects.toThrow(/repetition|invalid/i);
+    expect(abortedByGuard).toBe(true);
+    expect(loopDestroy).toHaveBeenCalledTimes(1);
+
+    // 3. Unconstrained multimodal runTextPrompt omits responseConstraint completely
+    const ocrDestroy = vi.fn();
+    const ocrStream = vi.fn().mockImplementation(async function* () {
+      yield 'Lobster Consomme\n';
+      yield '1/4 cup canola oil';
+    });
+    globalThis.LanguageModel = {
+      availability: vi.fn().mockResolvedValue('available'),
+      create: vi.fn().mockResolvedValue({
+        prompt: vi.fn(),
+        promptStreaming: ocrStream,
+        destroy: ocrDestroy,
+      }),
+    };
+
+    const ocrText = await runTextPrompt({
+      modality: 'multimodal',
+      systemPrompt: 'Transcribe text.',
+      messages: [
+        {
+          role: 'user',
+          content: [
+            { type: 'text', value: 'Transcribe:' },
+            { type: 'image', value: new Blob(['img'], { type: 'image/jpeg' }) },
+          ],
+        },
+      ],
+      requireAvailable: true,
+    });
+    expect(ocrText).toBe('Lobster Consomme\n1/4 cup canola oil');
+    const ocrOpts = ocrStream.mock.calls[0][1] as Record<string, unknown>;
+    expect('responseConstraint' in ocrOpts).toBe(false);
+    expect('omitResponseConstraintInput' in ocrOpts).toBe(false);
+    expect(ocrDestroy).toHaveBeenCalledTimes(1);
   });
 });

@@ -68,6 +68,10 @@ interface LanguageModelSession {
     input: string | LanguageModelMessage[],
     options?: LanguageModelPromptOptions,
   ): Promise<string>;
+  promptStreaming?(
+    input: string | LanguageModelMessage[],
+    options?: LanguageModelPromptOptions,
+  ): AsyncIterable<string>;
   measureContextUsage?(
     input: string | LanguageModelMessage[],
     options?: LanguageModelPromptOptions,

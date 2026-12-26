@@ -172,6 +172,7 @@ export async function executeRecipeImport(
       hasExplicitDishPhoto: Boolean(params.dishPhotoFile),
       existingEquipment: params.existingEquipment,
       signal: params.signal,
+      onStage: params.onStage,
     });
   }
 

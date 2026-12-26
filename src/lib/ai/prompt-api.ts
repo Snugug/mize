@@ -1,15 +1,18 @@
 /**
  * Shared Chrome 148+ shipped on-device Prompt API (`LanguageModel`) public interface:
  * text and multimodal availability checks, synchronous user-gesture downloads,
- * and schema-constrained structured prompt execution with guaranteed cleanup.
+ * unconstrained streaming text/OCR prompts, and schema-constrained JSON execution
+ * (`omitResponseConstraintInput: true` by default) with guaranteed cleanup.
  */
 import {
   assertMultimodalFitsContextWindow,
+  collectPromptOutput,
   fitTextPromptToContextWindow,
   isNotAllowedError,
   isQuotaError,
   PromptApiModelNotReadyError,
   PromptApiQuotaError,
+  PromptApiRepetitionError,
   PromptApiUnavailableError,
 } from './prompt-api-budget';
 import {
@@ -27,6 +30,7 @@ export {
   isNotAllowedError,
   PromptApiModelNotReadyError,
   PromptApiQuotaError,
+  PromptApiRepetitionError,
   PromptApiUnavailableError,
   warmPromptSession,
   type PromptModality,
@@ -39,25 +43,44 @@ export type PromptApiAvailability =
   | 'unavailable'
   | 'unsupported';
 
-interface RunStructuredPromptBase {
+interface RunPromptBase {
   systemPrompt: string;
-  schema: Record<string, unknown>;
   onDownloadProgress?: (fraction: number) => void;
   signal?: AbortSignal;
   /** When true, throw PromptApiModelNotReadyError unless availability() is 'available'. */
   requireAvailable?: boolean;
+  maxOutputChars?: number;
 }
 
-export type RunStructuredPromptArgs =
-  | (RunStructuredPromptBase & {
+export type RunTextPromptArgs =
+  | (RunPromptBase & {
       modality?: 'text';
       userPrompt: string;
       shrinkPrompt?: (ratio: number) => string;
     })
-  | (RunStructuredPromptBase & {
+  | (RunPromptBase & {
       modality: 'multimodal';
       messages: LanguageModelMessage[];
     });
+
+interface StructuredConstraintFields {
+  schema: Record<string, unknown>;
+  /** Defaults to true so Chrome does not inject verbose JSON Schema prose into context. */
+  omitResponseConstraintInput?: boolean;
+}
+
+export type RunStructuredPromptArgs =
+  | (RunPromptBase &
+      StructuredConstraintFields & {
+        modality?: 'text';
+        userPrompt: string;
+        shrinkPrompt?: (ratio: number) => string;
+      })
+  | (RunPromptBase &
+      StructuredConstraintFields & {
+        modality: 'multimodal';
+        messages: LanguageModelMessage[];
+      });
 
 export async function checkPromptApiAvailability(
   modality: PromptModality = 'text',
@@ -92,8 +115,9 @@ export function downloadPromptModel(
     });
 }
 
-export async function runStructuredPrompt(
-  args: RunStructuredPromptArgs,
+async function runWithSession(
+  args: RunTextPromptArgs,
+  promptOptions: LanguageModelPromptOptions,
 ): Promise<string> {
   const lm = getLanguageModel();
   if (!lm) throw new PromptApiUnavailableError();
@@ -130,14 +154,15 @@ export async function runStructuredPrompt(
       await assertMultimodalFitsContextWindow(
         session,
         args.messages,
-        args.schema,
-        args.signal,
+        promptOptions,
       );
       try {
-        return await session.prompt(args.messages, {
-          responseConstraint: args.schema,
-          signal: args.signal,
-        });
+        return await collectPromptOutput(
+          session,
+          args.messages,
+          promptOptions,
+          args.maxOutputChars,
+        );
       } catch (err) {
         if (isQuotaError(err)) throw new PromptApiQuotaError();
         throw err;
@@ -147,25 +172,28 @@ export async function runStructuredPrompt(
     const fitted = await fitTextPromptToContextWindow(
       session,
       args.userPrompt,
-      args.schema,
-      args.signal,
+      promptOptions,
       args.shrinkPrompt,
     );
     try {
-      return await session.prompt(fitted.prompt, {
-        responseConstraint: args.schema,
-        signal: args.signal,
-      });
+      return await collectPromptOutput(
+        session,
+        fitted.prompt,
+        promptOptions,
+        args.maxOutputChars,
+      );
     } catch (err) {
       if (isQuotaError(err)) {
         if (args.shrinkPrompt) {
           const shorter = args.shrinkPrompt(fitted.ratio * 0.5);
           if (shorter.length < fitted.prompt.length) {
             try {
-              return await session.prompt(shorter, {
-                responseConstraint: args.schema,
-                signal: args.signal,
-              });
+              return await collectPromptOutput(
+                session,
+                shorter,
+                promptOptions,
+                args.maxOutputChars,
+              );
             } catch (retryErr) {
               if (isQuotaError(retryErr)) throw new PromptApiQuotaError();
               throw retryErr;
@@ -179,4 +207,29 @@ export async function runStructuredPrompt(
   } finally {
     session.destroy();
   }
+}
+
+/**
+ * Runs an unconstrained plain-text Prompt API call (ideal for fast per-page OCR).
+ */
+export function runTextPrompt(args: RunTextPromptArgs): Promise<string> {
+  const promptOptions: LanguageModelPromptOptions = args.signal
+    ? { signal: args.signal }
+    : {};
+  return runWithSession(args, promptOptions);
+}
+
+/**
+ * Runs a schema-constrained JSON Prompt API call with `omitResponseConstraintInput: true`
+ * by default to save prefill tokens and context budget.
+ */
+export function runStructuredPrompt(
+  args: RunStructuredPromptArgs,
+): Promise<string> {
+  const promptOptions: LanguageModelPromptOptions = {
+    responseConstraint: args.schema,
+    omitResponseConstraintInput: args.omitResponseConstraintInput ?? true,
+    ...(args.signal ? { signal: args.signal } : {}),
+  };
+  return runWithSession(args, promptOptions);
 }

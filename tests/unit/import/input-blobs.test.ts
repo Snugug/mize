@@ -53,8 +53,8 @@ describe('prepareImageBlobsForPromptApi & shared downscaling', () => {
       expect.anything(),
       0,
       0,
-      1600,
-      800,
+      1280,
+      640,
     );
     expect(convertToBlobSpy).toHaveBeenCalledWith({
       type: 'image/jpeg',

@@ -1,12 +1,17 @@
 /**
- * Web-app on-device Prompt API (`LanguageModel`) recipe extractor for pasted Text
- * and multimodal Scan pages, reusing Mize's deterministic structured recipe decoder.
+ * Web-app on-device Prompt API (`LanguageModel`) recipe extractor.
+ * - Text imports run a single compact schema-constrained text call (`omitResponseConstraintInput: true`).
+ * - Scan imports run a fast two-step pipeline:
+ *   Step 1: unconstrained per-page plain-text OCR (no JSON grammar overhead, 1 image at a time).
+ *   Step 2: compact text-only structured JSON grouping on the combined transcription.
  */
 import {
   PromptApiModelNotReadyError,
   PromptApiQuotaError,
+  PromptApiRepetitionError,
   PromptApiUnavailableError,
   runStructuredPrompt,
+  runTextPrompt,
 } from '$lib/ai/prompt-api';
 import { isAbortError } from '$lib/ai/prompt-api-budget';
 import { ImportError } from './gemini-http';
@@ -15,6 +20,8 @@ import type { ExtractedRecipe } from './schema';
 
 const DEFAULT_MAX_TEXT_CHARS = 9000;
 const MIN_TEXT_CHARS = 1200;
+const MAX_OCR_PAGE_CHARS = 12_000;
+const DISH_PHOTO_MARKER = '[DISH_PHOTO]';
 
 export interface PromptApiExtractRequest {
   text?: string;
@@ -22,31 +29,20 @@ export interface PromptApiExtractRequest {
   hasExplicitDishPhoto?: boolean;
   existingEquipment?: string[];
   signal?: AbortSignal;
+  onStage?: (label: string) => void;
 }
 
-export const WEB_PROMPT_API_SYSTEM_PROMPT = `Extract the provided recipe (from pasted text or recipe page photos) into Mize's grouped mise-en-place JSON format.
+export const WEB_PROMPT_API_OCR_SYSTEM_PROMPT = `Transcribe all recipe text from this cookbook or recipe photo accurately in reading order (title, yield, ingredients, directions). Output plain text only with no commentary. If the photo shows only a finished dish with no recipe text, output only: ${DISH_PHOTO_MARKER}`;
 
-If the input does NOT contain a cooking or baking recipe, return {"isRecipe":false,"name":"","source":"","yieldText":"","difficulty":"easy","equipment":[],"groups":[]} (and "dishPhotoIndex":-1 if requested by schema).
-
-How Mize groups work (CRITICAL):
-- Do NOT mirror numbered Step 1 / Step 2 / Step 3 micro-steps one-to-one.
-- Organize into 1–5 logical culinary PHASES, pairing each distinct set of ingredients with ALL sequential procedureLines needed to reach that milestone.
-- Avoid empty ingredients: [] groups unless a standalone phase has a major timing/temperature break (chilling, final baking, resting).
-- Inside each phase, write crisp sequential action lines (one action per line) preserving all times, temperatures, visual cues, and make-ahead notes.
-
-Ingredients:
-- List each ingredient only in the phase where it is first added or used. Never invent or duplicate ingredients.
-- Split divided ingredients into the specific amounts used per phase, keeping quantities, units, names, and prep notes.
-
-Timing:
-- Populate integer activeMinutes (hands-on work), inactiveMinutes (simmering, baking, chilling, proofing), and restMinutes (resting, cooling). Use 0 if none.
-- Allocate realistic hands-on prep time and reconcile totals with any stated Prep/Cook/Total time.
-
-Metadata:
-- Format yieldText starting with a number (e.g. "4 servings", "12 cookies").
-- Record source URL, author, or cookbook name if stated; otherwise "".
-- Normalize equipment to short, singular, sentence-case names without generic size/filler adjectives (e.g. "Saucepan", "Cast-iron skillet").
-- If dishPhotoIndex is in the schema: set it to the 0-based index of an attached photo primarily showing the finished dish (not a recipe page); otherwise set dishPhotoIndex to -1.`;
+export const WEB_PROMPT_API_SYSTEM_PROMPT = `Extract the recipe into Mize mise-en-place JSON:
+{"isRecipe":bool,"name":str,"source":str,"yieldText":str,"difficulty":"easy"|"medium"|"hard","equipment":[str],"groups":[{"title":str,"ingredients":[str],"procedureLines":[str],"activeMinutes":int,"inactiveMinutes":int,"restMinutes":int}]}
+If not a recipe, return {"isRecipe":false,"name":"","source":"","yieldText":"","difficulty":"easy","equipment":[],"groups":[]}.
+Rules:
+- Group into 1–5 logical culinary phases (not numbered Step 1/2/3), pairing each distinct ingredient set with all sequential procedureLines for that component. Only use ingredients:[] for a standalone break (chilling, final baking, resting).
+- Put each ingredient only in the phase where it is first used; split divided ingredients into exact amounts per phase.
+- Write crisp one-action procedureLines keeping times, temperatures, visual cues, and make-ahead notes.
+- Set integer activeMinutes, inactiveMinutes, and restMinutes per phase (0 if none), allocating realistic prep time to match stated totals.
+- Start yieldText with a number ("4 servings"). Set source to URL/author/book if stated else "". Normalize equipment to short singular sentence-case names ("Saucepan", "Cast-iron skillet").`;
 
 export function buildPromptApiRecipeSchema(
   includeDishPhotoIndex: boolean,
@@ -131,23 +127,88 @@ function buildTextPrompt(
   return `${prefix}${body}`;
 }
 
-function buildScanMessages(
+function mapPromptApiError(
+  err: unknown,
+  isScan: boolean,
+  signal?: AbortSignal,
+): never {
+  if (err instanceof PromptApiModelNotReadyError) throw err;
+  if (signal?.aborted || isAbortError(err)) {
+    throw new ImportError('aborted', 'Import canceled.');
+  }
+  if (err instanceof PromptApiQuotaError) {
+    throw new ImportError(
+      'quota_exceeded',
+      isScan
+        ? 'Too many pages for on-device AI. Try fewer pages.'
+        : 'Recipe text is too long for on-device AI. Shorten it.',
+    );
+  }
+  if (err instanceof PromptApiUnavailableError) {
+    throw new ImportError(
+      'prompt_api_unavailable',
+      'On-device AI is unavailable.',
+    );
+  }
+  if (err instanceof PromptApiRepetitionError) {
+    throw new ImportError('invalid_response', 'Could not read a valid recipe.');
+  }
+  throw new ImportError('invalid_response', 'Could not read a valid recipe.');
+}
+
+async function transcribeScanPages(
   images: Blob[],
-  existingEquipment?: string[],
-): LanguageModelMessage[] {
-  const content: LanguageModelContentPart[] = [
-    {
-      type: 'text',
-      value: `Extract the recipe shown in these photo(s).${formatEquipmentHint(existingEquipment)}`,
-    },
-  ];
+  hasExplicitDishPhoto: boolean,
+  signal?: AbortSignal,
+  onStage?: (label: string) => void,
+): Promise<{ combinedText: string; detectedDishPhotoIndex?: number }> {
+  const pageTexts: string[] = [];
+  let detectedDishPhotoIndex: number | undefined;
 
   for (let i = 0; i < images.length; i++) {
-    content.push({ type: 'text', value: `Photo ${i}:` });
-    content.push({ type: 'image', value: images[i] });
+    onStage?.(
+      images.length > 1
+        ? `Reading page ${i + 1} of ${images.length}…`
+        : 'Reading page…',
+    );
+    const raw = await runTextPrompt({
+      modality: 'multimodal',
+      systemPrompt: WEB_PROMPT_API_OCR_SYSTEM_PROMPT,
+      messages: [
+        {
+          role: 'user',
+          content: [
+            {
+              type: 'text',
+              value: `Transcribe recipe page ${i + 1} of ${images.length}.`,
+            },
+            { type: 'image', value: images[i] },
+          ],
+        },
+      ],
+      signal,
+      requireAvailable: true,
+      maxOutputChars: MAX_OCR_PAGE_CHARS,
+    });
+
+    const trimmed = raw.trim();
+    if (trimmed === DISH_PHOTO_MARKER) {
+      if (!hasExplicitDishPhoto && detectedDishPhotoIndex === undefined) {
+        detectedDishPhotoIndex = i;
+      }
+      continue;
+    }
+    if (trimmed) {
+      pageTexts.push(
+        images.length > 1 ? `--- Page ${i + 1} ---\n${trimmed}` : trimmed,
+      );
+    }
   }
 
-  return [{ role: 'user', content }];
+  return {
+    combinedText: pageTexts.join('\n\n'),
+    detectedDishPhotoIndex,
+  };
 }
 
 export async function extractRecipeWithPromptApi(
@@ -164,58 +225,57 @@ export async function extractRecipeWithPromptApi(
     );
   }
 
-  const includeDishPhotoIndex = isScan && !req.hasExplicitDishPhoto;
-  const schema = buildPromptApiRecipeSchema(includeDishPhotoIndex);
+  let recipeSourceText = trimmedText;
+  let detectedDishPhotoIndex: number | undefined;
+
+  if (isScan) {
+    try {
+      const transcribed = await transcribeScanPages(
+        images,
+        Boolean(req.hasExplicitDishPhoto),
+        req.signal,
+        req.onStage,
+      );
+      recipeSourceText = transcribed.combinedText;
+      detectedDishPhotoIndex = transcribed.detectedDishPhotoIndex;
+    } catch (err) {
+      mapPromptApiError(err, true, req.signal);
+    }
+
+    if (!recipeSourceText.trim()) {
+      throw new ImportError(
+        'not_a_recipe',
+        'No recipe found. Try clearer pages or recipe text.',
+      );
+    }
+    req.onStage?.('Preparing recipe…');
+  }
+
+  const schema = buildPromptApiRecipeSchema(false);
 
   let rawOutput: string;
   try {
-    rawOutput = isScan
-      ? await runStructuredPrompt({
-          modality: 'multimodal',
-          systemPrompt: WEB_PROMPT_API_SYSTEM_PROMPT,
-          messages: buildScanMessages(images, req.existingEquipment),
-          schema,
-          signal: req.signal,
-          requireAvailable: true,
-        })
-      : await runStructuredPrompt({
-          modality: 'text',
-          systemPrompt: WEB_PROMPT_API_SYSTEM_PROMPT,
-          userPrompt: buildTextPrompt(
-            trimmedText,
-            req.existingEquipment,
-            DEFAULT_MAX_TEXT_CHARS,
-          ),
-          schema,
-          signal: req.signal,
-          requireAvailable: true,
-          shrinkPrompt: (ratio) =>
-            buildTextPrompt(
-              trimmedText,
-              req.existingEquipment,
-              Math.floor(DEFAULT_MAX_TEXT_CHARS * ratio),
-            ),
-        });
+    rawOutput = await runStructuredPrompt({
+      modality: 'text',
+      systemPrompt: WEB_PROMPT_API_SYSTEM_PROMPT,
+      userPrompt: buildTextPrompt(
+        recipeSourceText,
+        req.existingEquipment,
+        DEFAULT_MAX_TEXT_CHARS,
+      ),
+      schema,
+      omitResponseConstraintInput: true,
+      signal: req.signal,
+      requireAvailable: true,
+      shrinkPrompt: (ratio) =>
+        buildTextPrompt(
+          recipeSourceText,
+          req.existingEquipment,
+          Math.floor(DEFAULT_MAX_TEXT_CHARS * ratio),
+        ),
+    });
   } catch (err) {
-    if (err instanceof PromptApiModelNotReadyError) throw err;
-    if (req.signal?.aborted || isAbortError(err)) {
-      throw new ImportError('aborted', 'Import canceled.');
-    }
-    if (err instanceof PromptApiQuotaError) {
-      throw new ImportError(
-        'quota_exceeded',
-        isScan
-          ? 'Too many pages for on-device AI. Try fewer pages.'
-          : 'Recipe text is too long for on-device AI. Shorten it.',
-      );
-    }
-    if (err instanceof PromptApiUnavailableError) {
-      throw new ImportError(
-        'prompt_api_unavailable',
-        'On-device AI is unavailable.',
-      );
-    }
-    throw new ImportError('invalid_response', 'Could not read a valid recipe.');
+    mapPromptApiError(err, isScan, req.signal);
   }
 
   const cleanJson = stripJsonFences(rawOutput);
@@ -240,6 +300,9 @@ export async function extractRecipeWithPromptApi(
   const recipe = parseStructuredRecipe(cleanJson);
   if (!recipe) {
     throw new ImportError('invalid_response', 'Could not read a valid recipe.');
+  }
+  if (detectedDishPhotoIndex !== undefined && recipe.dishPhotoIndex === undefined) {
+    recipe.dishPhotoIndex = detectedDishPhotoIndex;
   }
   return recipe;
 }

@@ -99,7 +99,9 @@ test('available Prompt API enables offline Text and multimodal Scan without an A
             );
           });
         calls.push({ modality, hasImage });
-        return recipeJson;
+        return hasImage
+          ? 'Sheet Pan Miso Salmon\n4 salmon fillets, 2 tbsp miso. Roast 12 min.'
+          : recipeJson;
       },
       destroy: () => {},
     });
@@ -183,6 +185,7 @@ test('available Prompt API enables offline Text and multimodal Scan without an A
   );
   expect(calls).toEqual([
     { modality: 'multimodal', hasImage: true },
+    { modality: 'text', hasImage: false },
     { modality: 'text', hasImage: false },
   ]);
   expect(pageErrors).toEqual([]);

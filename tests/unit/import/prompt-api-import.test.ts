@@ -115,29 +115,24 @@ describe('extractRecipeWithPromptApi', () => {
     expect(destroy).toHaveBeenCalledTimes(1);
   });
 
-  it('extracts multimodal scan pages with Blob parts and handles dishPhotoIndex (-1 vs >=0 vs explicit dish photo)', async () => {
+  it('uses two-step Prompt API for scan: unconstrained per-page OCR then structured text extraction with stage labels and [DISH_PHOTO] detection', async () => {
     const page0 = new Blob(['page0'], { type: 'image/jpeg' });
     const page1 = new Blob(['page1'], { type: 'image/jpeg' });
 
-    const prompt = vi
+    const multimodalPrompt = vi
       .fn()
-      .mockResolvedValueOnce(
-        JSON.stringify({
-          ...JSON.parse(SAMPLE_RECIPE_JSON),
-          dishPhotoIndex: -1,
-        }),
-      )
-      .mockResolvedValueOnce(
-        JSON.stringify({
-          ...JSON.parse(SAMPLE_RECIPE_JSON),
-          dishPhotoIndex: 1,
-        }),
-      )
-      .mockResolvedValueOnce(SAMPLE_RECIPE_JSON);
+      .mockResolvedValueOnce('Brown Butter Sage Gnocchi\n1 lb potato gnocchi\nBoil 2 min.')
+      .mockResolvedValueOnce('[DISH_PHOTO]');
+    const textPrompt = vi.fn().mockResolvedValue(SAMPLE_RECIPE_JSON);
 
-    const create = vi.fn().mockResolvedValue({
-      prompt,
-      destroy: vi.fn(),
+    const create = vi.fn().mockImplementation(async (opts?: LanguageModelCreateOptions) => {
+      const isMultimodal = Boolean(
+        opts?.expectedInputs?.some((i) => i.type === 'image'),
+      );
+      return {
+        prompt: isMultimodal ? multimodalPrompt : textPrompt,
+        destroy: vi.fn(),
+      };
     });
 
     globalThis.LanguageModel = {
@@ -145,36 +140,35 @@ describe('extractRecipeWithPromptApi', () => {
       create,
     };
 
-    // 1. dishPhotoIndex: -1 -> undefined
-    const res1 = await extractRecipeWithPromptApi({ images: [page0, page1] });
-    expect(res1.dishPhotoIndex).toBeUndefined();
-    const msg1 = prompt.mock.calls[0][0] as LanguageModelMessage[];
-    expect(msg1).toHaveLength(1);
-    expect(msg1[0].role).toBe('user');
-    const parts = msg1[0].content as LanguageModelContentPart[];
-    expect(parts).toEqual(
-      expect.arrayContaining([
-        { type: 'text', value: 'Photo 0:' },
-        { type: 'image', value: page0 },
-        { type: 'text', value: 'Photo 1:' },
-        { type: 'image', value: page1 },
-      ]),
+    const stages: string[] = [];
+    const res = await extractRecipeWithPromptApi({
+      images: [page0, page1],
+      onStage: (label) => stages.push(label),
+    });
+
+    expect(stages).toEqual([
+      'Reading page 1 of 2…',
+      'Reading page 2 of 2…',
+      'Preparing recipe…',
+    ]);
+    expect(multimodalPrompt).toHaveBeenCalledTimes(2);
+    // Step 1 OCR calls NEVER pass responseConstraint
+    expect(
+      'responseConstraint' in
+        ((multimodalPrompt.mock.calls[0][1] as Record<string, unknown>) ?? {}),
+    ).toBe(false);
+    const firstMsg = multimodalPrompt.mock.calls[0][0] as LanguageModelMessage[];
+    expect(firstMsg[0].content).toEqual(
+      expect.arrayContaining([{ type: 'image', value: page0 }]),
     );
 
-    // 2. dishPhotoIndex: 1 -> 1
-    const res2 = await extractRecipeWithPromptApi({ images: [page0, page1] });
-    expect(res2.dishPhotoIndex).toBe(1);
-
-    // 3. Explicit dish photo -> omits dishPhotoIndex from schema
-    await extractRecipeWithPromptApi({
-      images: [page0],
-      hasExplicitDishPhoto: true,
-    });
-    const schema3 = (prompt.mock.calls[2][1] as LanguageModelPromptOptions)
-      .responseConstraint as Record<string, unknown>;
-    expect(
-      (schema3.properties as Record<string, unknown>).dishPhotoIndex,
-    ).toBeUndefined();
+    // Step 2 receives transcribed text (excluding [DISH_PHOTO]) and enforces schema with omitResponseConstraintInput
+    expect(textPrompt).toHaveBeenCalledTimes(1);
+    expect(textPrompt.mock.calls[0][0]).toContain('Brown Butter Sage Gnocchi');
+    const step2Opts = textPrompt.mock.calls[0][1] as LanguageModelPromptOptions;
+    expect(step2Opts.omitResponseConstraintInput).toBe(true);
+    expect(res.name).toBe('Brown Butter Sage Gnocchi');
+    expect(res.dishPhotoIndex).toBe(1);
   });
 
   it('maps isRecipe:false, invalid JSON, quota, unavailable, abort, and rethrows PromptApiModelNotReadyError', async () => {
