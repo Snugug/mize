@@ -1,7 +1,18 @@
 import path from 'node:path';
-import { defineConfig } from 'vite';
+import { defineConfig, type Plugin } from 'vite';
 import { svelte } from '@sveltejs/vite-plugin-svelte';
 import { VitePWA } from 'vite-plugin-pwa';
+import { getSplashLinkTags } from './scripts/splash-devices.mjs';
+
+function iosSplashLinksPlugin(): Plugin {
+  return {
+    name: 'mize-ios-splash-links',
+    transformIndexHtml(_html, ctx) {
+      if (path.basename(ctx.filename) !== 'index.html') return;
+      return getSplashLinkTags();
+    },
+  };
+}
 
 export default defineConfig({
   resolve: {
@@ -26,6 +37,7 @@ export default defineConfig({
   },
   plugins: [
     svelte(),
+    iosSplashLinksPlugin(),
     VitePWA({
       registerType: 'prompt',
       injectRegister: null,
@@ -41,7 +53,7 @@ export default defineConfig({
         short_name: 'Mize',
         description: 'Offline-first grouped recipe book, meal switcher, and grocery planner.',
         theme_color: '#24150b',
-        background_color: '#24150b',
+        background_color: '#efe0c6',
         display: 'standalone',
         start_url: '/',
         scope: '/',
@@ -61,7 +73,7 @@ export default defineConfig({
       },
       workbox: {
         globPatterns: ['**/*.{js,css,html,svg,png,ico,webmanifest,woff2}'],
-        globIgnores: ['og-image.png'],
+        globIgnores: ['og-image.png', 'splash/**'],
         navigateFallback: '/index.html',
         navigateFallbackDenylist: [/^\/(?:about|privacy)(?:\/|\.html)?$/],
         cleanupOutdatedCaches: true,

@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
+    "generate:splash": "node scripts/generate-splash-screens.mjs",
     "build:ext": "node scripts/build-extension.mjs",
     "package:ext": "node scripts/package-extension.mjs",
     "publish:ext": "node scripts/publish-extension.mjs",
