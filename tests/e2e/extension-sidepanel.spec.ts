@@ -273,14 +273,18 @@ for (const viewport of [
     // Click Download Recipe to scrape & group
     await startBtn.click();
 
-    const titleInput = page.getByLabel('Title', { exact: true });
+    const titleInput = page.getByLabel('Recipe Name', { exact: true });
     await expect(titleInput).toHaveValue('Miso Butter Pasta');
-    const dishImg = page.locator('.photo-img');
+    const dishImg = page.locator('.photo-preview-img');
     await expect(dishImg).toBeVisible();
 
-    // Header icon button remains visible in editor (no overlay banner)
+    // Header icon button remains visible in editor with transparent background (never yellow fill)
     await expect(headerAction).toBeVisible();
     await expect(page.locator('.tab-banner')).toHaveCount(0);
+    const hdrBg = await headerAction.evaluate(
+      (el) => getComputedStyle(el).backgroundColor,
+    );
+    expect(hdrBg).toBe('rgba(0, 0, 0, 0)');
 
     // Zero horizontal overflow at narrow viewport
     const overflow = await page.evaluate(
@@ -301,23 +305,18 @@ for (const viewport of [
     const activeTag = await page.evaluate(() => document.activeElement?.tagName);
     expect(['BUTTON', 'INPUT', 'TEXTAREA']).toContain(activeTag);
 
-    // Layout stability on photo cycle and remove/restore
-    const photoFrame = page.locator('.photo-frame');
-    const frameBefore = await photoFrame.boundingBox();
+    // Layout stability on photo cycle
+    const photoPanel = page.locator('.photo-panel');
+    const frameBefore = await photoPanel.boundingBox();
     await page.getByRole('button', { name: 'Next photo' }).click();
     await expect(page.locator('.photo-count')).toHaveText('2/2');
-    const frameAfterNext = await photoFrame.boundingBox();
+    const frameAfterNext = await photoPanel.boundingBox();
     expect(frameAfterNext?.height).toBeCloseTo(frameBefore?.height ?? 0, 1);
 
-    await page.getByRole('button', { name: 'Remove dish photo' }).click();
-    const frameAfterRemove = await photoFrame.boundingBox();
-    expect(frameAfterRemove?.height).toBeCloseTo(frameBefore?.height ?? 0, 1);
-    await page.getByRole('button', { name: 'Restore dish photo' }).click();
-
-    // Inline edit title, yield, and add a new group
+    // Inline edit name, yield, and add a new group
     await titleInput.fill('Umami Miso Pasta');
     await page.getByLabel('Yield').fill('6 servings');
-    await page.getByRole('button', { name: 'Add step' }).click();
+    await page.getByRole('button', { name: 'Add Step' }).click();
     await page.getByLabel('Step 3 title').fill('Garnish');
     await page.getByLabel('Ingredients').nth(2).fill('2 scallions, sliced');
     await page.getByLabel('Procedure').nth(2).fill('Scatter scallions on top.');
@@ -460,7 +459,7 @@ test('generation can be aborted via Stop and slow photo switch only shows Prepar
 
   // Second click succeeds into editor
   await page.getByRole('main').getByRole('button', { name: 'Download Recipe' }).click();
-  await expect(page.getByLabel('Title', { exact: true })).toHaveValue(
+  await expect(page.getByLabel('Recipe Name', { exact: true })).toHaveValue(
     'Miso Butter Pasta',
   );
 
@@ -532,10 +531,10 @@ test('inputs, URLs, and model download percentage never inherit OpenType frac or
 
   const inputStyles = await page.evaluate(() => {
     const yieldEl = getComputedStyle(
-      document.getElementById('ext-recipe-yield')!,
+      document.querySelector('input[name="yield"]')!,
     );
     const sourceEl = getComputedStyle(
-      document.getElementById('ext-recipe-source')!,
+      document.querySelector('input[name="source"]')!,
     );
     const ingEl = getComputedStyle(document.querySelector('textarea')!);
     return [yieldEl, sourceEl, ingEl].map((s) => ({

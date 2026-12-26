@@ -104,15 +104,13 @@
   }
 
   .hdr-action.is-highlighted:not(:disabled) {
-    background: var(--spine-gold);
-    border-color: var(--spine-gold);
-    color: var(--ink);
+    color: var(--spine-gold-bright);
   }
 
   .hdr-action.is-highlighted:hover:not(:disabled) {
-    background: var(--spine-gold-bright);
-    border-color: var(--spine-gold-bright);
-    color: var(--ink);
+    background: var(--spine-surface);
+    border-color: var(--spine-gold);
+    color: var(--spine-gold-bright);
   }
 
   .hdr-action:disabled {

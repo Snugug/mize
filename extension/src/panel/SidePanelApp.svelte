@@ -38,12 +38,12 @@
       <RecipeDraftEditor
         draft={ctrl.draft}
         photoDisplayUrl={ctrl.photo.displayUrl}
-        photoRemoved={ctrl.photo.removed}
         photoIndex={ctrl.photo.index}
         photoTotal={ctrl.photo.candidates.length}
         onPrevPhoto={() => ctrl.photo.cycle(-1)}
         onNextPhoto={() => ctrl.photo.cycle(1)}
-        onTogglePhotoRemove={() => ctrl.photo.toggleRemoved()}
+        onPhotoFile={(file) => void ctrl.photo.setFile(file)}
+        onRemovePhoto={() => ctrl.photo.remove()}
         onName={(v) => ctrl.updateDraftField('name', v)}
         onYield={(v) => ctrl.updateDraftField('yieldInput', v)}
         onDifficulty={(v) => ctrl.updateDraftField('difficulty', v)}
@@ -108,34 +108,5 @@
     display: flex;
     flex-direction: column;
     min-inline-size: 0;
-  }
-
-  /* Compiled Svelte :global() overrides keeping GroupEditor & GroupTimeControls crisp at 320px */
-  .ext-shell :global(.step-card-head) {
-    padding: 0.55rem 0.7rem;
-    gap: 0.45rem;
-  }
-
-  .ext-shell :global(.card-col) {
-    padding: 0.7rem;
-  }
-
-  .ext-shell :global(.step-spec-strip .spec-cell) {
-    padding: 0.4rem 0.45rem;
-    gap: 0.15rem;
-    min-inline-size: 0;
-  }
-
-  .ext-shell :global(.step-spec-strip .spec-head) {
-    gap: 0.3rem;
-  }
-
-  .ext-shell :global(.step-spec-strip .spec-label) {
-    font-size: 0.66rem;
-    letter-spacing: 0.04em;
-  }
-
-  .ext-shell :global(.step-spec-strip .spec-input) {
-    font-size: 0.9rem;
   }
 </style>

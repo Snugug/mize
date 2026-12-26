@@ -1,20 +1,23 @@
 <script lang="ts">
+  /**
+   * Side panel recipe draft editor directly reusing Mize's RecipeMetaForm & GroupEditor
+   * so fields, order, labels, colors, and photo controls match RecipeEditorView 1:1.
+   */
   import GroupEditor from '$components/recipe/GroupEditor.svelte';
+  import RecipeMetaForm from '$components/recipe/RecipeMetaForm.svelte';
   import Icon from '$components/ui/Icon.svelte';
   import type { Difficulty, RecipeGroup } from '$lib/types';
   import type { ExtensionDraft } from '../draft';
-  import DishPhotoPicker from './DishPhotoPicker.svelte';
-  import RecipeMetaEditor from './RecipeMetaEditor.svelte';
 
   interface Props {
     draft: ExtensionDraft;
     photoDisplayUrl: string | null;
-    photoRemoved: boolean;
     photoIndex: number;
     photoTotal: number;
     onPrevPhoto: () => void;
     onNextPhoto: () => void;
-    onTogglePhotoRemove: () => void;
+    onPhotoFile: (file: File) => void;
+    onRemovePhoto: () => void;
     onName: (v: string) => void;
     onYield: (v: string) => void;
     onDifficulty: (v: Difficulty) => void;
@@ -29,12 +32,12 @@
   const {
     draft,
     photoDisplayUrl,
-    photoRemoved,
     photoIndex,
     photoTotal,
     onPrevPhoto,
     onNextPhoto,
-    onTogglePhotoRemove,
+    onPhotoFile,
+    onRemovePhoto,
     onName,
     onYield,
     onDifficulty,
@@ -47,29 +50,25 @@
   }: Props = $props();
 </script>
 
-<div class="editor-stack">
-  <DishPhotoPicker
-    displayUrl={photoDisplayUrl}
-    removed={photoRemoved}
-    index={photoIndex}
-    total={photoTotal}
-    recipeName={draft.name}
-    onPrev={onPrevPhoto}
-    onNext={onNextPhoto}
-    onToggleRemove={onTogglePhotoRemove}
-  />
-
-  <RecipeMetaEditor
+<div class="editor">
+  <RecipeMetaForm
     name={draft.name}
+    source={draft.source}
     yieldInput={draft.yieldInput}
     difficulty={draft.difficulty}
     equipmentInput={draft.equipmentInput}
-    source={draft.source}
+    previewUrl={photoDisplayUrl ?? undefined}
+    {photoIndex}
+    {photoTotal}
+    {onPrevPhoto}
+    {onNextPhoto}
     {onName}
+    {onSource}
     {onYield}
     {onDifficulty}
     {onEquipment}
-    {onSource}
+    {onPhotoFile}
+    {onRemovePhoto}
   />
 
   <div class="groups-stack">
@@ -84,28 +83,38 @@
         onRemove={() => onRemoveGroup(i)}
       />
     {/each}
+  </div>
 
-    <button type="button" class="btn add-group-btn" onclick={onAddGroup}>
+  <div class="bottom-bar">
+    <button type="button" class="btn" onclick={onAddGroup}>
       <Icon name="plus" size={18} />
-      <span>Add step</span>
+      <span>Add Step</span>
     </button>
   </div>
 </div>
 
 <style>
-  .editor-stack {
+  .editor {
+    --ctrl-h: 2.5rem;
     display: grid;
-    gap: 0.75rem;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-4);
     padding: 0.75rem;
+  }
+
+  @media (max-width: 719px), (hover: none) and (pointer: coarse) {
+    .editor {
+      --ctrl-h: 2.75rem;
+    }
   }
 
   .groups-stack {
     display: grid;
-    gap: 0.75rem;
+    gap: var(--space-4);
   }
 
-  .add-group-btn {
-    inline-size: 100%;
-    border-style: dashed;
+  .bottom-bar {
+    display: flex;
+    align-items: center;
   }
 </style>

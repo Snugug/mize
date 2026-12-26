@@ -4,6 +4,7 @@
  * with per-URL caching, auto-skips broken URLs, and only blocks if `ensureReady()`
  * is awaited before background compression finishes.
  */
+import { compressAndHashImage } from '$lib/media/image';
 import type { ImageRecord } from '$lib/types';
 import {
   fetchDishImage,
@@ -30,6 +31,7 @@ export class PhotoLoader {
 
   private fetcher: DishImageFetcher;
   private cache = new Map<string, CachedPhoto>();
+  private customBlobUrl: string | null = null;
   private abortController: AbortController | undefined;
   private inflight: Promise<void> | undefined;
   private seq = 0;
@@ -67,11 +69,41 @@ export class PhotoLoader {
     this.loadAt(next, delta);
   }
 
+  remove(): void {
+    this.removed = true;
+  }
+
   toggleRemoved(): void {
     this.removed = !this.removed;
     if (!this.removed && !this.record && this.candidates.length > 0) {
       this.loadAt(this.index, 1);
     }
+  }
+
+  async setFile(file: File): Promise<void> {
+    this.abortController?.abort();
+    this.abortController = undefined;
+    const seq = ++this.seq;
+    this.removed = false;
+    this.loading = true;
+    let task: Promise<void> | undefined;
+    task = (async () => {
+      try {
+        const compressed = await compressAndHashImage(file);
+        if (seq !== this.seq) return;
+        if (this.customBlobUrl) URL.revokeObjectURL(this.customBlobUrl);
+        this.customBlobUrl = URL.createObjectURL(compressed.blob);
+        this.record = compressed;
+        this.previewUrl = this.customBlobUrl;
+        this.loading = false;
+      } catch {
+        if (seq === this.seq) this.loading = false;
+      } finally {
+        if (this.inflight === task) this.inflight = undefined;
+      }
+    })();
+    this.inflight = task;
+    await task;
   }
 
   async ensureReady(): Promise<ImageRecord | undefined> {
@@ -108,6 +140,10 @@ export class PhotoLoader {
       URL.revokeObjectURL(entry.blobUrl);
     }
     this.cache.clear();
+    if (this.customBlobUrl) {
+      URL.revokeObjectURL(this.customBlobUrl);
+      this.customBlobUrl = null;
+    }
   }
 
   private loadAt(idx: number, direction: -1 | 1): void {

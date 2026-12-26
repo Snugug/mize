@@ -5,6 +5,7 @@
   import { onDestroy } from 'svelte';
   import Icon from '$components/ui/Icon.svelte';
   import RecipePhotoActions from '$components/recipe/RecipePhotoActions.svelte';
+  import RecipePhotoPager from '$components/recipe/RecipePhotoPager.svelte';
   import {
     mayCarryImage,
     readImageFromClipboard,
@@ -14,11 +15,24 @@
   interface Props {
     name: string;
     previewUrl?: string;
+    photoIndex?: number;
+    photoTotal?: number;
+    onPrevPhoto?: () => void;
+    onNextPhoto?: () => void;
     onPhotoFile: (file: File) => void;
     onRemovePhoto: () => void;
   }
 
-  const { name, previewUrl, onPhotoFile, onRemovePhoto }: Props = $props();
+  const {
+    name,
+    previewUrl,
+    photoIndex = 0,
+    photoTotal = 0,
+    onPrevPhoto,
+    onNextPhoto,
+    onPhotoFile,
+    onRemovePhoto,
+  }: Props = $props();
 
   let dragDepth = $state(0);
   let pasting = $state(false);
@@ -140,6 +154,15 @@
     onFileChange={handleFileChange}
     {onRemovePhoto}
   />
+
+  {#if previewUrl && photoTotal > 1 && onPrevPhoto && onNextPhoto}
+    <RecipePhotoPager
+      index={photoIndex}
+      total={photoTotal}
+      onPrev={onPrevPhoto}
+      onNext={onNextPhoto}
+    />
+  {/if}
 
   {#if notice}
     <p class="photo-notice" role="status" aria-live="polite">{notice}</p>

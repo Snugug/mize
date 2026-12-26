@@ -35,6 +35,17 @@ import { attachTabWatcher, type TabWatcherHandle } from './tab-watcher';
 
 export type { ExportAction };
 
+function pageIdentity(url: string): string {
+  if (!url) return '';
+  try {
+    const parsed = new URL(url);
+    parsed.hash = '';
+    return parsed.href;
+  } catch {
+    return url;
+  }
+}
+
 export type PanelView =
   | 'idle'
   | 'scraping'
@@ -86,7 +97,10 @@ export class SidePanelController {
     const watcher = await attachTabWatcher((url) => {
       if (this.disposed) return;
       this.tabUrl = url;
-      this.tabChanged = Boolean(this.scrapedUrl && url !== this.scrapedUrl);
+      const nextId = pageIdentity(url);
+      this.tabChanged = Boolean(
+        this.scrapedUrl && nextId && nextId !== this.scrapedUrl,
+      );
     });
     if (this.disposed) {
       watcher.dispose();
@@ -158,7 +172,7 @@ export class SidePanelController {
       if (this.disposed || seq !== this.runSeq || ac.signal.aborted) return;
 
       this.scraped = scraped;
-      this.scrapedUrl = scraped.url;
+      this.scrapedUrl = pageIdentity(tab.url || scraped.url);
 
       const avail = await checkPromptApiAvailability();
       if (this.disposed || seq !== this.runSeq || ac.signal.aborted) return;
