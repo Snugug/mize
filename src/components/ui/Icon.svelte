@@ -55,12 +55,15 @@ import lockSvg from '@material-symbols/svg-400/rounded/lock.svg?raw';
 import lockOpenRightSvg from '@material-symbols/svg-400/rounded/lock_open_right.svg?raw';
 import shareSvg from '@material-symbols/svg-400/rounded/share.svg?raw';
 import contentPasteSvg from '@material-symbols/svg-400/rounded/content_paste.svg?raw';
+import contentCopySvg from '@material-symbols/svg-400/rounded/content_copy.svg?raw';
 import attachMoneySvg from '@material-symbols/svg-400/rounded/attach_money.svg?raw';
 import moneyOffSvg from '@material-symbols/svg-400/rounded/money_off.svg?raw';
 import menuSvg from '@material-symbols/svg-400/rounded/menu.svg?raw';
+import { BOOK_BOOKMARK_SVG } from './composite-icons';
 
   export type IconName =
     | 'book'
+    | 'book-bookmark'
     | 'restaurant'
     | 'utensils'
     | 'cart'
@@ -113,6 +116,7 @@ import menuSvg from '@material-symbols/svg-400/rounded/menu.svg?raw';
     | 'lock-open-right'
     | 'share'
     | 'paste'
+    | 'copy'
     | 'money'
     | 'money-off'
     | 'menu';
@@ -136,6 +140,7 @@ import menuSvg from '@material-symbols/svg-400/rounded/menu.svg?raw';
 
   const SVGS: Record<IconName, string> = {
     book: menuBookSvg,
+    'book-bookmark': BOOK_BOOKMARK_SVG,
     restaurant: restaurantSvg,
     utensils: skilletSvg,
     flame: cookingSvg,
@@ -188,6 +193,7 @@ import menuSvg from '@material-symbols/svg-400/rounded/menu.svg?raw';
     'lock-open-right': lockOpenRightSvg,
     share: shareSvg,
     paste: contentPasteSvg,
+    copy: contentCopySvg,
     money: attachMoneySvg,
     'money-off': moneyOffSvg,
     menu: menuSvg,

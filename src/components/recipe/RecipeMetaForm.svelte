@@ -12,6 +12,10 @@
     difficulty: Difficulty;
     equipmentInput: string;
     previewUrl?: string;
+    photoIndex?: number;
+    photoTotal?: number;
+    onPrevPhoto?: () => void;
+    onNextPhoto?: () => void;
     onName: (v: string) => void;
     onSource: (v: string) => void;
     onYield: (v: string) => void;
@@ -28,6 +32,10 @@
     difficulty,
     equipmentInput,
     previewUrl,
+    photoIndex,
+    photoTotal,
+    onPrevPhoto,
+    onNextPhoto,
     onName,
     onSource,
     onYield,
@@ -137,6 +145,10 @@
     <RecipePhotoPanel
       {name}
       {previewUrl}
+      {photoIndex}
+      {photoTotal}
+      {onPrevPhoto}
+      {onNextPhoto}
       {onPhotoFile}
       {onRemovePhoto}
     />

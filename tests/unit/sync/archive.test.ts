@@ -255,4 +255,36 @@ describe('sync index, delta filtering, and archive round-trip', () => {
       { id: 'ok', text: 'Sponges', checked: true, addedAt: 2 },
     ]);
   });
+
+  it('returns an empty delta when peer index announces push-only mode', () => {
+    const grocery: GroceryListRecord = {
+      id: 'global',
+      updatedAt: 5000,
+      recipes: [],
+      manualItems: [
+        { id: 'man-1', text: 'Salt', checked: false, addedAt: 4500 },
+      ],
+    };
+    const pushIndex = JSON.stringify({
+      version: 1,
+      mode: 'push',
+      recipes: {},
+      meals: {},
+      images: [],
+    });
+
+    const delta = computeDelta(
+      [recipeA],
+      [mealA],
+      ['hash1'],
+      pushIndex,
+      grocery,
+    );
+    expect(delta).toEqual({
+      recipes: [],
+      meals: [],
+      missingImageHashes: [],
+      grocery: undefined,
+    });
+  });
 });

@@ -2,6 +2,7 @@ import { defineConfig, devices } from '@playwright/test';
 
 export default defineConfig({
   testDir: './tests/e2e',
+  testIgnore: /extension-sidepanel\.spec\.ts/,
   fullyParallel: true,
   retries: 0,
   use: {

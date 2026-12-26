@@ -92,7 +92,7 @@
                     onchange={() => onToggleIngredient(row.id)}
                   />
                   <span class="row-text">
-                    {#if row.scaled.quantityText}<strong class="qty tabular">{row.scaled.quantityText}</strong>{' '}{/if}<span>{row.scaled.nameText}</span>{#if row.scaled.prepText}<span class="prep">, {row.scaled.prepText}</span>{/if}{#if row.scaled.alternatives}{#each row.scaled.alternatives as alt}{' '}<em class="or-sep">or</em>{' '}{#if alt.quantityText}<strong class="qty tabular">{alt.quantityText}</strong>{' '}{/if}<span>{alt.nameText}</span>{#if alt.prepText}<span class="prep">, {alt.prepText}</span>{/if}{/each}{/if}
+                    {#if row.scaled.quantityText}<strong class="qty tabular fractions">{row.scaled.quantityText}</strong>{' '}{/if}<span>{row.scaled.nameText}</span>{#if row.scaled.prepText}<span class="prep">, {row.scaled.prepText}</span>{/if}{#if row.scaled.alternatives}{#each row.scaled.alternatives as alt}{' '}<em class="or-sep">or</em>{' '}{#if alt.quantityText}<strong class="qty tabular fractions">{alt.quantityText}</strong>{' '}{/if}<span>{alt.nameText}</span>{#if alt.prepText}<span class="prep">, {alt.prepText}</span>{/if}{/each}{/if}
                   </span>
                 </label>
               </li>
@@ -114,7 +114,7 @@
                     checked={step.checked}
                     onchange={() => onToggleStepLine(step.key)}
                   />
-                  <span class="row-text proc-line">{step.text}</span>
+                  <span class="row-text proc-line fractions">{step.text}</span>
                 </label>
               </li>
             {/each}

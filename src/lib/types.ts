@@ -243,6 +243,7 @@ export interface AggregatedIngredient {
 
 export interface SyncIndex {
   version: 1;
+  mode?: 'push';
   recipes: Record<string, number>;
   meals: Record<string, number>;
   images: string[];

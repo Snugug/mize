@@ -57,6 +57,14 @@ export function computeDelta(
   if (!isRecord(peer) || peer.version !== VERSION) {
     throw new TypeError('Invalid sync index');
   }
+  if (peer.mode === 'push') {
+    return {
+      recipes: [],
+      meals: [],
+      missingImageHashes: [],
+      grocery: undefined,
+    };
+  }
   const peerRecipes = isRecord(peer.recipes) ? peer.recipes : {};
   const peerMeals = isRecord(peer.meals) ? peer.meals : {};
   const peerImages = new Set(

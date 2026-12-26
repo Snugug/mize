@@ -1,0 +1,17 @@
+@import '$styles/tokens.css';
+@import '$styles/base.css';
+@import '$styles/controls.css';
+@import './progress-indicators.css';
+
+html,
+body {
+  background: var(--bg);
+  color: var(--ink);
+  overflow-x: clip;
+}
+
+#app {
+  min-block-size: 100dvh;
+  display: flex;
+  flex-direction: column;
+}

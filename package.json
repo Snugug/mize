@@ -6,11 +6,14 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
+    "build:ext": "node scripts/build-extension.mjs",
     "preview": "vite preview --port 4173",
     "check": "svelte-check --tsconfig ./tsconfig.json",
+    "check:ext": "svelte-check --tsconfig ./tsconfig.extension.json",
     "test": "vitest run",
     "test:watch": "vitest",
-    "e2e:test": "playwright test"
+    "e2e:test": "playwright test",
+    "e2e:ext": "playwright test --config playwright.extension.config.ts"
   },
   "dependencies": {
     "@metered-ca/realtime": "1.2.0",
@@ -22,6 +25,7 @@
     "@playwright/test": "^1.52.0",
     "@sveltejs/vite-plugin-svelte": "^5.0.3",
     "fake-indexeddb": "^6.2.5",
+    "happy-dom": "^21.0.4",
     "svelte-check": "^4.1.6",
     "typescript": "^5.8.3",
     "vite": "^6.3.5",
