@@ -58,7 +58,7 @@ describe('packageExtension', () => {
       path.join(dir, 'manifest.json'),
       JSON.stringify({
         manifest_version: 3,
-        name: 'Mize — Download Recipe',
+        name: 'Mize',
         version: '0.1.2',
         description: 'Download recipes into Mize.',
         background: { service_worker: 'service-worker.js', type: 'module' },

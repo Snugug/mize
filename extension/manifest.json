@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "minimum_chrome_version": "116",
-  "name": "Mize — Download Recipe",
+  "name": "Mize",
   "version": "0.1.0",
   "description": "Download recipes from any webpage into Mize mise-en-place steps using on-device AI, then sync or save a file.",
   "permissions": ["sidePanel", "scripting"],

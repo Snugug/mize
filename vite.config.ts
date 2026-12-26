@@ -28,7 +28,7 @@ export default defineConfig({
       ],
       manifest: {
         id: '/',
-        name: 'Mize — Offline Cookbook',
+        name: 'Mize',
         short_name: 'Mize',
         description: 'Offline-first grouped recipe book, meal switcher, and grocery planner.',
         theme_color: '#24150b',
