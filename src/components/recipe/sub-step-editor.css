@@ -1,0 +1,187 @@
+/* Collapsible sub-recipe editor card using real ScaleBar, searchable picker, and native <details> */
+
+.sub-ed-card {
+  border: 1.5px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  overflow: hidden;
+}
+
+.sub-ed-card.is-disabled {
+  border-style: dashed;
+  border-color: var(--border);
+  background: color-mix(in srgb, var(--surface) 74%, var(--bg));
+}
+
+.sub-ed-card.accent-override {
+  border-color: var(--accent);
+}
+
+.sub-ed-card.accent-inserted {
+  border-color: var(--active-time-soft);
+}
+
+.sub-ed-ref-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.65rem var(--space-3);
+  padding: 0.7rem var(--space-4);
+  border-block-end: 1px solid var(--border);
+}
+
+.sub-ed-card.is-disabled .sub-ed-ref-bar {
+  border-block-end-style: dashed;
+}
+
+.sub-ed-target-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+  min-inline-size: 0;
+  flex: 1 1 14rem;
+}
+
+.sub-ed-pick-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.65rem;
+  min-inline-size: 0;
+  flex: 1 1 12rem;
+  max-inline-size: 24rem;
+  min-block-size: var(--ctrl-h, 2.5rem);
+  padding: 0.35rem 0.7rem;
+  border: 1.5px solid var(--ink-faint);
+  border-radius: var(--radius-md);
+  background: var(--surface-bright);
+  color: var(--ink);
+  font-weight: var(--font-body-bold-weight);
+  text-align: left;
+  transition: border-color 120ms ease, color 120ms ease;
+}
+
+.sub-ed-pick-btn:hover:not(:disabled) {
+  border-color: var(--border-strong);
+  color: var(--ink);
+}
+
+.sub-ed-pick-btn:disabled {
+  border-color: var(--border);
+  background: color-mix(in srgb, var(--bg) 52%, var(--surface));
+  color: var(--ink-muted);
+  cursor: not-allowed;
+}
+
+.sub-ed-pick-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sub-ed-ref-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+/* Native <details> / <summary> collapsible step preview */
+.sub-ed-details {
+  background: color-mix(in srgb, var(--surface-subtle) 35%, var(--surface));
+}
+
+.sub-ed-summary {
+  list-style: none;
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  min-block-size: 2.4rem;
+  padding: 0.45rem var(--space-4);
+  font-size: 0.84rem;
+  font-weight: var(--font-body-bold-weight);
+  color: var(--ink-muted);
+  cursor: pointer;
+  user-select: none;
+}
+
+.sub-ed-summary::-webkit-details-marker {
+  display: none;
+}
+
+.sub-ed-summary:hover {
+  color: var(--ink);
+}
+
+.sub-ed-chev {
+  display: inline-flex;
+  color: var(--ink-muted);
+  transition: rotate 150ms ease;
+}
+
+.sub-ed-details[open] > .sub-ed-summary .sub-ed-chev {
+  rotate: 90deg;
+}
+
+.sub-ed-preview {
+  display: grid;
+  border-block-start: 1px dashed var(--border);
+  background: color-mix(in srgb, var(--bg) 34%, var(--surface));
+}
+
+.sub-ed-step {
+  display: grid;
+}
+
+.sub-ed-step + .sub-ed-step {
+  border-block-start: 1px dashed var(--border);
+}
+
+.sub-ed-step-title {
+  padding: 0.45rem var(--space-4);
+  font-family: var(--font-title);
+  font-weight: var(--font-title-weight);
+  font-synthesis-weight: none;
+  font-size: 0.94rem;
+  color: var(--ink-muted);
+  border-block-end: 1px dashed var(--border);
+}
+
+.sub-ed-cols {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+@media (min-width: 720px) {
+  .sub-ed-cols {
+    grid-template-columns: 2fr 3fr;
+  }
+}
+
+.sub-ed-col {
+  padding: 0.65rem var(--space-4);
+  font-size: 0.9rem;
+  color: var(--ink-muted);
+  line-height: 1.48;
+}
+
+.sub-ed-col-ing {
+  border-block-end: 1px dashed var(--border);
+}
+
+@media (min-width: 720px) {
+  .sub-ed-col-ing {
+    border-block-end: 0;
+    border-inline-end: 1px dashed var(--border);
+  }
+}
+
+.sub-ed-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.25rem;
+}

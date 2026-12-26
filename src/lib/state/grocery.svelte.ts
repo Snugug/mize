@@ -8,6 +8,7 @@ import {
   sanitizeKeysForRecipe,
 } from '$lib/grocery';
 import { parseIngredientBlock } from '$lib/nlp/ingredients';
+import { resolveRecipeWithSubRecipes } from '$lib/recipe/sub-recipes';
 import { recipeEntryKey, resolveRecipeVariant } from '$lib/recipe/variants';
 import {
   cookbook,
@@ -23,15 +24,8 @@ import {
 import { getIncludedMealsForRecipe } from '$lib/state/recipe-shop-links.svelte';
 import type { GroceryRecipeEntry } from '$lib/types';
 
-export {
-  mirrorRecipeSession,
-  readRecipeSession,
-  writeRecipeSession,
-} from './recipe-session-queue';
-export {
-  resetGlobalGroceryChecks,
-  toggleLinkedShopItem,
-} from './grocery-links.svelte';
+export { mirrorRecipeSession, readRecipeSession, writeRecipeSession } from './recipe-session-queue';
+export { resetGlobalGroceryChecks, toggleLinkedShopItem } from './grocery-links.svelte';
 export {
   getIncludedMealsForRecipe,
   getRecipeShopCheckedKeys,
@@ -103,12 +97,16 @@ export async function addRecipeToGroceryList(
 
   if (isRecipeInGroceryList(recipeId, variantId)) return;
 
+  const recipeMap = new Map(cookbook.recipes.map((r) => [r.id, r]));
   const baseResolved = resolveRecipeVariant(base, variantId);
   const cleanExcluded = cleanExcludedOptionalIds(
     baseResolved.allGroups,
     rawExcluded,
   );
-  const resolved = resolveRecipeVariant(base, variantId, cleanExcluded);
+  const resolved = resolveRecipeWithSubRecipes(base, recipeMap, {
+    variantId,
+    excludedOptionalGroupIds: cleanExcluded,
+  });
 
   const checkedShopKeys =
     inIncludedMeal && seedCheckedKeys === undefined
@@ -223,11 +221,15 @@ export async function setGroceryRecipeExcludedOptional(
   const baseResolved = resolveRecipeVariant(base, variantId);
   if (variantId && !baseResolved.variant) return;
 
+  const recipeMap = new Map(cookbook.recipes.map((r) => [r.id, r]));
   const cleanExcluded = cleanExcludedOptionalIds(
     baseResolved.allGroups,
     excludedIds,
   );
-  const resolved = resolveRecipeVariant(base, variantId, cleanExcluded);
+  const resolved = resolveRecipeWithSubRecipes(base, recipeMap, {
+    variantId,
+    excludedOptionalGroupIds: cleanExcluded,
+  });
   const nextChecked = sanitizeKeysForRecipe(
     existing.checkedShopKeys ?? [],
     resolved.activeRecipe,

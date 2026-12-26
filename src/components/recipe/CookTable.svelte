@@ -3,12 +3,16 @@
    * Grouped side-by-side recipe table following modern-web-guidance: responsive-table.
    * Each step renders as its own semantic <tbody> with a full-width step header row.
    */
+  import type { ResolvedCookBlock } from '$lib/recipe/sub-recipes';
   import type { RecipeGroup } from '$lib/types';
   import CookTableRow from './CookTableRow.svelte';
+  import SubCookTable from './SubCookTable.svelte';
 
   interface Props {
     recipeName: string;
     groups: RecipeGroup[];
+    blocks?: ResolvedCookBlock[];
+    hasSubRecipes?: boolean;
     scale: number;
     checkedIngredientIds: string[];
     checkedGroupIds: string[];
@@ -16,11 +20,14 @@
     onToggleIngredient: (id: string) => void;
     onToggleGroup: (id: string) => void;
     onToggleOptionalGroup?: (groupId: string) => void;
+    onOpenSubRecipe?: (recipeId: string, variantId?: string) => void;
   }
 
   const {
     recipeName,
     groups,
+    blocks,
+    hasSubRecipes = false,
     scale,
     checkedIngredientIds,
     checkedGroupIds,
@@ -28,6 +35,7 @@
     onToggleIngredient,
     onToggleGroup,
     onToggleOptionalGroup,
+    onOpenSubRecipe,
   }: Props = $props();
 
   const checkedIngSet = $derived(new Set(checkedIngredientIds));
@@ -35,6 +43,19 @@
   const excludedSet = $derived(new Set(excludedOptionalGroupIds));
 </script>
 
+{#if hasSubRecipes && blocks && onOpenSubRecipe}
+  <SubCookTable
+    {recipeName}
+    {blocks}
+    {checkedIngredientIds}
+    {checkedGroupIds}
+    {excludedOptionalGroupIds}
+    {onToggleIngredient}
+    {onToggleGroup}
+    {onToggleOptionalGroup}
+    {onOpenSubRecipe}
+  />
+{:else}
 <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 <div
   class="table-wrapper"
@@ -68,6 +89,7 @@
     {/each}
   </table>
 </div>
+{/if}
 
 <style>
   .table-wrapper {

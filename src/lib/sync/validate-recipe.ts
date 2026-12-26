@@ -12,6 +12,7 @@ import type {
   RecipeVariant,
   RecipeVariantInsertedStep,
   RecipeVariantStepOverride,
+  SubRecipeRef,
 } from '$lib/types';
 
 const UUID_RE =
@@ -60,6 +61,21 @@ function sanitizeStepBody(value: unknown): RecipeVariantStepOverride | undefined
   }
   if (value.optional === true) {
     out.optional = true;
+  }
+  if (isRecord(value.subRecipe) && isSafeId(value.subRecipe.recipeId)) {
+    const ref: SubRecipeRef = { recipeId: value.subRecipe.recipeId };
+    if (isSafeId(value.subRecipe.variantId)) {
+      ref.variantId = value.subRecipe.variantId;
+    }
+    if (
+      typeof value.subRecipe.scale === 'number' &&
+      Number.isFinite(value.subRecipe.scale) &&
+      value.subRecipe.scale > 0 &&
+      value.subRecipe.scale <= 20
+    ) {
+      ref.scale = value.subRecipe.scale;
+    }
+    out.subRecipe = ref;
   }
   return out;
 }

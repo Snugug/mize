@@ -7,6 +7,7 @@ import type {
   RecipeGroup,
   RecipeVariant,
   RecipeVariantStepOverride,
+  SubRecipeRef,
   TimeSpan,
 } from '$lib/types';
 
@@ -57,6 +58,16 @@ function sameMakeAhead(a?: MakeAheadSpec, b?: MakeAheadSpec): boolean {
   );
 }
 
+function sameSubRecipe(a?: SubRecipeRef, b?: SubRecipeRef): boolean {
+  if (!a && !b) return true;
+  if (!a || !b) return false;
+  return (
+    a.recipeId === b.recipeId &&
+    (a.variantId ?? '') === (b.variantId ?? '') &&
+    Math.abs((a.scale ?? 1) - (b.scale ?? 1)) < 1e-6
+  );
+}
+
 /**
  * Returns true when a variant step override is identical to its base step
  * after ignoring blank/trailing newlines and trailing whitespace.
@@ -68,6 +79,7 @@ export function isOverrideEquivalentToBase(
   return (
     (override.title ?? '').trimEnd() === (base.title ?? '').trimEnd() &&
     Boolean(override.optional) === Boolean(base.optional) &&
+    sameSubRecipe(override.subRecipe, base.subRecipe) &&
     normalizeTextLines(override.ingredients.map((i) => i.raw).join('\n')) ===
       normalizeTextLines(base.ingredients.map((i) => i.raw).join('\n')) &&
     normalizeTextLines(override.procedure) ===
@@ -90,6 +102,9 @@ export function toStepOverride(group: RecipeGroup): RecipeVariantStepOverride {
     override.makeAhead = clonePlain(group.makeAhead);
   }
   if (group.optional === true) override.optional = true;
+  if (group.subRecipe !== undefined) {
+    override.subRecipe = clonePlain(group.subRecipe);
+  }
   return override;
 }
 
@@ -277,6 +292,7 @@ export function pruneVariantsForRemovedBaseGroup(
 
 function isInsertedStepNonEmpty(group: RecipeGroup): boolean {
   return (
+    Boolean(group.subRecipe) ||
     Boolean(group.title?.trim()) ||
     group.ingredients.length > 0 ||
     group.procedure.trim().length > 0

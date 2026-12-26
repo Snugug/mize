@@ -1,0 +1,176 @@
+/* Seamless inline CookTable styling for recipes with linked sub-recipes */
+
+.sub-table-wrap {
+  container-type: inline-size;
+  border: 1.5px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  overflow: auto;
+}
+
+.sub-cook-table {
+  inline-size: 100%;
+  table-layout: fixed;
+  border-collapse: separate;
+  border-spacing: 0;
+}
+
+.sub-cook-table .col-ing {
+  inline-size: 40%;
+}
+
+.sub-cook-table .col-proc {
+  inline-size: 60%;
+}
+
+.sub-cook-table > thead th {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 2;
+  padding: 0.7rem var(--space-4);
+  text-align: left;
+  font-size: 0.78rem;
+  font-weight: var(--font-body-bold-weight);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ink-muted);
+  background: var(--surface-subtle);
+  border-block-end: 1.5px solid var(--border-strong);
+}
+
+.sub-head-row th {
+  padding: 0.55rem var(--space-4);
+  text-align: left;
+  background: var(--surface-subtle);
+  color: var(--ink);
+  border-block-end: 1px solid var(--border);
+  font-weight: var(--font-body-bold-weight);
+}
+
+.sub-head-row.is-excluded th {
+  background: color-mix(in srgb, var(--surface-subtle) 35%, var(--surface));
+}
+
+.sub-head-row.is-last th {
+  border-block-end: 0;
+}
+
+.sub-head-inner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem 0.85rem;
+}
+
+.sub-head-left {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem 0.6rem;
+  min-inline-size: 0;
+}
+
+.sub-opt-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+  cursor: pointer;
+}
+
+.sub-opt-check input[type='checkbox'] {
+  inline-size: 1.1rem;
+  block-size: 1.1rem;
+  margin: 0;
+}
+
+.sub-title {
+  font-family: var(--font-title);
+  font-size: 1rem;
+  font-weight: var(--font-title-weight);
+  font-synthesis-weight: none;
+  font-variant-ligatures: common-ligatures discretionary-ligatures contextual;
+  font-variant-numeric: diagonal-fractions ordinal;
+  font-feature-settings: var(--font-title-features);
+  color: inherit;
+}
+
+.sub-head-row.is-excluded .sub-title,
+.sub-head-row.is-done .sub-title {
+  color: var(--ink-muted);
+  text-decoration: line-through;
+}
+
+.sub-source-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.15rem 0.2rem;
+  border: 0;
+  background: transparent;
+  color: var(--ink-muted);
+  font-size: 0.82rem;
+  font-weight: var(--font-body-bold-weight);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+.sub-source-link.is-icon-only {
+  text-decoration: none;
+  color: var(--ink-muted);
+}
+
+.sub-source-link:hover {
+  color: var(--ink);
+}
+
+.sub-scale-chip {
+  padding: 0.08rem 0.42rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  color: var(--ink-muted);
+  font-size: 0.74rem;
+  font-weight: var(--font-body-bold-weight);
+  white-space: nowrap;
+}
+
+.sub-head-right {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.4rem;
+  margin-inline-start: auto;
+}
+
+.sub-alert-row td {
+  padding: 0.55rem var(--space-4);
+  background: var(--danger-soft);
+  border-block-end: 1px solid var(--danger);
+  color: var(--danger);
+  font-size: 0.84rem;
+  font-weight: var(--font-body-bold-weight);
+}
+
+@container (width < 600px) {
+  .sub-cook-table,
+  .sub-cook-table > thead,
+  .sub-head-tbody,
+  .sub-head-row,
+  .sub-head-row th,
+  .sub-alert-row,
+  .sub-alert-row td {
+    display: block;
+  }
+
+  .sub-cook-table > thead,
+  .sub-cook-table > colgroup {
+    display: none;
+  }
+
+  .sub-opt-check input[type='checkbox'] {
+    inline-size: 1.25rem;
+    block-size: 1.25rem;
+  }
+}

@@ -4,14 +4,14 @@
     applyMealShopToggle,
     type LinkedShopItem,
   } from '$lib/grocery';
-  import { buildPrepPlan } from '$lib/planner';
+  import { buildMealPrepPlanWithSubRecipes } from '$lib/planner/sub-recipes';
   import { setMealDateTime, setMealOverride } from '$lib/planner/mutations';
   import { parsePlanTaskId, recipeEntryKey } from '$lib/recipe/variants';
   import { cookbook, saveMeal } from '$lib/state/cookbook.svelte';
   import { setMealIncludedInGroceryList } from '$lib/state/grocery.svelte';
+  import { buildRecipeDetailUrl } from '$lib/state/recipe-view-helpers';
   import {
     buildMealDishItems,
-    buildResolvedRecipeMap,
     collectTargetEntryKeys,
     resolveMealItems,
     setMealEntryExcludedOptionals,
@@ -43,11 +43,17 @@
   const recipeMap = $derived(new Map(cookbook.recipes.map((r) => [r.id, r])));
   const sessions = new MealSessionsController();
 
+  let batchShared = $state(true);
   const resolvedItems = $derived(resolveMealItems(meal, recipeMap));
-  const resolvedRecipeMap = $derived(buildResolvedRecipeMap(resolvedItems));
+  const subPlan = $derived(
+    buildMealPrepPlanWithSubRecipes(meal, recipeMap, { batchShared }),
+  );
 
   const sessionLoadKey = $derived(
-    `${meal?.id ?? ''}|${resolvedItems.map((i) => i.entryKey).join(',')}`,
+    `${meal?.id ?? ''}|${[
+      ...resolvedItems.map((i) => i.entryKey),
+      ...subPlan.batchTrackKeys,
+    ].join(',')}`,
   );
 
   $effect(() => {
@@ -91,19 +97,34 @@
     resolvedItems.find((i) => i.entryKey === selectedEntryKey),
   );
 
-  const prepPlan = $derived(
-    buildPrepPlan({
-      items: resolvedItems.map(({ entry, entryKey, resolved }) => ({
-        recipe: resolved.activeRecipe,
-        scale: entry.scale,
-        entryKey,
-        displayName: resolved.displayName,
-      })),
-      serveDate: meal?.serveDate,
-      serveTime: meal?.serveTime,
-      plan: meal?.plan,
-    }),
-  );
+  const planSessionsByRecipe = $derived.by(() => {
+    const out: Record<string, (typeof sessions.sessionsByRecipe)[string]> = {
+      ...sessions.sessionsByRecipe,
+    };
+    for (const [trackKey, ownerKey] of Object.entries(
+      subPlan.sessionOwnerByTrackKey,
+    )) {
+      if (sessions.sessionsByRecipe[ownerKey]) {
+        out[trackKey] = sessions.sessionsByRecipe[ownerKey];
+      }
+    }
+    return out;
+  });
+
+  function resolveSessionOwner(trackKey: string): string {
+    return subPlan.sessionOwnerByTrackKey[trackKey] ?? trackKey;
+  }
+
+  function openPlanTarget(trackKey: string): void {
+    const target = subPlan.openTargetByTrackKey[trackKey];
+    if (target?.kind === 'recipe') {
+      navigate(
+        buildRecipeDetailUrl(target.recipeId, { variantId: target.variantId }),
+      );
+      return;
+    }
+    selectDish(target?.entryKey ?? trackKey);
+  }
 
   async function mutateMeal(
     updater: (copy: MealRecord) => MealRecord | void,
@@ -173,26 +194,44 @@
           </div>
         {:else if mode === 'plan'}
           <PrepPlanView
-            plan={prepPlan}
-            recipeMap={resolvedRecipeMap}
-            sessionsByRecipe={sessions.sessionsByRecipe}
+            plan={subPlan.plan}
+            recipeMap={subPlan.resolvedRecipeMap}
+            sessionsByRecipe={planSessionsByRecipe}
             serveDate={meal.serveDate}
+            sharedBatches={subPlan.sharedBatches}
+            {batchShared}
+            onToggleBatchShared={(next) => (batchShared = next)}
             onSetOverride={(taskId, ov) =>
               mutateMeal((c) =>
                 setMealOverride(
                   c,
-                  resolvedRecipeMap.get(parsePlanTaskId(taskId).entryKey),
+                  subPlan.resolvedRecipeMap.get(parsePlanTaskId(taskId).entryKey),
                   taskId,
                   ov,
                 ),
               )}
             onToggleStepAll={(entryKey, grp, sc) =>
-              sessions.toggleStepAll(meal.id, entryKey, grp, sc)}
+              sessions.toggleStepAll(
+                meal.id,
+                resolveSessionOwner(entryKey),
+                grp,
+                sc,
+              )}
             onToggleIngredient={(entryKey, ingId, sc) =>
-              sessions.toggleIngredient(meal.id, entryKey, ingId, sc)}
+              sessions.toggleIngredient(
+                meal.id,
+                resolveSessionOwner(entryKey),
+                ingId,
+                sc,
+              )}
             onToggleProcedureLine={(entryKey, key, sc) =>
-              sessions.toggleProcedureLine(meal.id, entryKey, key, sc)}
-            onOpenRecipe={selectDish}
+              sessions.toggleProcedureLine(
+                meal.id,
+                resolveSessionOwner(entryKey),
+                key,
+                sc,
+              )}
+            onOpenRecipe={openPlanTarget}
           />
         {:else if mode === 'shop'}
           <MealShopSection

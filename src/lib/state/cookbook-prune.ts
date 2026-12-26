@@ -8,6 +8,7 @@ import {
   sanitizeKeysForRecipe,
 } from '$lib/grocery/model';
 import { pruneMealPlan } from '$lib/planner';
+import { resolveRecipeWithSubRecipes } from '$lib/recipe/sub-recipes';
 import { resolveRecipeVariant } from '$lib/recipe/variants';
 import type {
   GroceryListRecord,
@@ -101,11 +102,10 @@ export function pruneRecipeReferences(
         baseResolved.allGroups,
         item.excludedOptionalGroupIds,
       );
-      const activeRecipe = resolveRecipeVariant(
-        recipe,
-        item.variantId,
-        nextExcluded,
-      ).activeRecipe;
+      const activeRecipe = resolveRecipeWithSubRecipes(recipe, recipeMap, {
+        variantId: item.variantId,
+        excludedOptionalGroupIds: nextExcluded,
+      }).activeRecipe;
       const nextChecked =
         item.checkedShopKeys !== undefined
           ? sanitizeKeysForRecipe(item.checkedShopKeys, activeRecipe)
@@ -169,11 +169,10 @@ export function pruneRecipeReferences(
         baseResolved.allGroups,
         entry.excludedOptionalGroupIds,
       );
-      const activeRecipe = resolveRecipeVariant(
-        recipe,
-        entry.variantId,
-        nextExcluded,
-      ).activeRecipe;
+      const activeRecipe = resolveRecipeWithSubRecipes(recipe, recipeMap, {
+        variantId: entry.variantId,
+        excludedOptionalGroupIds: nextExcluded,
+      }).activeRecipe;
       const nextChecked = sanitizeKeysForRecipe(
         entry.checkedShopKeys ?? [],
         activeRecipe,

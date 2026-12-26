@@ -31,6 +31,7 @@ import type {
   RecipeDraftRecord,
   RecipeGroup,
   RecipeVariant,
+  SubRecipeRef,
 } from '$lib/types';
 
 export const emptyGroup = createEmptyGroup;
@@ -204,15 +205,16 @@ export class RecipeEditorController {
     this.markDirty();
   }
 
-  addStep(): void {
+  addStep(subRecipe?: SubRecipeRef): void {
     if (this.activeVariantId) {
       this.insertVariantStep(
         this.activeVariantId,
         this.groups.at(-1)?.id ?? null,
+        subRecipe,
       );
       return;
     }
-    this.groups = [...this.groups, createEmptyGroup()];
+    this.groups = [...this.groups, createEmptyGroup(subRecipe)];
     this.markDirty();
   }
 
@@ -284,31 +286,18 @@ export class RecipeEditorController {
     );
   }
 
-  insertVariantStep(variantId: string, afterGroupId: string | null): void {
+  insertVariantStep(variantId: string, afterGroupId: string | null, subRecipe?: SubRecipeRef): void {
     this.mutateVariants(
-      vOps.insertVariantStepInList(
-        this.variants,
-        variantId,
-        afterGroupId,
-        createEmptyGroup(),
-      ),
+      vOps.insertVariantStepInList(this.variants, variantId, afterGroupId, createEmptyGroup(subRecipe)),
     );
   }
 
-  updateInsertedStep(
-    variantId: string,
-    groupId: string,
-    next: RecipeGroup,
-  ): void {
-    this.mutateVariants(
-      vOps.updateInsertedStepInList(this.variants, variantId, groupId, next),
-    );
+  updateInsertedStep(variantId: string, groupId: string, next: RecipeGroup): void {
+    this.mutateVariants(vOps.updateInsertedStepInList(this.variants, variantId, groupId, next));
   }
 
   removeInsertedStep(variantId: string, groupId: string): void {
-    this.mutateVariants(
-      vOps.removeInsertedStepInList(this.variants, variantId, groupId),
-    );
+    this.mutateVariants(vOps.removeInsertedStepInList(this.variants, variantId, groupId));
   }
 
   async discardDraft(): Promise<void> {

@@ -1,7 +1,8 @@
 /**
  * Pure per-source grocery checkmark ownership, legacy meal fallback, and toggle/reset planners.
  */
-import { recipeEntryKey, resolveRecipeVariant } from '$lib/recipe/variants';
+import { resolveRecipeWithSubRecipes } from '$lib/recipe/sub-recipes';
+import { recipeEntryKey } from '$lib/recipe/variants';
 import type {
   GroceryListRecord,
   IngredientItem,
@@ -71,12 +72,11 @@ export function resolveEntryActiveRecipe(
 ): RecipeRecord | undefined {
   const base = recipeMap.get(entry.recipeId);
   if (!base) return undefined;
-  const resolved = resolveRecipeVariant(
-    base,
-    entry.variantId,
-    entry.excludedOptionalGroupIds,
-  );
-  if (entry.variantId && !resolved.variant) return undefined;
+  const resolved = resolveRecipeWithSubRecipes(base, recipeMap, {
+    variantId: entry.variantId,
+    excludedOptionalGroupIds: entry.excludedOptionalGroupIds,
+  });
+  if (!resolved.variantFound) return undefined;
   return resolved.activeRecipe;
 }
 

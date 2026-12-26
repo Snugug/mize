@@ -21,6 +21,7 @@ import type {
   RecipeGroup,
   RecipeRecord,
   RecipeVariant,
+  SubRecipeRef,
 } from '$lib/types';
 
 export interface EditorStateFields {
@@ -40,12 +41,13 @@ function clonePlain<T>(value: T): T {
   return JSON.parse(JSON.stringify(value)) as T;
 }
 
-export function createEmptyGroup(): RecipeGroup {
+export function createEmptyGroup(subRecipe?: SubRecipeRef): RecipeGroup {
   return {
     id: crypto.randomUUID(),
     ingredients: [],
     procedure: '',
     times: {},
+    ...(subRecipe ? { subRecipe } : {}),
   };
 }
 
@@ -115,6 +117,7 @@ export function hasEditorContent(fields: EditorStateFields): boolean {
   }
   return fields.groups.some(
     (g) =>
+      Boolean(g.subRecipe) ||
       Boolean(g.title?.trim()) ||
       g.ingredients.length > 0 ||
       g.procedure.trim().length > 0,
@@ -171,7 +174,10 @@ export function buildRecipeRecordForSave(
   const rawGroups = clonePlain(fields.groups);
   const rawVariants = clonePlain(fields.variants);
   const survivingGroups = rawGroups.filter(
-    (g) => g.ingredients.length > 0 || g.procedure.trim().length > 0,
+    (g) =>
+      Boolean(g.subRecipe) ||
+      g.ingredients.length > 0 ||
+      g.procedure.trim().length > 0,
   );
   const normalizedVariants = normalizeVariantsForSave(
     rawVariants,

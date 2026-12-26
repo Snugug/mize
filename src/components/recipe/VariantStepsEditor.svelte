@@ -7,10 +7,10 @@
    */
   import { tick } from 'svelte';
   import { isOverrideEquivalentToBase } from '$lib/state/recipe-editor-variants';
-  import type { RecipeGroup, RecipeVariant } from '$lib/types';
+  import type { RecipeGroup, RecipeRecord, RecipeVariant } from '$lib/types';
   import Icon from '$components/ui/Icon.svelte';
-  import GroupEditor from './GroupEditor.svelte';
   import InheritedGroupCard from './InheritedGroupCard.svelte';
+  import StepEditorItem from './StepEditorItem.svelte';
   import VariantStepActions, {
     type VariantStepEditState,
   } from './VariantStepActions.svelte';
@@ -19,6 +19,7 @@
     baseGroups: RecipeGroup[];
     variant: RecipeVariant;
     revision: number;
+    recipeMap: ReadonlyMap<string, RecipeRecord>;
     onCustomizeBase: (baseGroup: RecipeGroup) => void;
     onUpdateOverride: (baseGroupId: string, next: RecipeGroup) => void;
     onResetOverride: (baseGroupId: string) => void;
@@ -27,12 +28,16 @@
     onInsertStep: (afterGroupId: string | null) => void;
     onUpdateInserted: (groupId: string, next: RecipeGroup) => void;
     onRemoveInserted: (groupId: string) => void;
+    onRequestPickOverride: (baseGroupId: string) => void;
+    onRequestPickInserted: (groupId: string) => void;
+    onOpenSubRecipe: (recipeId: string, variantId?: string) => void;
   }
 
   const {
     baseGroups,
     variant,
     revision,
+    recipeMap,
     onCustomizeBase,
     onUpdateOverride,
     onResetOverride,
@@ -41,6 +46,9 @@
     onInsertStep,
     onUpdateInserted,
     onRemoveInserted,
+    onRequestPickOverride,
+    onRequestPickInserted,
+    onOpenSubRecipe,
   }: Props = $props();
 
   let liveStatus = $state('');
@@ -175,16 +183,19 @@
   </div>
 
   {#each leadingInserted as ins (ins.group.id)}
-    <GroupEditor
+    <StepEditorItem
       group={ins.group}
       index={slotIndexMap.get(`ins:${ins.group.id}`) ?? 0}
       total={1}
       syncKey={`${revision}:${variant.id}:ins:${ins.group.id}`}
+      {recipeMap}
       accent="inserted"
       showReorder={false}
       allowRemove
       onChange={(next) => onUpdateInserted(ins.group.id, next)}
       onRemove={() => onRemoveInserted(ins.group.id)}
+      onRequestPickSubRecipe={() => onRequestPickInserted(ins.group.id)}
+      {onOpenSubRecipe}
     />
   {/each}
 
@@ -196,11 +207,12 @@
         onRestore={() => handleRestore(baseGroup, idx)}
       />
     {:else}
-      <GroupEditor
+      <StepEditorItem
         group={effectiveBaseGroup(baseGroup)}
         index={baseSlotIndex(baseGroup.id, idx)}
         total={baseGroups.length}
         syncKey={`${revision}:${variant.id}:${isBaseOverridden(baseGroup.id) ? 'ov' : 'inh'}:${baseGroup.id}`}
+        {recipeMap}
         accent={isBaseOverridden(baseGroup.id) ? 'override' : undefined}
         disabled={!isBaseOverridden(baseGroup.id)}
         showReorder={false}
@@ -210,6 +222,8 @@
             onUpdateOverride(baseGroup.id, next);
           }
         }}
+        onRequestPickSubRecipe={() => onRequestPickOverride(baseGroup.id)}
+        {onOpenSubRecipe}
       >
         {#snippet headerExtra()}
           <VariantStepActions
@@ -220,20 +234,23 @@
             onSkip={() => handleSkip(baseGroup, idx)}
           />
         {/snippet}
-      </GroupEditor>
+      </StepEditorItem>
     {/if}
 
     {#each insertedAfter(baseGroup.id) as ins (ins.group.id)}
-      <GroupEditor
+      <StepEditorItem
         group={ins.group}
         index={slotIndexMap.get(`ins:${ins.group.id}`) ?? idx + 1}
         total={1}
         syncKey={`${revision}:${variant.id}:ins:${ins.group.id}`}
+        {recipeMap}
         accent="inserted"
         showReorder={false}
         allowRemove
         onChange={(next) => onUpdateInserted(ins.group.id, next)}
         onRemove={() => onRemoveInserted(ins.group.id)}
+        onRequestPickSubRecipe={() => onRequestPickInserted(ins.group.id)}
+        {onOpenSubRecipe}
       />
     {/each}
 
@@ -252,16 +269,19 @@
   {/each}
 
   {#each orphanedInserted as ins (ins.group.id)}
-    <GroupEditor
+    <StepEditorItem
       group={ins.group}
       index={slotIndexMap.get(`ins:${ins.group.id}`) ?? baseGroups.length}
       total={1}
       syncKey={`${revision}:${variant.id}:ins:${ins.group.id}`}
+      {recipeMap}
       accent="inserted"
       showReorder={false}
       allowRemove
       onChange={(next) => onUpdateInserted(ins.group.id, next)}
       onRemove={() => onRemoveInserted(ins.group.id)}
+      onRequestPickSubRecipe={() => onRequestPickInserted(ins.group.id)}
+      {onOpenSubRecipe}
     />
   {/each}
 </div>

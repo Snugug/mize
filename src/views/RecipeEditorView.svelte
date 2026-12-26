@@ -2,16 +2,20 @@
   import { onDestroy } from 'svelte';
   import { getImageFileFromDataTransfer } from '$lib/media/image-transfer';
   import { cookbook } from '$lib/state/cookbook.svelte';
+  import {
+    applySubRecipeSelection,
+    getPickerSelectedKey,
+    type SubRecipePickerTarget,
+  } from '$lib/state/recipe-editor-sub-recipes';
   import { RecipeEditorController } from '$lib/state/recipe-editor.svelte';
   import { buildRecipeDetailUrl } from '$lib/state/recipe-view-helpers';
   import { navigate } from '$lib/state/router.svelte';
-  import Icon from '$components/ui/Icon.svelte';
-  import GroupEditor from '$components/recipe/GroupEditor.svelte';
+  import EditorStepsPanel from '$components/recipe/EditorStepsPanel.svelte';
   import RecipeEditorHeader from '$components/recipe/RecipeEditorHeader.svelte';
   import RecipeMetaForm from '$components/recipe/RecipeMetaForm.svelte';
+  import SubRecipePickerDialog from '$components/recipe/SubRecipePickerDialog.svelte';
   import VariantDialogs from '$components/recipe/VariantDialogs.svelte';
   import VariantEditorBar from '$components/recipe/VariantEditorBar.svelte';
-  import VariantStepsEditor from '$components/recipe/VariantStepsEditor.svelte';
   import ImportRecipeDialog from '$components/import/ImportRecipeDialog.svelte';
 
   interface Props {
@@ -22,10 +26,10 @@
   const { recipeId, initialVariantId }: Props = $props();
 
   const editor = new RecipeEditorController();
-  let confirmingDelete = $state(false);
   let importOpen = $state(false);
   let addVariantOpen = $state(false);
   let variantSettingsOpen = $state(false);
+  let pickerTarget = $state<SubRecipePickerTarget | null>(null);
 
   $effect(() => {
     void cookbook.ready;
@@ -68,18 +72,21 @@
     }
   });
 
+  const recipeMap = $derived(new Map(cookbook.recipes.map((r) => [r.id, r])));
   const previewUrl = $derived(
     editor.imageHash ? cookbook.imageUrls[editor.imageHash] : undefined,
   );
-
   const headingText = $derived(
     editor.name.trim() || (recipeId ? 'Edit Recipe' : 'New Recipe'),
   );
-
   const activeVariant = $derived(
     editor.activeVariantId
       ? editor.variants.find((v) => v.id === editor.activeVariantId)
       : undefined,
+  );
+
+  const pickerSelectedKey = $derived(
+    getPickerSelectedKey(pickerTarget, editor.groups, editor.variants),
   );
 
   const existingEquipment = $derived.by(() => {
@@ -103,6 +110,13 @@
       !editor.saving &&
       (editor.hasActiveDraft || !recipeId),
   );
+
+  function handleSelectSubRecipe(
+    targetRecipeId: string,
+    targetVariantId?: string,
+  ): void {
+    applySubRecipeSelection(editor, pickerTarget, targetRecipeId, targetVariantId);
+  }
 
   async function handleExit(): Promise<void> {
     if (editor.hasActiveDraft) {
@@ -193,79 +207,49 @@
     onOpenSettings={() => (variantSettingsOpen = true)}
   />
 
-  {#key `${editor.revision}:${editor.activeVariantId ?? 'base'}`}
-    {#if activeVariant}
-      <VariantStepsEditor
-        baseGroups={editor.groups}
-        variant={activeVariant}
-        revision={editor.revision}
-        onCustomizeBase={(g) => editor.customizeBaseStep(activeVariant.id, g)}
-        onUpdateOverride={(gid, next) =>
-          editor.updateVariantOverride(activeVariant.id, gid, next)}
-        onResetOverride={(gid) =>
-          editor.resetVariantOverride(activeVariant.id, gid)}
-        onSkipBase={(gid) => editor.skipBaseStep(activeVariant.id, gid)}
-        onRestoreBase={(gid) => editor.restoreBaseStep(activeVariant.id, gid)}
-        onInsertStep={(afterId) =>
-          editor.insertVariantStep(activeVariant.id, afterId)}
-        onUpdateInserted={(gid, next) =>
-          editor.updateInsertedStep(activeVariant.id, gid, next)}
-        onRemoveInserted={(gid) =>
-          editor.removeInsertedStep(activeVariant.id, gid)}
-      />
-    {:else}
-      <div class="groups-stack">
-        {#each editor.groups as group, idx (group.id)}
-          <GroupEditor
-            {group}
-            index={idx}
-            total={editor.groups.length}
-            syncKey={`${editor.revision}:base:${group.id}`}
-            onChange={(next) => editor.updateGroup(idx, next)}
-            onMoveUp={() => editor.moveGroup(idx, idx - 1)}
-            onMoveDown={() => editor.moveGroup(idx, idx + 1)}
-            onRemove={() => editor.removeGroup(idx)}
-          />
-        {/each}
-      </div>
-    {/if}
-  {/key}
-
-  <div class="bottom-bar">
-    <button type="button" class="btn" onclick={() => editor.addStep()}>
-      <Icon name="plus" size={18} />
-      <span>Add Step</span>
-    </button>
-
-    {#if recipeId}
-      <div class="danger-slot">
-        {#if confirmingDelete}
-          <button type="button" class="btn btn-danger btn-sm" onclick={handleDelete}>
-            Confirm Delete
-          </button>
-          <button
-            type="button"
-            class="btn btn-ghost btn-sm"
-            onclick={() => (confirmingDelete = false)}
-          >
-            Keep
-          </button>
-        {:else}
-          <button
-            type="button"
-            class="btn btn-discard btn-sm"
-            onclick={() => (confirmingDelete = true)}
-          >
-            <Icon name="trash" size={16} />
-            <span>Delete</span>
-          </button>
-        {/if}
-      </div>
-    {/if}
-  </div>
+  <EditorStepsPanel
+    {recipeId}
+    groups={editor.groups}
+    {activeVariant}
+    revision={editor.revision}
+    {recipeMap}
+    onUpdateGroup={(idx, next) => editor.updateGroup(idx, next)}
+    onMoveGroup={(from, to) => editor.moveGroup(from, to)}
+    onRemoveGroup={(idx) => editor.removeGroup(idx)}
+    onCustomizeBase={(vid, g) => editor.customizeBaseStep(vid, g)}
+    onUpdateOverride={(vid, gid, next) =>
+      editor.updateVariantOverride(vid, gid, next)}
+    onResetOverride={(vid, gid) => editor.resetVariantOverride(vid, gid)}
+    onSkipBase={(vid, gid) => editor.skipBaseStep(vid, gid)}
+    onRestoreBase={(vid, gid) => editor.restoreBaseStep(vid, gid)}
+    onInsertStep={(vid, afterId) => editor.insertVariantStep(vid, afterId)}
+    onUpdateInserted={(vid, gid, next) =>
+      editor.updateInsertedStep(vid, gid, next)}
+    onRemoveInserted={(vid, gid) => editor.removeInsertedStep(vid, gid)}
+    onAddStep={() => editor.addStep()}
+    onRequestAddSubRecipe={() => (pickerTarget = { kind: 'add' })}
+    onRequestPickBase={(index) => (pickerTarget = { kind: 'base', index })}
+    onRequestPickOverride={(variantId, baseGroupId) =>
+      (pickerTarget = { kind: 'override', variantId, baseGroupId })}
+    onRequestPickInserted={(variantId, groupId) =>
+      (pickerTarget = { kind: 'inserted', variantId, groupId })}
+    onOpenSubRecipe={(subId, subVarId) =>
+      navigate(buildRecipeDetailUrl(subId, { variantId: subVarId }))}
+    onDelete={recipeId ? handleDelete : undefined}
+  />
 </form>
 
 <!-- Rendered outside <form class="editor"> so modal forms are never nested -->
+<SubRecipePickerDialog
+  open={pickerTarget !== null}
+  parentRecipeId={recipeId}
+  selectedKey={pickerSelectedKey}
+  recipes={cookbook.recipes}
+  {recipeMap}
+  onClose={() => (pickerTarget = null)}
+  onSelect={handleSelectSubRecipe}
+/>
+
 <VariantDialogs
   addOpen={addVariantOpen}
   settingsOpen={variantSettingsOpen}
@@ -302,38 +286,5 @@
     .editor {
       --ctrl-h: 2.75rem;
     }
-  }
-
-  .btn-discard {
-    background: transparent;
-    border-color: transparent;
-    color: var(--danger);
-  }
-
-  .btn-discard:hover:not(:disabled) {
-    background: var(--surface-bright);
-    border-color: var(--danger);
-    color: var(--danger);
-  }
-
-  .groups-stack {
-    display: grid;
-    gap: var(--space-4);
-  }
-
-  .bottom-bar {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--space-3);
-  }
-
-  .danger-slot {
-    display: flex;
-    align-items: center;
-    justify-content: flex-end;
-    min-inline-size: 13rem;
-    gap: 0.35rem;
   }
 </style>
