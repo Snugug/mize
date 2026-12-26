@@ -121,6 +121,7 @@
 
   @media (max-width: 600px) {
     .mode-rail {
+      min-inline-size: 0;
       flex-direction: row;
       align-items: center;
       padding: 0.4rem 0.5rem;
@@ -129,6 +130,7 @@
     }
 
     .rail-modes {
+      min-inline-size: 0;
       display: flex;
       gap: 0.2rem;
       flex: 1 1 auto;
@@ -136,6 +138,7 @@
     }
 
     .rail-foot {
+      flex-shrink: 0;
       margin-block-start: 0;
       padding-block-start: 0;
       padding-inline-start: 0.35rem;
@@ -145,8 +148,16 @@
 
     .rail-btn {
       inline-size: auto;
-      padding: 0.3rem 0.55rem;
-      gap: 0.35rem;
+      flex-shrink: 0;
+      padding: 0.3rem 0.45rem;
+      gap: 0.3rem;
+      font-size: 0.82rem;
+    }
+
+    .rail-foot .rail-btn {
+      min-inline-size: 2.75rem;
+      justify-content: center;
+      padding: 0.3rem;
     }
 
     .rail-key-label {

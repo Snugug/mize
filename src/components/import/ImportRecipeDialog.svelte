@@ -312,7 +312,7 @@
   @media (max-width: 600px) {
     .import-shell {
       block-size: min(31rem, 76dvh);
-      grid-template-columns: 1fr;
+      grid-template-columns: minmax(0, 1fr);
       grid-template-rows: auto minmax(0, 1fr);
     }
   }
