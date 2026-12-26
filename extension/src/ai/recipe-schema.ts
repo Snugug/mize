@@ -31,7 +31,7 @@ How Mize groups work (CRITICAL):
 - Do NOT mirror a blog's numbered Step 1 / Step 2 / Step 3 one-to-one.
 - Organize the recipe into 1–5 logical culinary PHASES, pairing each distinct set of ingredients with ALL sequential procedureLines needed to complete that sub-component or milestone (e.g., Cook Pasta, Make Sauce, Roast Vegetables, Assemble & Bake).
 - Avoid empty ingredients: [] groups whenever steps continue the previous component. Only use ingredients: [] for a genuinely standalone phase with a major timing/temperature break (chilling, final baking, resting).
-- Inside each phase, write crisp sequential action lines (one action per line) preserving all explicit times, temperatures, visual cues, and make-ahead notes.
+- Inside each phase, split directions into logical sequential procedureLines WITHOUT summarizing, condensing, or omitting details — preserve every technique, explicit time, temperature, visual cue, and make-ahead note faithfully.
 
 Ingredients:
 - Place each ingredient only in the phase where it is first added or used. Never invent or drop ingredients.

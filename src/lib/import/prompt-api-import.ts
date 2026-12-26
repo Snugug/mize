@@ -1,10 +1,9 @@
 /**
  * Web-app on-device Prompt API (`LanguageModel`) recipe extractor.
- * - Text imports run a compact extractive line-ID structured call (`omitResponseConstraintInput: true`):
- *   Gemini Nano selects 1-based `procedureLineIds` while TypeScript stitches 100% verbatim prose.
- * - Scan imports run a two-step pipeline:
- *   Step 1: unconstrained per-page verbatim plain-text OCR (1 image at a time, no JSON grammar).
- *   Step 2: the same fast extractive line-ID text structuring on the stitched transcription.
+ * - Text imports run a single compact schema-constrained text call (`omitResponseConstraintInput: true`).
+ * - Scan imports run a fast two-step pipeline:
+ *   Step 1: unconstrained per-page plain-text OCR (no JSON grammar overhead, 1 image at a time).
+ *   Step 2: compact text-only structured JSON grouping on the combined transcription.
  */
 import {
   PromptApiModelNotReadyError,
@@ -15,12 +14,6 @@ import {
   runTextPrompt,
 } from '$lib/ai/prompt-api';
 import { isAbortError } from '$lib/ai/prompt-api-budget';
-import {
-  buildNumberedSource,
-  expandLineIdsToProcedure,
-  joinTranscribedPages,
-  splitSourceLines,
-} from './extractive-lines';
 import { ImportError } from './gemini-http';
 import { parseStructuredRecipe } from './mapper';
 import type { ExtractedRecipe } from './schema';
@@ -41,60 +34,71 @@ export interface PromptApiExtractRequest {
 
 export const WEB_PROMPT_API_OCR_SYSTEM_PROMPT = `Transcribe EVERY word from this recipe page verbatim in reading order (title, yield, all ingredients, all directions, and notes). Do NOT summarize, shorten, or omit any text. Output plain text only with no commentary. If the photo shows only a finished dish with no recipe text, output only: ${DISH_PHOTO_MARKER}`;
 
-export const WEB_PROMPT_API_SYSTEM_PROMPT = `Structure the numbered recipe text into Mize mise-en-place JSON:
-{"isRecipe":bool,"name":str,"source":str,"yieldText":str,"difficulty":"easy"|"medium"|"hard","equipment":[str],"groups":[{"title":str,"ingredients":[str],"procedureLineIds":[int],"activeMinutes":int,"inactiveMinutes":int,"restMinutes":int}]}
+export const WEB_PROMPT_API_SYSTEM_PROMPT = `Extract the recipe into Mize mise-en-place JSON:
+{"isRecipe":bool,"name":str,"source":str,"yieldText":str,"difficulty":"easy"|"medium"|"hard","equipment":[str],"groups":[{"title":str,"ingredients":[str],"procedureLines":[str],"activeMinutes":int,"inactiveMinutes":int,"restMinutes":int}]}
 If not a recipe, return {"isRecipe":false,"name":"","source":"","yieldText":"","difficulty":"easy","equipment":[],"groups":[]}.
 Rules:
-- Source lines are prefixed [1], [2], etc. Put the exact 1-based instruction line numbers in procedureLineIds in cooking order. Include EVERY direction line (never skip steps); omit titles, ingredient-only lines, and intro/story prose.
-- Group into 1–5 logical culinary phases (not numbered Step 1/2/3), pairing each distinct ingredient set with all procedureLineIds for that component. Only use ingredients:[] for a standalone break (chilling, final baking, resting).
+- Group into 1–5 logical culinary phases (not numbered Step 1/2/3), pairing each distinct ingredient set with ALL sequential procedureLines for that component. Only use ingredients:[] for a standalone break (chilling, final baking, resting).
+- Do NOT summarize, condense, abbreviate, or omit cooking instructions. Preserve every technique, temperature, time, visual/sensory cue, and make-ahead or storage note faithfully; split long paragraphs into logical sequential lines while keeping the complete directions.
 - Put each ingredient only in the phase where it is first used; split divided ingredients into exact amounts per phase.
 - Set integer activeMinutes, inactiveMinutes, and restMinutes per phase (0 if none), allocating realistic prep time to match stated totals.
 - Start yieldText with a number ("4 servings"). Set source to URL/author/book if stated else "". Normalize equipment to short singular sentence-case names ("Saucepan", "Cast-iron skillet").`;
 
-export function buildPromptApiRecipeSchema(): Record<string, unknown> {
+export function buildPromptApiRecipeSchema(
+  includeDishPhotoIndex: boolean,
+): Record<string, unknown> {
+  const properties: Record<string, unknown> = {
+    isRecipe: { type: 'boolean' },
+    name: { type: 'string' },
+    source: { type: 'string' },
+    yieldText: { type: 'string' },
+    difficulty: { type: 'string', enum: ['easy', 'medium', 'hard'] },
+    equipment: { type: 'array', items: { type: 'string' } },
+    groups: {
+      type: 'array',
+      items: {
+        type: 'object',
+        additionalProperties: false,
+        properties: {
+          title: { type: 'string' },
+          ingredients: { type: 'array', items: { type: 'string' } },
+          procedureLines: { type: 'array', items: { type: 'string' } },
+          activeMinutes: { type: 'integer' },
+          inactiveMinutes: { type: 'integer' },
+          restMinutes: { type: 'integer' },
+        },
+        required: [
+          'title',
+          'ingredients',
+          'procedureLines',
+          'activeMinutes',
+          'inactiveMinutes',
+          'restMinutes',
+        ],
+      },
+    },
+  };
+
+  const required = [
+    'isRecipe',
+    'name',
+    'source',
+    'yieldText',
+    'difficulty',
+    'equipment',
+    'groups',
+  ];
+
+  if (includeDishPhotoIndex) {
+    properties.dishPhotoIndex = { type: 'integer', minimum: -1 };
+    required.push('dishPhotoIndex');
+  }
+
   return {
     type: 'object',
     additionalProperties: false,
-    properties: {
-      isRecipe: { type: 'boolean' },
-      name: { type: 'string' },
-      source: { type: 'string' },
-      yieldText: { type: 'string' },
-      difficulty: { type: 'string', enum: ['easy', 'medium', 'hard'] },
-      equipment: { type: 'array', items: { type: 'string' } },
-      groups: {
-        type: 'array',
-        items: {
-          type: 'object',
-          additionalProperties: false,
-          properties: {
-            title: { type: 'string' },
-            ingredients: { type: 'array', items: { type: 'string' } },
-            procedureLineIds: { type: 'array', items: { type: 'integer' } },
-            activeMinutes: { type: 'integer' },
-            inactiveMinutes: { type: 'integer' },
-            restMinutes: { type: 'integer' },
-          },
-          required: [
-            'title',
-            'ingredients',
-            'procedureLineIds',
-            'activeMinutes',
-            'inactiveMinutes',
-            'restMinutes',
-          ],
-        },
-      },
-    },
-    required: [
-      'isRecipe',
-      'name',
-      'source',
-      'yieldText',
-      'difficulty',
-      'equipment',
-      'groups',
-    ],
+    properties,
+    required,
   };
 }
 
@@ -109,16 +113,18 @@ function formatEquipmentHint(existingEquipment?: string[]): string {
   return `\nExisting cookbook equipment names (reuse exact spellings when applicable): ${existingEquipment.slice(0, 40).join(', ')}`;
 }
 
-function buildNumberedPrompt(
-  lines: readonly string[],
+function buildTextPrompt(
+  text: string,
   existingEquipment: string[] | undefined,
   maxChars: number,
 ): string {
   const budget = Math.max(MIN_TEXT_CHARS, Math.floor(maxChars));
   const hint = formatEquipmentHint(existingEquipment);
-  const prefix = `Structure this recipe:${hint}\n\n`;
+  const prefix = `Extract this recipe:${hint}\n\n`;
   const remaining = Math.max(400, budget - prefix.length);
-  return `${prefix}${buildNumberedSource(lines, remaining)}`;
+  const body =
+    text.length > remaining ? `${text.slice(0, remaining - 1)}…` : text;
+  return `${prefix}${body}`;
 }
 
 function mapPromptApiError(
@@ -174,7 +180,7 @@ async function transcribeScanPages(
           content: [
             {
               type: 'text',
-              value: `Transcribe every word from recipe page ${i + 1} of ${images.length}.`,
+              value: `Transcribe recipe page ${i + 1} of ${images.length}.`,
             },
             { type: 'image', value: images[i] },
           ],
@@ -195,33 +201,21 @@ async function transcribeScanPages(
     if (trimmed) pageTexts.push(trimmed);
   }
 
+  let combinedText = '';
+  for (const page of pageTexts) {
+    if (!combinedText) {
+      combinedText = page;
+    } else if (!/[.!?:)"”’\]]$/.test(combinedText)) {
+      combinedText = `${combinedText} ${page}`;
+    } else {
+      combinedText = `${combinedText}\n\n${page}`;
+    }
+  }
+
   return {
-    combinedText: joinTranscribedPages(pageTexts),
+    combinedText,
     detectedDishPhotoIndex,
   };
-}
-
-function hydrateExtractivePayload(
-  decoded: Record<string, unknown>,
-  sourceLines: readonly string[],
-): string {
-  const rawGroups = Array.isArray(decoded.groups) ? decoded.groups : [];
-  const hydratedGroups = rawGroups.map((group) => {
-    if (typeof group !== 'object' || group === null || Array.isArray(group)) {
-      return group;
-    }
-    const rec = group as Record<string, unknown>;
-    const ids = Array.isArray(rec.procedureLineIds)
-      ? rec.procedureLineIds
-      : [];
-    const procedureLines = expandLineIdsToProcedure(ids, sourceLines);
-    return {
-      ...rec,
-      procedureLines,
-    };
-  });
-
-  return JSON.stringify({ ...decoded, groups: hydratedGroups });
 }
 
 export async function extractRecipeWithPromptApi(
@@ -264,23 +258,15 @@ export async function extractRecipeWithPromptApi(
     req.onStage?.('Preparing recipe…');
   }
 
-  const sourceLines = splitSourceLines(recipeSourceText);
-  if (sourceLines.length === 0) {
-    throw new ImportError(
-      'not_a_recipe',
-      'No recipe found. Try clearer pages or recipe text.',
-    );
-  }
-
-  const schema = buildPromptApiRecipeSchema();
+  const schema = buildPromptApiRecipeSchema(false);
 
   let rawOutput: string;
   try {
     rawOutput = await runStructuredPrompt({
       modality: 'text',
       systemPrompt: WEB_PROMPT_API_SYSTEM_PROMPT,
-      userPrompt: buildNumberedPrompt(
-        sourceLines,
+      userPrompt: buildTextPrompt(
+        recipeSourceText,
         req.existingEquipment,
         DEFAULT_MAX_TEXT_CHARS,
       ),
@@ -289,8 +275,8 @@ export async function extractRecipeWithPromptApi(
       signal: req.signal,
       requireAvailable: true,
       shrinkPrompt: (ratio) =>
-        buildNumberedPrompt(
-          sourceLines,
+        buildTextPrompt(
+          recipeSourceText,
           req.existingEquipment,
           Math.floor(DEFAULT_MAX_TEXT_CHARS * ratio),
         ),
@@ -308,31 +294,21 @@ export async function extractRecipeWithPromptApi(
   }
 
   if (
-    typeof decoded !== 'object' ||
-    decoded === null ||
-    Array.isArray(decoded)
+    typeof decoded === 'object' &&
+    decoded !== null &&
+    (decoded as Record<string, unknown>).isRecipe === false
   ) {
-    throw new ImportError('invalid_response', 'Could not read a valid recipe.');
-  }
-
-  const record = decoded as Record<string, unknown>;
-  if (record.isRecipe === false) {
     throw new ImportError(
       'not_a_recipe',
       'No recipe found. Try clearer pages or recipe text.',
     );
   }
 
-  const recipe = parseStructuredRecipe(
-    hydrateExtractivePayload(record, sourceLines),
-  );
+  const recipe = parseStructuredRecipe(cleanJson);
   if (!recipe) {
     throw new ImportError('invalid_response', 'Could not read a valid recipe.');
   }
-  if (
-    detectedDishPhotoIndex !== undefined &&
-    recipe.dishPhotoIndex === undefined
-  ) {
+  if (detectedDishPhotoIndex !== undefined && recipe.dishPhotoIndex === undefined) {
     recipe.dishPhotoIndex = detectedDishPhotoIndex;
   }
   return recipe;

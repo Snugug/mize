@@ -9,19 +9,7 @@ import {
   extractRecipeWithPromptApi,
 } from '$lib/import/prompt-api-import';
 
-const SAMPLE_RECIPE_TEXT = [
-  'Brown Butter Sage Gnocchi',
-  'Serves 4',
-  '',
-  '1 lb potato gnocchi',
-  '4 tbsp butter',
-  '12 sage leaves',
-  '',
-  'Boil salted water and cook gnocchi 2 minutes until floating.',
-  'Brown butter with sage 3 minutes until nutty and crisp, then toss gnocchi to coat.',
-].join('\n');
-
-const SAMPLE_EXTRACTIVE_JSON = JSON.stringify({
+const SAMPLE_RECIPE_JSON = JSON.stringify({
   isRecipe: true,
   name: 'Brown Butter Sage Gnocchi',
   source: '',
@@ -32,7 +20,10 @@ const SAMPLE_EXTRACTIVE_JSON = JSON.stringify({
     {
       title: 'Boil & Sear',
       ingredients: ['1 lb potato gnocchi', '4 tbsp butter', '12 sage leaves'],
-      procedureLineIds: [6, 7],
+      procedureLines: [
+        'Boil gnocchi 2 minutes until floating.',
+        'Brown butter with sage 3 minutes and toss gnocchi.',
+      ],
       activeMinutes: 8,
       inactiveMinutes: 2,
       restMinutes: 0,
@@ -41,20 +32,24 @@ const SAMPLE_EXTRACTIVE_JSON = JSON.stringify({
 });
 
 describe('buildPromptApiRecipeSchema', () => {
-  it('uses standard JSON Schema with integer procedureLineIds and no propertyOrdering or minItems', () => {
-    const schema = buildPromptApiRecipeSchema();
-    expect(JSON.stringify(schema)).not.toContain('propertyOrdering');
-    expect(schema.additionalProperties).toBe(false);
-    const props = schema.properties as Record<string, Record<string, unknown>>;
-    expect(props.dishPhotoIndex).toBeUndefined();
-    expect(props.groups.minItems).toBeUndefined();
-    const groupProps = (
-      props.groups.items as Record<string, Record<string, Record<string, unknown>>>
-    ).properties;
-    expect(groupProps.procedureLineIds).toEqual({
-      type: 'array',
-      items: { type: 'integer' },
-    });
+  it('uses standard JSON Schema without propertyOrdering or minItems and conditionally includes dishPhotoIndex with minimum -1', () => {
+    const textSchema = buildPromptApiRecipeSchema(false);
+    expect(JSON.stringify(textSchema)).not.toContain('propertyOrdering');
+    expect(textSchema.additionalProperties).toBe(false);
+    const textProps = textSchema.properties as Record<
+      string,
+      Record<string, unknown>
+    >;
+    expect(textProps.dishPhotoIndex).toBeUndefined();
+    expect(textProps.groups.minItems).toBeUndefined();
+
+    const scanSchema = buildPromptApiRecipeSchema(true);
+    const scanProps = scanSchema.properties as Record<
+      string,
+      Record<string, unknown>
+    >;
+    expect(scanProps.dishPhotoIndex).toEqual({ type: 'integer', minimum: -1 });
+    expect(scanSchema.required).toContain('dishPhotoIndex');
   });
 });
 
@@ -81,13 +76,13 @@ describe('extractRecipeWithPromptApi', () => {
     expect(create).not.toHaveBeenCalled();
   });
 
-  it('extracts pasted text offline with numbered lines, verbatim procedure stitching, equipment hint, and context shrinking', async () => {
+  it('extracts pasted text offline with existingEquipment hint, fence stripping, and context shrinking', async () => {
     vi.stubGlobal('navigator', { onLine: false });
 
     const destroy = vi.fn();
     const prompt = vi
       .fn()
-      .mockResolvedValue(`\`\`\`json\n${SAMPLE_EXTRACTIVE_JSON}\n\`\`\``);
+      .mockResolvedValue(`\`\`\`json\n${SAMPLE_RECIPE_JSON}\n\`\`\``);
     const measureContextUsage = vi
       .fn()
       .mockResolvedValueOnce(5000)
@@ -107,46 +102,38 @@ describe('extractRecipeWithPromptApi', () => {
 
     const equipment = Array.from({ length: 50 }, (_, i) => `Tool ${i}`);
     const result = await extractRecipeWithPromptApi({
-      text: `${SAMPLE_RECIPE_TEXT}\n\n${'Extra background story note. '.repeat(200)}`,
+      text: 'Brown butter sage gnocchi recipe. '.repeat(250),
       existingEquipment: equipment,
     });
 
     expect(result.name).toBe('Brown Butter Sage Gnocchi');
     expect(result.groups).toHaveLength(1);
-    expect(result.groups[0].procedureLines).toEqual([
-      'Boil salted water and cook gnocchi 2 minutes until floating.',
-      'Brown butter with sage 3 minutes until nutty and crisp, then toss gnocchi to coat.',
-    ]);
     const promptText = prompt.mock.calls[0][0] as string;
-    expect(promptText).toContain('[1] Brown Butter Sage Gnocchi');
-    expect(promptText).toContain('[6] Boil salted water');
     expect(promptText).toContain('Tool 39');
     expect(promptText).not.toContain('Tool 40');
     expect(measureContextUsage).toHaveBeenCalledTimes(2);
     expect(destroy).toHaveBeenCalledTimes(1);
   });
 
-  it('uses two-step Prompt API for scan: unconstrained per-page OCR then extractive line-ID structuring with [DISH_PHOTO] detection', async () => {
+  it('uses two-step Prompt API for scan: unconstrained per-page OCR then structured text extraction with stage labels and [DISH_PHOTO] detection', async () => {
     const page0 = new Blob(['page0'], { type: 'image/jpeg' });
     const page1 = new Blob(['page1'], { type: 'image/jpeg' });
 
     const multimodalPrompt = vi
       .fn()
-      .mockResolvedValueOnce(SAMPLE_RECIPE_TEXT)
+      .mockResolvedValueOnce('Brown Butter Sage Gnocchi\n1 lb potato gnocchi\nBoil 2 min.')
       .mockResolvedValueOnce('[DISH_PHOTO]');
-    const textPrompt = vi.fn().mockResolvedValue(SAMPLE_EXTRACTIVE_JSON);
+    const textPrompt = vi.fn().mockResolvedValue(SAMPLE_RECIPE_JSON);
 
-    const create = vi
-      .fn()
-      .mockImplementation(async (opts?: LanguageModelCreateOptions) => {
-        const isMultimodal = Boolean(
-          opts?.expectedInputs?.some((i) => i.type === 'image'),
-        );
-        return {
-          prompt: isMultimodal ? multimodalPrompt : textPrompt,
-          destroy: vi.fn(),
-        };
-      });
+    const create = vi.fn().mockImplementation(async (opts?: LanguageModelCreateOptions) => {
+      const isMultimodal = Boolean(
+        opts?.expectedInputs?.some((i) => i.type === 'image'),
+      );
+      return {
+        prompt: isMultimodal ? multimodalPrompt : textPrompt,
+        destroy: vi.fn(),
+      };
+    });
 
     globalThis.LanguageModel = {
       availability: vi.fn().mockResolvedValue('available'),
@@ -165,24 +152,26 @@ describe('extractRecipeWithPromptApi', () => {
       'Preparing recipe…',
     ]);
     expect(multimodalPrompt).toHaveBeenCalledTimes(2);
+    // Step 1 OCR calls NEVER pass responseConstraint
     expect(
       'responseConstraint' in
         ((multimodalPrompt.mock.calls[0][1] as Record<string, unknown>) ?? {}),
     ).toBe(false);
+    const firstMsg = multimodalPrompt.mock.calls[0][0] as LanguageModelMessage[];
+    expect(firstMsg[0].content).toEqual(
+      expect.arrayContaining([{ type: 'image', value: page0 }]),
+    );
 
+    // Step 2 receives transcribed text (excluding [DISH_PHOTO]) and enforces schema with omitResponseConstraintInput
     expect(textPrompt).toHaveBeenCalledTimes(1);
-    expect(textPrompt.mock.calls[0][0]).toContain('[1] Brown Butter Sage Gnocchi');
+    expect(textPrompt.mock.calls[0][0]).toContain('Brown Butter Sage Gnocchi');
     const step2Opts = textPrompt.mock.calls[0][1] as LanguageModelPromptOptions;
     expect(step2Opts.omitResponseConstraintInput).toBe(true);
     expect(res.name).toBe('Brown Butter Sage Gnocchi');
-    expect(res.groups[0].procedureLines).toEqual([
-      'Boil salted water and cook gnocchi 2 minutes until floating.',
-      'Brown butter with sage 3 minutes until nutty and crisp, then toss gnocchi to coat.',
-    ]);
     expect(res.dishPhotoIndex).toBe(1);
   });
 
-  it('maps isRecipe:false, invalid JSON, out-of-range line IDs, quota, unavailable, abort, and rethrows PromptApiModelNotReadyError', async () => {
+  it('maps isRecipe:false, invalid JSON, quota, unavailable, abort, and rethrows PromptApiModelNotReadyError', async () => {
     const makeLm = (
       availability: LanguageModelAvailability,
       promptImpl: () => Promise<string>,
@@ -221,31 +210,6 @@ describe('extractRecipeWithPromptApi', () => {
       message: 'Could not read a valid recipe.',
     });
 
-    // Out-of-range procedureLineIds with no ingredients -> invalid_response
-    makeLm('available', async () =>
-      JSON.stringify({
-        isRecipe: true,
-        name: 'Broken',
-        source: '',
-        yieldText: '2 servings',
-        difficulty: 'easy',
-        equipment: [],
-        groups: [
-          {
-            title: 'Cook',
-            ingredients: [],
-            procedureLineIds: [999],
-            activeMinutes: 0,
-            inactiveMinutes: 0,
-            restMinutes: 0,
-          },
-        ],
-      }),
-    );
-    await expect(
-      extractRecipeWithPromptApi({ text: 'Single line recipe.' }),
-    ).rejects.toMatchObject({ code: 'invalid_response' });
-
     // QuotaExceededError (text vs scan)
     makeLm('available', async () => {
       throw new DOMException('Over quota', 'QuotaExceededError');
@@ -266,7 +230,7 @@ describe('extractRecipeWithPromptApi', () => {
     });
 
     // Unavailable
-    makeLm('unavailable', async () => SAMPLE_EXTRACTIVE_JSON);
+    makeLm('unavailable', async () => SAMPLE_RECIPE_JSON);
     await expect(
       extractRecipeWithPromptApi({ text: 'Pasta' }),
     ).rejects.toMatchObject({
@@ -275,7 +239,7 @@ describe('extractRecipeWithPromptApi', () => {
     });
 
     // Model evicted mid-session -> rethrows PromptApiModelNotReadyError untouched
-    makeLm('downloadable', async () => SAMPLE_EXTRACTIVE_JSON);
+    makeLm('downloadable', async () => SAMPLE_RECIPE_JSON);
     await expect(
       extractRecipeWithPromptApi({ text: 'Pasta' }),
     ).rejects.toBeInstanceOf(PromptApiModelNotReadyError);
@@ -283,7 +247,7 @@ describe('extractRecipeWithPromptApi', () => {
     // AbortError
     const ac = new AbortController();
     ac.abort();
-    makeLm('available', async () => SAMPLE_EXTRACTIVE_JSON);
+    makeLm('available', async () => SAMPLE_RECIPE_JSON);
     const err = await extractRecipeWithPromptApi({
       text: 'Pasta',
       signal: ac.signal,

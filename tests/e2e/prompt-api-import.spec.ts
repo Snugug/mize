@@ -7,6 +7,7 @@ const SAMPLE_PROMPT_API_RECIPE = {
   yieldText: '4 servings',
   difficulty: 'easy',
   equipment: ['Baking sheet', 'Mixing bowl'],
+  dishPhotoIndex: -1,
   groups: [
     {
       title: 'Glaze & Roast',
@@ -16,7 +17,10 @@ const SAMPLE_PROMPT_API_RECIPE = {
         '1 tbsp mirin',
         '1 tsp sesame oil',
       ],
-      procedureLineIds: [2],
+      procedureLines: [
+        'Whisk miso, mirin, and sesame oil together.',
+        'Brush glaze onto salmon and roast at 425°F for 12 minutes.',
+      ],
       activeMinutes: 8,
       inactiveMinutes: 12,
       restMinutes: 2,
@@ -168,9 +172,7 @@ test('available Prompt API enables offline Text and multimodal Scan without an A
   await expect(dialog.getByLabel('Recipe text')).toBeVisible();
   await dialog
     .getByLabel('Recipe text')
-    .fill(
-      'Sheet Pan Miso Salmon\nWhisk miso, mirin, and sesame oil, brush onto salmon, and roast at 425°F for 12 minutes.',
-    );
+    .fill('Sheet Pan Miso Salmon: 4 fillets, 2 tbsp miso. Roast 12 min.');
   await dialog.getByRole('button', { name: 'Import', exact: true }).click();
   await expect(dialog).toBeHidden();
   await context.setOffline(false);
