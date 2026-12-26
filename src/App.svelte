@@ -102,6 +102,13 @@
       />
     {/if}
   </main>
+
+  <footer class="site-footer">
+    <nav class="footer-nav" aria-label="About and legal">
+      <a href="/about">About Mize</a>
+      <a href="/privacy">Privacy Policy</a>
+    </nav>
+  </footer>
 </div>
 
 <SyncDialog open={syncOpen} initialCode={deepLinkCode} onClose={closeSync} />
@@ -126,15 +133,46 @@
 
   .app-shell {
     min-block-size: 100dvh;
+    display: flex;
+    flex-direction: column;
     padding-inline-start: var(--spine-width);
     background: var(--bg);
   }
 
   .main-shell {
+    flex: 1 0 auto;
     inline-size: 100%;
     max-inline-size: 74rem;
     margin-inline: auto;
     padding: var(--space-5) clamp(1rem, 3vw, 2.5rem) var(--space-6);
+  }
+
+  .site-footer {
+    inline-size: 100%;
+    max-inline-size: 74rem;
+    margin-inline: auto;
+    padding: 0 clamp(1rem, 3vw, 2.5rem) var(--space-5);
+  }
+
+  .footer-nav {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.4rem 1.25rem;
+    padding-block-start: var(--space-3);
+    border-block-start: 1px solid var(--border);
+    font-size: 0.85rem;
+  }
+
+  .footer-nav a {
+    color: var(--ink-muted);
+    text-decoration: none;
+    padding-block: 0.25rem;
+  }
+
+  .footer-nav a:hover {
+    color: var(--accent);
+    text-decoration: underline;
   }
 
   @media (max-width: 820px) {
@@ -146,6 +184,10 @@
       padding: calc(var(--mobile-nav-height) + var(--space-4))
         var(--space-3)
         var(--space-5);
+    }
+
+    .site-footer {
+      padding: 0 var(--space-3) var(--space-5);
     }
 
     .app-shell:has(:global(.update-prompt:popover-open)) .main-shell {

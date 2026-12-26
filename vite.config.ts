@@ -15,6 +15,15 @@ export default defineConfig({
   worker: {
     format: 'es',
   },
+  build: {
+    rollupOptions: {
+      input: {
+        main: path.resolve('index.html'),
+        about: path.resolve('about.html'),
+        privacy: path.resolve('privacy.html'),
+      },
+    },
+  },
   plugins: [
     svelte(),
     VitePWA({
@@ -54,6 +63,7 @@ export default defineConfig({
         globPatterns: ['**/*.{js,css,html,svg,png,ico,webmanifest,woff2}'],
         globIgnores: ['og-image.png'],
         navigateFallback: '/index.html',
+        navigateFallbackDenylist: [/^\/(?:about|privacy)(?:\/|\.html)?$/],
         cleanupOutdatedCaches: true,
         runtimeCaching: [
           {

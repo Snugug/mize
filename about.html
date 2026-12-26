@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta
+      name="description"
+      content="How Mize organizes recipes by step, handles sub-recipes, meals, and groceries, and builds a prep schedule."
+    />
+    <meta name="theme-color" content="#24150b" />
+    <link rel="icon" href="/icons/icon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
+    <link rel="preconnect" href="https://use.typekit.net" crossorigin />
+    <link rel="preconnect" href="https://p.typekit.net" crossorigin />
+    <link rel="stylesheet" href="https://use.typekit.net/dlq0wem.css" />
+    <link rel="stylesheet" href="/src/styles/static-page.css" />
+    <title>About Mize</title>
+  </head>
+  <body>
+    <a href="#main-content" class="skip-link">Skip to content</a>
+
+    <header class="page-header on-dark">
+      <div class="header-inner">
+        <a href="/" class="brand" aria-label="Back to Mize">
+          <span class="brand-word">Mize</span>
+        </a>
+        <a href="/" class="back-link">Open Cookbook</a>
+      </div>
+      <div class="header-tri-stripe" aria-hidden="true">
+        <span class="s1"></span>
+        <span class="s2"></span>
+        <span class="s3"></span>
+      </div>
+    </header>
+
+    <main id="main-content" class="page-main">
+      <article class="doc-card">
+        <div class="card-tri-stripe" aria-hidden="true">
+          <span class="s1"></span>
+          <span class="s2"></span>
+          <span class="s3"></span>
+        </div>
+
+        <div class="doc-body">
+          <header class="doc-head">
+            <h1>About Mize</h1>
+            <p class="lede">
+              Mize is an offline cookbook and meal planner designed around how
+              cooking actually happens at the counter. Everything lives on your
+              device, with no accounts or subscriptions.
+            </p>
+          </header>
+
+          <section aria-labelledby="sec-steps">
+            <h2 id="sec-steps">Why steps pair ingredients with procedures</h2>
+            <p>
+              Most recipe apps put one long ingredient list at the top and one
+              block of directions at the bottom. Halfway through cooking, your
+              hands are wet and you are scrolling back and forth to figure out
+              how much butter goes into the dough versus the glaze, or which
+              spices were divided.
+            </p>
+            <p>
+              Mize splits a recipe into steps, each with its own ingredients,
+              procedure lines, and active, inactive, and rest times side by
+              side. You see what belongs to the phase in front of you, check
+              off ingredients and directions as you work, and scale quantities
+              up or down without losing track of where anything goes. Steps can
+              also be marked optional when a garnish or side component can be
+              skipped.
+            </p>
+          </section>
+
+          <section aria-labelledby="sec-subrecipes">
+            <h2 id="sec-subrecipes">Sub-recipes and variants</h2>
+            <p>
+              Real cookbooks reuse components. A single pie crust, pizza dough,
+              pickled red onion, or pan sauce shows up in half a dozen dishes.
+              Copying those ingredients into every recipe means fixing a typo or
+              tweaking a ratio in six places.
+            </p>
+            <p>
+              In Mize, any step can reference another recipe in your cookbook as
+              a sub-recipe, scaled to whatever batch size the parent dish needs.
+              When you cook, shop, or plan a meal, Mize expands the sub-recipe
+              inline, scales its ingredients automatically, combines its
+              equipment, and includes its steps in your prep plan. Recipes can
+              also hold named variants (for example, a gluten-free or half-spice
+              version) that override or skip individual steps while sharing the
+              rest of the base recipe.
+            </p>
+          </section>
+
+          <section aria-labelledby="sec-meals">
+            <h2 id="sec-meals">Meals</h2>
+            <p>
+              Cooking for more than one course means juggling separate dishes
+              that need to land on the table together. A meal in Mize groups
+              any number of recipes under a single serving date and time, with
+              independent scaling and optional-step toggles for each dish.
+            </p>
+            <p>
+              Inside a meal, you can switch between cooking individual recipes,
+              shopping from a combined ingredient list for the whole menu, or
+              working through a single prep schedule across every dish.
+            </p>
+          </section>
+
+          <section aria-labelledby="sec-groceries">
+            <h2 id="sec-groceries">Groceries</h2>
+            <p>
+              Because ingredients are parsed into quantities, units, and names,
+              Mize merges duplicate items across recipes, sub-recipes, and meals.
+              If a tart crust calls for 1 1/2 cups of flour and a crumb topping
+              calls for 1/2 cup, your grocery list shows 2 cups total, adjusted
+              for whatever batch scale you picked.
+            </p>
+            <p>
+              You can toggle entire meals or standalone recipes into the main
+              grocery list, add extra household items alongside them, and check
+              things off from either the grocery view or an individual recipe's
+              shop tab while keeping both views in sync.
+            </p>
+          </section>
+
+          <section aria-labelledby="sec-prep">
+            <h2 id="sec-prep">How prep steps work</h2>
+            <p>
+              When you open the Prep tab of a meal, Mize builds a deterministic
+              schedule from the steps already written in your recipes. There is
+              no hidden AI guessing your dinner timeline; every placement comes
+              from the times, equipment, and cues in the recipe text.
+            </p>
+            <p>
+              First, Mize reads each step's active, inactive, and rest times,
+              scans for oven temperatures and equipment (oven, broiler,
+              stovetop, grill, stand mixer, slow cooker, or pressure cooker),
+              and checks for timing cues such as overnight chills, marinades,
+              explicit make-ahead notes ("up to 2 days ahead"), or dishes that
+              need to be served immediately.
+            </p>
+            <p>
+              Next, it assigns steps across days working backward from your
+              serving date, up to five days ahead. Steps with required long
+              waits or overnight chills move earlier along with any prerequisite
+              steps in the same recipe, and make-ahead components like doughs,
+              crusts, or dressings spread across earlier days to keep serving
+              day manageable. Sub-recipe steps are anchored so they finish
+              before the earliest parent step that uses them.
+            </p>
+            <p>
+              On serving day itself, Mize works backward from your target
+              serving time. It checks oven usage across all dishes: two steps
+              within 25°F can share an oven, while incompatible temperatures or
+              broiler steps are staggered with a 10-minute switchover buffer,
+              keeping "serve immediately" dishes closest to mealtime. It then
+              serializes overlapping hands-on work for one cook while letting
+              passive baking, simmering, and resting windows run in parallel.
+              You can pin any step to a different day or time, and the rest of
+              the schedule adjusts around your choice.
+            </p>
+          </section>
+
+          <section aria-labelledby="sec-local">
+            <h2 id="sec-local">Offline-first and private</h2>
+            <p>
+              Your cookbook is stored locally in your browser so it opens fast
+              in the kitchen even without a signal. When you want recipes on
+              another device, Sync connects your browsers directly over an
+              encrypted peer-to-peer link, and you can always export individual
+              <code>.mizerecipe</code> files or a full <code>.recipebook</code>
+              backup. Read the <a href="/privacy">Privacy Policy</a> for the
+              full details.
+            </p>
+          </section>
+        </div>
+      </article>
+    </main>
+
+    <footer class="page-footer">
+      <nav class="footer-nav" aria-label="Site">
+        <a href="/">Cookbook</a>
+        <a href="/about" aria-current="page">About Mize</a>
+        <a href="/privacy">Privacy Policy</a>
+      </nav>
+    </footer>
+  </body>
+</html>

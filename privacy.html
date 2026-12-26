@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta
+      name="description"
+      content="Privacy policy for the Mize web app and Chrome extension."
+    />
+    <meta name="theme-color" content="#24150b" />
+    <link rel="icon" href="/icons/icon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
+    <link rel="preconnect" href="https://use.typekit.net" crossorigin />
+    <link rel="preconnect" href="https://p.typekit.net" crossorigin />
+    <link rel="stylesheet" href="https://use.typekit.net/dlq0wem.css" />
+    <link rel="stylesheet" href="/src/styles/static-page.css" />
+    <title>Privacy Policy — Mize</title>
+  </head>
+  <body>
+    <a href="#main-content" class="skip-link">Skip to content</a>
+
+    <header class="page-header on-dark">
+      <div class="header-inner">
+        <a href="/" class="brand" aria-label="Back to Mize">
+          <span class="brand-word">Mize</span>
+        </a>
+        <a href="/" class="back-link">Open Cookbook</a>
+      </div>
+      <div class="header-tri-stripe" aria-hidden="true">
+        <span class="s1"></span>
+        <span class="s2"></span>
+        <span class="s3"></span>
+      </div>
+    </header>
+
+    <main id="main-content" class="page-main">
+      <article class="doc-card">
+        <div class="card-tri-stripe" aria-hidden="true">
+          <span class="s1"></span>
+          <span class="s2"></span>
+          <span class="s3"></span>
+        </div>
+
+        <div class="doc-body">
+          <header class="doc-head">
+            <h1>Privacy Policy</h1>
+            <p class="updated">Last updated December 25, 2026</p>
+            <p class="lede">
+              Mize is a local-first cookbook web app (<a href="https://mize.place">mize.place</a>)
+              and companion Chrome extension. Mize has no user accounts,
+              analytics, tracking cookies, or cloud cookbook database.
+            </p>
+          </header>
+
+          <section aria-labelledby="sec-webapp">
+            <h2 id="sec-webapp">Mize web app</h2>
+            <p>
+              Your recipes, meal plans, grocery lists, dish photos, and drafts
+              are stored locally in your browser's IndexedDB. Nothing is
+              uploaded to a Mize server. Exporting a <code>.recipebook</code>
+              backup or a <code>.mizerecipe</code> file happens entirely in your
+              browser.
+            </p>
+            <p>
+              If you use the optional AI recipe import (from a link, photo scan,
+              or pasted text), you provide your own Google Gemini API key. That
+              key is stored locally on your device (encrypted in IndexedDB, or
+              kept in memory for the current session only) and sent directly
+              from your browser to
+              <a
+                href="https://ai.google.dev/gemini-api/terms"
+                rel="noopener noreferrer"
+              >Google's Gemini API</a>
+              along with the recipe link, photo, or text you submit. Mize never
+              sees or proxies your key or import content.
+            </p>
+          </section>
+
+          <section aria-labelledby="sec-extension">
+            <h2 id="sec-extension">Mize Chrome extension</h2>
+            <p>
+              The extension reads the active <code>http</code> or
+              <code>https</code> tab only when you click
+              <strong>Download Recipe</strong> in Chrome's side panel. It reads
+              structured recipe metadata (JSON-LD and Microdata), visible recipe
+              text, and candidate dish image URLs from that tab.
+            </p>
+            <p>
+              Recipe parsing runs locally on your device using Chrome's built-in
+              Prompt API (<code>LanguageModel</code>). Recipe text is never sent
+              to Mize servers or third-party AI APIs. When you pick a dish
+              photo, the extension fetches that image directly from its source
+              URL without cookies or credentials
+              (<code>credentials: 'omit'</code>) so it can be compressed and
+              bundled into your recipe.
+            </p>
+            <p>
+              The extension uses no <code>chrome.storage</code>, cookies, or
+              tracking identifiers. Your active draft exists only in memory
+              while the side panel is open and is discarded when you close the
+              panel or download another recipe.
+            </p>
+          </section>
+
+          <section aria-labelledby="sec-sync">
+            <h2 id="sec-sync">Peer-to-peer Sync</h2>
+            <p>
+              When you start <strong>Sync</strong> in either the web app or the
+              Chrome extension, your devices connect directly over an encrypted
+              WebRTC peer-to-peer channel using a one-time pairing code and
+              DTLS-bound verification.
+            </p>
+            <p>
+              <a
+                href="https://www.metered.ca/privacy-policy/"
+                rel="noopener noreferrer"
+              >Metered</a>
+              handles ephemeral WebRTC signaling and STUN/TURN relay negotiation
+              so your devices can find each other across networks. Recipe data
+              is transferred peer-to-peer and is never stored on a server.
+            </p>
+          </section>
+
+          <section aria-labelledby="sec-third-party">
+            <h2 id="sec-third-party">Hosting, fonts, and third parties</h2>
+            <p>
+              Both the web app and the extension load typography stylesheets
+              from
+              <a
+                href="https://www.adobe.com/privacy/policies/adobe-fonts.html"
+                rel="noopener noreferrer"
+              >Adobe Fonts</a>
+              (<code>use.typekit.net</code> and <code>p.typekit.net</code>).
+            </p>
+            <p>
+              The static web app is hosted on
+              <a
+                href="https://firebase.google.com/support/privacy"
+                rel="noopener noreferrer"
+              >Firebase Hosting</a>, which may process standard HTTP request
+              metadata (such as IP address and user agent) to serve static
+              files.
+            </p>
+            <p>
+              We do not sell, rent, or transfer user data to third parties for
+              advertising, profiling, creditworthiness, or any purpose unrelated
+              to Mize's core functionality.
+            </p>
+          </section>
+
+          <section aria-labelledby="sec-retention">
+            <h2 id="sec-retention">Retention, deletion, and updates</h2>
+            <p>
+              Because Mize stores no user data on our servers, you can export or
+              delete recipes inside the app, clear site data in your browser
+              settings to remove local IndexedDB storage, or close and uninstall
+              the Chrome extension at any time. If these practices change, this
+              page will be updated with a new revision date.
+            </p>
+          </section>
+
+          <section aria-labelledby="sec-contact">
+            <h2 id="sec-contact">Contact</h2>
+            <p>
+              For privacy questions or requests, email
+              <code>sam [at] snug [dot] ug</code> or open an issue at
+              <a
+                href="https://github.com/Snugug/mize/issues"
+                rel="noopener noreferrer"
+              >github.com/Snugug/mize/issues</a>.
+            </p>
+          </section>
+        </div>
+      </article>
+    </main>
+
+    <footer class="page-footer">
+      <nav class="footer-nav" aria-label="Site">
+        <a href="/">Cookbook</a>
+        <a href="/about">About Mize</a>
+        <a href="/privacy" aria-current="page">Privacy Policy</a>
+      </nav>
+    </footer>
+  </body>
+</html>

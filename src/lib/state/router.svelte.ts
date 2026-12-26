@@ -54,6 +54,7 @@ export function initRouter(): () => void {
     }
     const dest = new URL(event.destination.url);
     if (dest.origin !== window.location.origin) return;
+    if (/^\/(?:about|privacy)(?:\/|\.html)?$/i.test(dest.pathname)) return;
 
     event.intercept({
       handler() {
