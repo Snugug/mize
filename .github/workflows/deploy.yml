@@ -1,0 +1,244 @@
+name: Deploy
+
+on:
+  workflow_run:
+    workflows: ['CI']
+    types: [completed]
+    branches:
+      - main
+  workflow_dispatch:
+    inputs:
+      ci_run_id:
+        description: 'CI run ID to deploy artifacts from (leave blank for latest successful CI run on main)'
+        type: string
+        required: false
+        default: ''
+      target:
+        description: 'Deployment target'
+        type: choice
+        default: all
+        options:
+          - all
+          - firebase
+          - chrome-web-store
+      upload_only:
+        description: 'Chrome Web Store: upload draft without submitting for review'
+        type: boolean
+        default: false
+      publish_type:
+        description: 'Chrome Web Store publish mode'
+        type: choice
+        default: DEFAULT_PUBLISH
+        options:
+          - DEFAULT_PUBLISH
+          - STAGED_PUBLISH
+      force:
+        description: 'Chrome Web Store: skip remote version check and attempt upload anyway'
+        type: boolean
+        default: false
+
+permissions:
+  actions: read
+  contents: read
+
+concurrency:
+  group: deploy-main
+  cancel-in-progress: false
+
+jobs:
+  resolve:
+    name: Resolve CI Build
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (
+        github.event.workflow_run.conclusion == 'success' &&
+        github.event.workflow_run.event == 'push' &&
+        github.event.workflow_run.head_branch == 'main' &&
+        github.event.workflow_run.head_repository.full_name == github.repository
+      )
+    runs-on: ubuntu-latest
+    outputs:
+      run_id: ${{ steps.ci.outputs.run_id }}
+      head_sha: ${{ steps.ci.outputs.head_sha }}
+      deploy_firebase: ${{ steps.ci.outputs.deploy_firebase }}
+      deploy_cws: ${{ steps.ci.outputs.deploy_cws }}
+      is_manual: ${{ steps.ci.outputs.is_manual }}
+    steps:
+      - name: Resolve passing CI run
+        id: ci
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          EVENT_NAME: ${{ github.event_name }}
+          WORKFLOW_RUN_ID: ${{ github.event.workflow_run.id || '' }}
+          WORKFLOW_RUN_SHA: ${{ github.event.workflow_run.head_sha || '' }}
+          INPUT_CI_RUN_ID: ${{ inputs.ci_run_id || '' }}
+          INPUT_TARGET: ${{ inputs.target || 'all' }}
+        run: |
+          if [ "${EVENT_NAME}" = "workflow_run" ]; then
+            RUN_ID="${WORKFLOW_RUN_ID}"
+            HEAD_SHA="${WORKFLOW_RUN_SHA}"
+          elif [ -n "${INPUT_CI_RUN_ID}" ]; then
+            if ! [[ "${INPUT_CI_RUN_ID}" =~ ^[0-9]+$ ]]; then
+              echo "::error::ci_run_id must be a numeric GitHub Actions run ID."
+              exit 1
+            fi
+            RUN_JSON=$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${INPUT_CI_RUN_ID}")
+            RUN_PATH=$(jq -r '.path // ""' <<< "${RUN_JSON}")
+            RUN_CONCLUSION=$(jq -r '.conclusion // ""' <<< "${RUN_JSON}")
+            if [ "${RUN_PATH}" != ".github/workflows/ci.yml" ]; then
+              echo "::error::Run ${INPUT_CI_RUN_ID} belongs to '${RUN_PATH}', expected '.github/workflows/ci.yml'."
+              exit 1
+            fi
+            if [ "${RUN_CONCLUSION}" != "success" ]; then
+              echo "::error::CI run ${INPUT_CI_RUN_ID} did not succeed (conclusion: '${RUN_CONCLUSION}')."
+              exit 1
+            fi
+            RUN_ID="${INPUT_CI_RUN_ID}"
+            HEAD_SHA=$(jq -r '.head_sha // ""' <<< "${RUN_JSON}")
+          else
+            RUN_JSON=$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/ci.yml/runs?branch=main&status=success&per_page=1" --jq '.workflow_runs[0] // empty')
+            if [ -z "${RUN_JSON}" ]; then
+              echo "::error::No successful CI workflow runs found on main."
+              exit 1
+            fi
+            RUN_ID=$(jq -r '.id // ""' <<< "${RUN_JSON}")
+            HEAD_SHA=$(jq -r '.head_sha // ""' <<< "${RUN_JSON}")
+          fi
+
+          if [ -z "${RUN_ID}" ] || [ -z "${HEAD_SHA}" ]; then
+            echo "::error::Could not resolve CI run ID or commit SHA."
+            exit 1
+          fi
+
+          IS_MANUAL="false"
+          DEPLOY_FIREBASE="true"
+          DEPLOY_CWS="true"
+          if [ "${EVENT_NAME}" = "workflow_dispatch" ]; then
+            IS_MANUAL="true"
+            if [ "${INPUT_TARGET}" = "firebase" ]; then
+              DEPLOY_CWS="false"
+            elif [ "${INPUT_TARGET}" = "chrome-web-store" ]; then
+              DEPLOY_FIREBASE="false"
+            fi
+          fi
+
+          {
+            echo "run_id=${RUN_ID}"
+            echo "head_sha=${HEAD_SHA}"
+            echo "deploy_firebase=${DEPLOY_FIREBASE}"
+            echo "deploy_cws=${DEPLOY_CWS}"
+            echo "is_manual=${IS_MANUAL}"
+          } >> "$GITHUB_OUTPUT"
+
+          {
+            echo "### Deploying Artifacts from CI"
+            echo ""
+            echo "- **CI Run:** [#${RUN_ID}](${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${RUN_ID})"
+            echo "- **Commit:** \`${HEAD_SHA}\`"
+            echo "- **Firebase Hosting:** \`${DEPLOY_FIREBASE}\`"
+            echo "- **Chrome Web Store:** \`${DEPLOY_CWS}\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  deploy_firebase:
+    name: Deploy to Firebase Hosting
+    needs: resolve
+    if: ${{ needs.resolve.outputs.deploy_firebase == 'true' }}
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.resolve.outputs.head_sha }}
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: web-dist
+          path: dist
+          run-id: ${{ needs.resolve.outputs.run_id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - uses: FirebaseExtended/action-hosting-deploy@v0
+        with:
+          repoToken: ${{ secrets.GITHUB_TOKEN }}
+          firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_MIZE_EN_PLACE }}
+          channelId: live
+          projectId: mize-en-place
+
+  deploy_chrome_web_store:
+    name: Deploy to Chrome Web Store
+    needs: resolve
+    if: ${{ needs.resolve.outputs.deploy_cws == 'true' }}
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.resolve.outputs.head_sha }}
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: chrome-extension
+          path: .
+          run-id: ${{ needs.resolve.outputs.run_id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Read extension artifact metadata
+        id: ext
+        env:
+          IS_MANUAL: ${{ needs.resolve.outputs.is_manual }}
+        run: |
+          node --input-type=module -e '
+            import fs from "node:fs";
+            const meta = JSON.parse(fs.readFileSync("extension-metadata.json", "utf8"));
+            const shouldDeploy = process.env.IS_MANUAL === "true" || meta.changed === true;
+            fs.appendFileSync(process.env.GITHUB_OUTPUT, [
+              `version=${meta.version}`,
+              `zip=${meta.zip}`,
+              `changed=${meta.changed}`,
+              `should_deploy=${shouldDeploy}`,
+            ].join("\n") + "\n");
+            if (!shouldDeploy) {
+              console.log("Skipping Chrome Web Store deploy: no extension-relevant files changed in this push.");
+              if (process.env.GITHUB_STEP_SUMMARY) {
+                fs.appendFileSync(
+                  process.env.GITHUB_STEP_SUMMARY,
+                  "### Chrome Web Store Deploy Skipped\n\nNo extension-relevant files changed in this push.\n",
+                );
+              }
+            }
+          '
+
+      - name: Authenticate via Google Cloud OIDC (optional)
+        id: gcp_auth
+        if: ${{ steps.ext.outputs.should_deploy == 'true' && vars.CWS_WIF_PROVIDER != '' && vars.CWS_SERVICE_ACCOUNT_EMAIL != '' }}
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.CWS_WIF_PROVIDER }}
+          service_account: ${{ vars.CWS_SERVICE_ACCOUNT_EMAIL }}
+          token_format: access_token
+          access_token_scopes: https://www.googleapis.com/auth/chromewebstore
+          create_credentials_file: false
+          export_environment_variables: false
+
+      - name: Upload & Publish to Chrome Web Store (API v2)
+        if: ${{ steps.ext.outputs.should_deploy == 'true' }}
+        env:
+          CWS_PUBLISHER_ID: ${{ vars.CWS_PUBLISHER_ID || secrets.CWS_PUBLISHER_ID }}
+          CWS_EXTENSION_ID: ${{ vars.CWS_EXTENSION_ID || secrets.CWS_EXTENSION_ID }}
+          CWS_SERVICE_ACCOUNT: ${{ secrets.CWS_SERVICE_ACCOUNT }}
+          CWS_ACCESS_TOKEN: ${{ steps.gcp_auth.outputs.access_token }}
+          CWS_ZIP_PATH: ${{ steps.ext.outputs.zip }}
+          CWS_VERSION: ${{ steps.ext.outputs.version }}
+          CWS_UPLOAD_ONLY: ${{ inputs.upload_only || false }}
+          CWS_PUBLISH_TYPE: ${{ inputs.publish_type || 'DEFAULT_PUBLISH' }}
+          CWS_FORCE: ${{ inputs.force || false }}
+        run: node scripts/publish-extension.mjs

@@ -1,0 +1,108 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+    inputs:
+      extension_version:
+        description: 'Optional explicit extension version override (e.g. 0.2.0)'
+        type: string
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  test:
+    name: Unit & Integration Tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm test
+
+  build_web:
+    name: Build Web App
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm check
+      - run: pnpm build
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: web-dist
+          path: dist
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 14
+
+  build_extension:
+    name: Build & Test Chrome Extension
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm check:ext
+      - run: pnpm build:ext
+        env:
+          EXT_VERSION: ${{ inputs.extension_version || '' }}
+      - run: pnpm e2e:ext
+      - run: pnpm package:ext
+
+      - name: Write extension artifact metadata
+        env:
+          GITHUB_EVENT_NAME: ${{ github.event_name }}
+          GIT_BEFORE: ${{ github.event.before || '' }}
+          GIT_SHA: ${{ github.sha }}
+        run: node scripts/extension-changes.mjs
+
+      - name: Resolve packaged zip path
+        id: ext
+        run: |
+          ZIP=$(node --input-type=module -e 'import fs from "node:fs"; console.log(JSON.parse(fs.readFileSync("extension-metadata.json", "utf8")).zip)')
+          echo "zip=${ZIP}" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: chrome-extension
+          path: |
+            ${{ steps.ext.outputs.zip }}
+            extension-metadata.json
+          if-no-files-found: error
+          retention-days: 14
