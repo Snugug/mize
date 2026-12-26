@@ -15,6 +15,7 @@
     checkedIngSet: Set<string>;
     checkedStepSet: Set<string>;
     excluded?: boolean;
+    subChild?: boolean;
     onToggleIngredient: (id: string) => void;
     onToggleStepLine: (key: string) => void;
     onToggleOptional?: () => void;
@@ -28,6 +29,7 @@
     checkedIngSet,
     checkedStepSet,
     excluded = false,
+    subChild = false,
     onToggleIngredient,
     onToggleStepLine,
     onToggleOptional,
@@ -65,7 +67,7 @@
   );
 </script>
 
-<tbody class={['step-tbody', allDone && !excluded && 'group-done', excluded && 'group-excluded']}>
+<tbody class={['step-tbody', allDone && !excluded && 'group-done', excluded && 'group-excluded', subChild && 'is-sub-child']}>
   {#if showHeaderRow}
     <CookTableStepHead
       {group}
@@ -144,6 +146,15 @@
   .cell-proc,
   .cell-ing {
     background: var(--surface);
+  }
+
+  .step-tbody.is-sub-child .cell-proc,
+  .step-tbody.is-sub-child .cell-ing {
+    background: color-mix(in srgb, var(--surface-subtle) 24%, var(--surface));
+  }
+
+  .step-tbody.is-sub-child :global(.step-head-row th) {
+    border-block-end-style: dashed;
   }
 
   .check-list {

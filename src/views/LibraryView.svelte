@@ -1,4 +1,8 @@
 <script lang="ts">
+  import {
+    hasAnySubRecipe,
+    resolveRecipeWithSubRecipes,
+  } from '$lib/recipe/sub-recipes';
   import { matchesVariantQuery } from '$lib/recipe/variants';
   import { cookbook, hasDraft } from '$lib/state/cookbook.svelte';
   import { navigate } from '$lib/state/router.svelte';
@@ -21,17 +25,32 @@
   let sortDim = $state<SortDim>('recent');
   let sortDir = $state<SortDir>('desc');
 
+  const recipeMap = $derived(new Map(cookbook.recipes.map((r) => [r.id, r])));
+
   function matchesQuery(r: RecipeRecord, q: string): boolean {
     if (!q) return true;
     if (r.name.toLowerCase().includes(q)) return true;
     if (r.source.toLowerCase().includes(q)) return true;
     if (r.equipment.some((eq) => eq.toLowerCase().includes(q))) return true;
     if (matchesVariantQuery(r, q)) return true;
-    return r.groups.some(
+    const directMatch = r.groups.some(
       (g) =>
         Boolean(g.title?.toLowerCase().includes(q)) ||
         g.procedure.toLowerCase().includes(q) ||
         g.ingredients.some((i) => i.raw.toLowerCase().includes(q)),
+    );
+    if (directMatch) return true;
+    if (!hasAnySubRecipe(r)) return false;
+    const resolved = resolveRecipeWithSubRecipes(r, recipeMap);
+    return (
+      resolved.allBlocks.some((b) =>
+        Boolean(b.targetDisplayName?.toLowerCase().includes(q)),
+      ) ||
+      resolved.activeRecipe.groups.some(
+        (g) =>
+          g.procedure.toLowerCase().includes(q) ||
+          g.ingredients.some((i) => i.raw.toLowerCase().includes(q)),
+      )
     );
   }
 

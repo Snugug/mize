@@ -26,14 +26,14 @@ test.describe('Recipe variants & optional steps', () => {
       .first()
       .fill('Combine dairy and vanilla bean; steep 20 minutes.');
 
-    await page.getByRole('button', { name: 'Add Step' }).click();
+    await page.getByRole('button', { name: 'Add Step' }).last().click();
     await page.getByLabel('Step 2 title').fill('Churn');
     await page
       .getByLabel('Procedure')
       .nth(1)
       .fill('Chill 8 hours, then churn 25 minutes.');
 
-    await page.getByRole('button', { name: 'Add Step' }).click();
+    await page.getByRole('button', { name: 'Add Step' }).last().click();
     await page.getByLabel('Step 3 title').fill('Sprinkle Topping');
     await page
       .getByLabel('Ingredients')
@@ -166,7 +166,7 @@ test.describe('Recipe variants & optional steps', () => {
     await expect(page.getByRole('button', { name: 'Skip Steep & Heat Dairy' })).toBeVisible();
 
     // Insert optional middle step "Chocolate Chip Filling" after Step 1
-    await page.getByRole('button', { name: 'Insert Step' }).nth(1).click();
+    await page.getByRole('button', { name: 'Add Step' }).nth(1).click();
     const insertedCard = page.locator('section.accent-inserted');
     await insertedCard.locator('input[type="text"]').first().fill('Chocolate Chip Filling');
     await insertedCard

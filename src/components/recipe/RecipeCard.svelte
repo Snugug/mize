@@ -5,6 +5,10 @@
     scaleYield,
     sumRecipeTimes,
   } from '$lib/nlp';
+  import {
+    hasAnySubRecipe,
+    resolveRecipeWithSubRecipes,
+  } from '$lib/recipe/sub-recipes';
   import { cookbook, updateRecipeMeta } from '$lib/state/cookbook.svelte';
   import { href } from '$lib/state/router.svelte';
   import type { RecipeRecord } from '$lib/types';
@@ -23,8 +27,13 @@
   const imageUrl = $derived(
     recipe.imageHash ? cookbook.imageUrls[recipe.imageHash] : undefined,
   );
-  const totals = $derived(sumRecipeTimes(recipe.groups));
-  const totalTime = $derived(formatTotalTime(recipe.groups));
+  const timeGroups = $derived.by(() => {
+    if (!hasAnySubRecipe(recipe)) return recipe.groups;
+    const recipeMap = new Map(cookbook.recipes.map((r) => [r.id, r]));
+    return resolveRecipeWithSubRecipes(recipe, recipeMap).activeRecipe.groups;
+  });
+  const totals = $derived(sumRecipeTimes(timeGroups));
+  const totalTime = $derived(formatTotalTime(timeGroups));
   const yieldText = $derived(scaleYield(recipe.yield, 1));
   const timeRows = $derived.by(() => {
     const out: Array<[string, string]> = [];

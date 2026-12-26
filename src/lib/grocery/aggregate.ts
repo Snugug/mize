@@ -3,7 +3,8 @@
  */
 import { aggregateIngredients } from '$lib/nlp/aggregate';
 import { parseIngredientLine } from '$lib/nlp/ingredients';
-import { recipeEntryKey, resolveRecipeVariant } from '$lib/recipe/variants';
+import { resolveRecipeWithSubRecipes } from '$lib/recipe/sub-recipes';
+import { recipeEntryKey } from '$lib/recipe/variants';
 import type {
   AggregatedIngredient,
   GroceryListRecord,
@@ -70,12 +71,11 @@ export function buildMealContributions(
   for (const entry of meal.items) {
     const base = recipeMap.get(entry.recipeId);
     if (!base) continue;
-    const resolved = resolveRecipeVariant(
-      base,
-      entry.variantId,
-      entry.excludedOptionalGroupIds,
-    );
-    if (entry.variantId && !resolved.variant) continue;
+    const resolved = resolveRecipeWithSubRecipes(base, recipeMap, {
+      variantId: entry.variantId,
+      excludedOptionalGroupIds: entry.excludedOptionalGroupIds,
+    });
+    if (!resolved.variantFound) continue;
     const entryKey = recipeEntryKey(entry.recipeId, entry.variantId);
     out.push({
       ref: { kind: 'meal-recipe', mealId: meal.id, entryKey },
@@ -105,12 +105,11 @@ export function buildGlobalContributions(
     for (const entry of meal.items) {
       const base = recipeMap.get(entry.recipeId);
       if (!base) continue;
-      const resolved = resolveRecipeVariant(
-        base,
-        entry.variantId,
-        entry.excludedOptionalGroupIds,
-      );
-      if (entry.variantId && !resolved.variant) continue;
+      const resolved = resolveRecipeWithSubRecipes(base, recipeMap, {
+        variantId: entry.variantId,
+        excludedOptionalGroupIds: entry.excludedOptionalGroupIds,
+      });
+      if (!resolved.variantFound) continue;
       const entryKey = recipeEntryKey(entry.recipeId, entry.variantId);
       out.push({
         ref: { kind: 'meal-recipe', mealId: meal.id, entryKey },
@@ -134,12 +133,11 @@ export function buildGlobalContributions(
   for (const entry of grocery.recipes) {
     const base = recipeMap.get(entry.recipeId);
     if (!base) continue;
-    const resolved = resolveRecipeVariant(
-      base,
-      entry.variantId,
-      entry.excludedOptionalGroupIds,
-    );
-    if (entry.variantId && !resolved.variant) continue;
+    const resolved = resolveRecipeWithSubRecipes(base, recipeMap, {
+      variantId: entry.variantId,
+      excludedOptionalGroupIds: entry.excludedOptionalGroupIds,
+    });
+    if (!resolved.variantFound) continue;
     const entryKey = recipeEntryKey(entry.recipeId, entry.variantId);
     out.push({
       ref: { kind: 'standalone-recipe', entryKey },

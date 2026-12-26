@@ -49,6 +49,13 @@ export interface MakeAheadSpec {
   note?: string;
 }
 
+export interface SubRecipeRef {
+  recipeId: string;
+  variantId?: string;
+  /** Batch multiplier applied to the referenced recipe (default 1). */
+  scale?: number;
+}
+
 export interface RecipeGroup {
   id: string;
   title?: string;
@@ -57,6 +64,8 @@ export interface RecipeGroup {
   times: GroupTimes;
   makeAhead?: MakeAheadSpec;
   optional?: boolean;
+  /** When set, this step references another recipe (or variant) instead of inline content. */
+  subRecipe?: SubRecipeRef;
 }
 
 /**

@@ -8,7 +8,8 @@ import {
   getMealEntryCheckedKeys,
   getRecipeCanonicalKeys,
 } from '$lib/grocery';
-import { recipeEntryKey, resolveRecipeVariant } from '$lib/recipe/variants';
+import { resolveRecipeWithSubRecipes } from '$lib/recipe/sub-recipes';
+import { recipeEntryKey } from '$lib/recipe/variants';
 import {
   cookbook,
   ensureCookbookLoaded,
@@ -45,21 +46,21 @@ export function getRecipeShopCheckedKeys(
   options?: RecipeShopLinkOptions,
 ): { linked: boolean; checkedKeys: string[]; linkedKeys: ReadonlySet<string> } {
   const targetKey = recipeEntryKey(recipeId, options?.variantId);
-  const base = cookbook.recipes.find((r) => r.id === recipeId);
+  const recipeMap = getRecipeMap();
+  const base = recipeMap.get(recipeId);
 
   const standalone = cookbook.grocery.recipes.find(
     (r) => recipeEntryKey(r.recipeId, r.variantId) === targetKey,
   );
   if (standalone) {
     const resolved = base
-      ? resolveRecipeVariant(
-          base,
-          standalone.variantId,
-          standalone.excludedOptionalGroupIds,
-        )
+      ? resolveRecipeWithSubRecipes(base, recipeMap, {
+          variantId: standalone.variantId,
+          excludedOptionalGroupIds: standalone.excludedOptionalGroupIds,
+        })
       : undefined;
     const linkedKeys =
-      resolved && (!standalone.variantId || resolved.variant)
+      resolved && resolved.variantFound
         ? getRecipeCanonicalKeys(resolved.activeRecipe)
         : new Set<string>();
     return {
@@ -82,12 +83,11 @@ export function getRecipeShopCheckedKeys(
     return { linked: true, checkedKeys: [], linkedKeys: new Set<string>() };
   }
 
-  const localResolved = resolveRecipeVariant(
-    base,
-    options?.variantId,
-    options?.excludedOptionalGroupIds,
-  );
-  if (options?.variantId && !localResolved.variant) {
+  const localResolved = resolveRecipeWithSubRecipes(base, recipeMap, {
+    variantId: options?.variantId,
+    excludedOptionalGroupIds: options?.excludedOptionalGroupIds,
+  });
+  if (!localResolved.variantFound) {
     return { linked: true, checkedKeys: [], linkedKeys: new Set<string>() };
   }
 
@@ -98,12 +98,11 @@ export function getRecipeShopCheckedKeys(
         (i) => recipeEntryKey(i.recipeId, i.variantId) === targetKey,
       );
       if (!entry) return null;
-      const resolved = resolveRecipeVariant(
-        base,
-        entry.variantId,
-        entry.excludedOptionalGroupIds,
-      );
-      if (entry.variantId && !resolved.variant) return null;
+      const resolved = resolveRecipeWithSubRecipes(base, recipeMap, {
+        variantId: entry.variantId,
+        excludedOptionalGroupIds: entry.excludedOptionalGroupIds,
+      });
+      if (!resolved.variantFound) return null;
       return {
         activeKeys: getRecipeCanonicalKeys(resolved.activeRecipe),
         checkedSet: new Set(
@@ -176,12 +175,11 @@ export async function toggleRecipeShopKey(
       (i) => recipeEntryKey(i.recipeId, i.variantId) === targetKey,
     );
     if (!entry) return false;
-    const resolved = resolveRecipeVariant(
-      base,
-      entry.variantId,
-      entry.excludedOptionalGroupIds,
-    );
-    if (entry.variantId && !resolved.variant) return false;
+    const resolved = resolveRecipeWithSubRecipes(base, recipeMap, {
+      variantId: entry.variantId,
+      excludedOptionalGroupIds: entry.excludedOptionalGroupIds,
+    });
+    if (!resolved.variantFound) return false;
     return getRecipeCanonicalKeys(resolved.activeRecipe).has(key);
   });
   if (contributingMeals.length === 0) return [];
@@ -191,11 +189,10 @@ export async function toggleRecipeShopKey(
       (i) => recipeEntryKey(i.recipeId, i.variantId) === targetKey,
     );
     if (!entry) return false;
-    const resolved = resolveRecipeVariant(
-      base,
-      entry.variantId,
-      entry.excludedOptionalGroupIds,
-    );
+    const resolved = resolveRecipeWithSubRecipes(base, recipeMap, {
+      variantId: entry.variantId,
+      excludedOptionalGroupIds: entry.excludedOptionalGroupIds,
+    });
     return getMealEntryCheckedKeys(m, entry, resolved.activeRecipe).includes(
       key,
     );

@@ -4,10 +4,11 @@
   interface Props {
     scale: number;
     yieldSpec?: YieldSpec;
+    disabled?: boolean;
     onChange: (next: number) => void;
   }
 
-  const { scale, yieldSpec, onChange }: Props = $props();
+  const { scale, yieldSpec, disabled = false, onChange }: Props = $props();
 
   function handleMultiplier(e: Event): void {
     const val = Number((e.currentTarget as HTMLInputElement).value);
@@ -31,7 +32,7 @@
   );
 </script>
 
-<div class="scale-bar" role="group" aria-label="Recipe scale">
+<div class={['scale-bar', disabled && 'is-disabled']} role="group" aria-label="Recipe scale">
   <label class="scale-field">
     <span class="sr-only">Scale multiplier</span>
     <input
@@ -40,6 +41,7 @@
       min="0.25"
       max="20"
       step="0.25"
+      {disabled}
       value={scale}
       oninput={handleMultiplier}
       onchange={handleMultiplier}
@@ -58,6 +60,7 @@
         min="1"
         max="200"
         step="1"
+        {disabled}
         value={currentTargetYield}
         oninput={handleTargetYield}
         onchange={handleTargetYield}
@@ -75,6 +78,16 @@
     border: 1.5px solid var(--border-strong);
     border-radius: var(--radius-md);
     background: var(--surface);
+  }
+
+  .scale-bar.is-disabled {
+    border-color: var(--border);
+    background: color-mix(in srgb, var(--bg) 52%, var(--surface));
+  }
+
+  .scale-input:disabled {
+    color: var(--ink-muted);
+    cursor: not-allowed;
   }
 
   .scale-field {

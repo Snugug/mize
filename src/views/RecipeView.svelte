@@ -1,6 +1,7 @@
 <script lang="ts">
   import { aggregateIngredients } from '$lib/nlp';
-  import { recipeEntryKey, resolveRecipeVariant } from '$lib/recipe/variants';
+  import { resolveRecipeWithSubRecipes } from '$lib/recipe/sub-recipes';
+  import { recipeEntryKey } from '$lib/recipe/variants';
   import { cookbook } from '$lib/state/cookbook.svelte';
   import {
     getGroceryRecipeEntry,
@@ -50,8 +51,9 @@
 
   const session = new RecipeViewSession();
 
+  const recipeMap = $derived(new Map(cookbook.recipes.map((r) => [r.id, r])));
   const baseRecipe = $derived<RecipeRecord | undefined>(
-    cookbook.recipes.find((r) => r.id === recipeId),
+    recipeMap.get(recipeId),
   );
   const imageUrl = $derived(
     baseRecipe?.imageHash ? cookbook.imageUrls[baseRecipe.imageHash] : undefined,
@@ -84,11 +86,11 @@
   );
   const resolved = $derived(
     baseRecipe
-      ? resolveRecipeVariant(
-          baseRecipe,
-          effectiveVariantId,
-          activeExcludedOptionalIds,
-        )
+      ? resolveRecipeWithSubRecipes(baseRecipe, recipeMap, {
+          variantId: effectiveVariantId,
+          parentScale: activeScale,
+          excludedOptionalGroupIds: activeExcludedOptionalIds,
+        })
       : undefined,
   );
 
@@ -145,6 +147,28 @@
       isStandaloneSession,
       onSessionChange,
       onStepsChange,
+    });
+  }
+
+  function handleToggleIngredient(id: string): void {
+    session.toggleIngredient(id);
+    persist();
+  }
+
+  function handleToggleGroup(id: string): void {
+    session.toggleGroup(id);
+    persist();
+  }
+
+  function handleToggleOptionalGroup(groupId: string): void {
+    session.toggleOptionalGroup(groupId, {
+      recipeId,
+      variantId: effectiveVariantId,
+      embedded,
+      standalone: Boolean(standaloneEntry),
+      activeExcludedOptionalIds,
+      onControlledExcludedOptionalChange,
+      persist,
     });
   }
 
@@ -240,28 +264,17 @@
         <CookTable
           recipeName={resolved.displayName}
           groups={resolved.allGroups}
+          blocks={resolved.allBlocks}
+          hasSubRecipes={resolved.hasSubRecipes}
           scale={activeScale}
           checkedIngredientIds={session.checkedIngredientIds}
           checkedGroupIds={session.checkedGroupIds}
           excludedOptionalGroupIds={activeExcludedOptionalIds}
-          onToggleIngredient={(id) => {
-            session.toggleIngredient(id);
-            persist();
-          }}
-          onToggleGroup={(id) => {
-            session.toggleGroup(id);
-            persist();
-          }}
-          onToggleOptionalGroup={(groupId) =>
-            session.toggleOptionalGroup(groupId, {
-              recipeId,
-              variantId: effectiveVariantId,
-              embedded,
-              standalone: Boolean(standaloneEntry),
-              activeExcludedOptionalIds,
-              onControlledExcludedOptionalChange,
-              persist,
-            })}
+          onToggleIngredient={handleToggleIngredient}
+          onToggleGroup={handleToggleGroup}
+          onToggleOptionalGroup={handleToggleOptionalGroup}
+          onOpenSubRecipe={(subId, subVarId) =>
+            navigate(buildRecipeDetailUrl(subId, { variantId: subVarId }))}
         />
       </div>
     {:else}

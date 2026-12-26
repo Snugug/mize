@@ -12,10 +12,10 @@ import {
 import { splitProcedureLines } from '$lib/nlp';
 import { pruneMealPlan } from '$lib/planner';
 import {
-  recipeEntryKey,
-  resolveRecipeVariant,
-  type ResolvedRecipeVariant,
-} from '$lib/recipe/variants';
+  resolveRecipeWithSubRecipes,
+  type ResolvedRecipeWithSubRecipes,
+} from '$lib/recipe/sub-recipes';
+import { recipeEntryKey, resolveRecipeVariant } from '$lib/recipe/variants';
 import { cleanExcludedOptionalIds } from '$lib/state/cookbook-prune';
 import { countValidDoneLines } from '$lib/state/meal-sessions.svelte';
 import type {
@@ -30,7 +30,7 @@ export interface ResolvedMealItem {
   entry: MealRecipeEntry;
   entryKey: string;
   baseRecipe: RecipeRecord;
-  resolved: ResolvedRecipeVariant;
+  resolved: ResolvedRecipeWithSubRecipes;
 }
 
 export function resolveMealItems(
@@ -42,13 +42,13 @@ export function resolveMealItems(
   for (const entry of meal.items) {
     const baseRecipe = recipeMap.get(entry.recipeId);
     if (!baseRecipe) continue;
-    const resolved = resolveRecipeVariant(
-      baseRecipe,
-      entry.variantId,
-      entry.excludedOptionalGroupIds,
-    );
+    const resolved = resolveRecipeWithSubRecipes(baseRecipe, recipeMap, {
+      variantId: entry.variantId,
+      parentScale: entry.scale,
+      excludedOptionalGroupIds: entry.excludedOptionalGroupIds,
+    });
     // Skip stale/deleted variant references rather than aliasing onto base
-    if (entry.variantId && !resolved.variant) continue;
+    if (!resolved.variantFound) continue;
     out.push({
       entry,
       entryKey: recipeEntryKey(entry.recipeId, entry.variantId),
@@ -172,11 +172,10 @@ export function setMealEntryExcludedOptionals(
       baseResolved.allGroups,
       excludedIds,
     );
-    const activeRecipe = resolveRecipeVariant(
-      base,
-      item.variantId,
-      cleanExcluded,
-    ).activeRecipe;
+    const activeRecipe = resolveRecipeWithSubRecipes(base, recipeMap, {
+      variantId: item.variantId,
+      excludedOptionalGroupIds: cleanExcluded,
+    }).activeRecipe;
     const nextChecked = sanitizeKeysForRecipe(
       item.checkedShopKeys ?? [],
       activeRecipe,

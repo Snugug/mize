@@ -1,6 +1,7 @@
 /**
  * Public entry point for the deterministic meal prep planner.
  */
+import { resolveRecipeWithSubRecipes } from '$lib/recipe/sub-recipes';
 import { recipeEntryKey, resolveRecipeVariant } from '$lib/recipe/variants';
 import type {
   MealPlanConfig,
@@ -181,6 +182,19 @@ export function pruneMealPlan(
     const entryKey = recipeEntryKey(item.recipeId, item.variantId);
     for (const group of resolved.allGroups) {
       validKeys.add(`${entryKey}:${group.id}`);
+    }
+    const expanded = resolveRecipeWithSubRecipes(base, recipeMap, {
+      variantId: item.variantId,
+    });
+    for (const block of expanded.allBlocks) {
+      if (block.kind !== 'sub-recipe' || !block.targetRecipe) continue;
+      const trackKey = `sub-${entryKey.replaceAll('::', '--')}-${block.group.id}`;
+      const subKey = recipeEntryKey(block.targetRecipe.id, block.ref?.variantId);
+      const batchKey = `batch-${subKey.replaceAll('::', '--')}`;
+      block.subSteps.forEach((s, idx) => {
+        validKeys.add(`${trackKey}:${s.scopedId}`);
+        validKeys.add(`${batchKey}:${batchKey}-s${idx}`);
+      });
     }
   }
 

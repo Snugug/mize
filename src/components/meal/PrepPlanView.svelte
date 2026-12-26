@@ -4,6 +4,7 @@
    * Restores keyboard focus cleanly after moving tasks.
    */
   import { tick } from 'svelte';
+  import type { SharedSubBatchInfo } from '$lib/planner/sub-recipes';
   import type { PrepPlan } from '$lib/planner/types';
   import type {
     CookSessionRecord,
@@ -18,6 +19,9 @@
     recipeMap: ReadonlyMap<string, RecipeRecord>;
     sessionsByRecipe: Record<string, CookSessionRecord>;
     serveDate?: string;
+    sharedBatches?: readonly SharedSubBatchInfo[];
+    batchShared?: boolean;
+    onToggleBatchShared?: (next: boolean) => void;
     onSetOverride: (taskId: string, next: MealStepOverride | null) => void;
     onToggleStepAll: (entryKey: string, group: RecipeGroup, scale: number) => void;
     onToggleIngredient: (entryKey: string, ingredientId: string, scale: number) => void;
@@ -30,6 +34,9 @@
     recipeMap,
     sessionsByRecipe,
     serveDate,
+    sharedBatches = [],
+    batchShared = true,
+    onToggleBatchShared,
     onSetOverride,
     onToggleStepAll,
     onToggleIngredient,
@@ -55,6 +62,20 @@
 <div class="plan-wrap" bind:this={planRoot}>
   <div class="plan-bar">
     <h2 class="plan-title">Prep Plan</h2>
+
+    {#if sharedBatches.length > 0 && onToggleBatchShared}
+      <label class="batch-toggle tabular">
+        <input
+          type="checkbox"
+          checked={batchShared}
+          onchange={(e) => onToggleBatchShared(e.currentTarget.checked)}
+        />
+        <span>
+          Combine shared
+          {sharedBatches.map((b) => `${b.name} (${b.scaleBadge})`).join(', ')}
+        </span>
+      </label>
+    {/if}
   </div>
 
   {#if plan.days.length === 0}
@@ -86,9 +107,27 @@
 
   .plan-bar {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
-    gap: 0.6rem;
+    gap: 0.5rem 0.9rem;
+  }
+
+  .batch-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    min-block-size: 2rem;
+    font-size: 0.84rem;
+    color: var(--ink-muted);
+    cursor: pointer;
+  }
+
+  .batch-toggle input {
+    inline-size: 1rem;
+    block-size: 1rem;
+    accent-color: var(--accent);
+    margin: 0;
   }
 
   .plan-title {

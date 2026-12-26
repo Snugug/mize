@@ -3,14 +3,14 @@
    * Step stack rendered in RecipeEditorView when editing an active variant:
    * open-but-disabled inherited base step editors (with edit/lock & skip/revert actions),
    * compact skipped base step cards (with restore action), inserted variant-only step
-   * editors, and slim + Insert Step hairlines.
+   * editors, and centered Step/Sub-Recipe insert hairlines (top, between, and bottom).
    */
   import { tick } from 'svelte';
   import { isOverrideEquivalentToBase } from '$lib/state/recipe-editor-variants';
-  import type { RecipeGroup, RecipeVariant } from '$lib/types';
-  import Icon from '$components/ui/Icon.svelte';
-  import GroupEditor from './GroupEditor.svelte';
+  import type { RecipeGroup, RecipeRecord, RecipeVariant } from '$lib/types';
   import InheritedGroupCard from './InheritedGroupCard.svelte';
+  import StepEditorItem from './StepEditorItem.svelte';
+  import StepInsertDivider from './StepInsertDivider.svelte';
   import VariantStepActions, {
     type VariantStepEditState,
   } from './VariantStepActions.svelte';
@@ -19,34 +19,45 @@
     baseGroups: RecipeGroup[];
     variant: RecipeVariant;
     revision: number;
+    recipeMap: ReadonlyMap<string, RecipeRecord>;
     onCustomizeBase: (baseGroup: RecipeGroup) => void;
     onUpdateOverride: (baseGroupId: string, next: RecipeGroup) => void;
     onResetOverride: (baseGroupId: string) => void;
     onSkipBase: (baseGroupId: string) => void;
     onRestoreBase: (baseGroupId: string) => void;
     onInsertStep: (afterGroupId: string | null) => void;
+    onRequestInsertSubRecipe: (afterGroupId: string | null) => void;
     onUpdateInserted: (groupId: string, next: RecipeGroup) => void;
     onRemoveInserted: (groupId: string) => void;
+    onRequestPickOverride: (baseGroupId: string) => void;
+    onRequestPickInserted: (groupId: string) => void;
+    onOpenSubRecipe: (recipeId: string, variantId?: string) => void;
   }
 
   const {
     baseGroups,
     variant,
     revision,
+    recipeMap,
     onCustomizeBase,
     onUpdateOverride,
     onResetOverride,
     onSkipBase,
     onRestoreBase,
     onInsertStep,
+    onRequestInsertSubRecipe,
     onUpdateInserted,
     onRemoveInserted,
+    onRequestPickOverride,
+    onRequestPickInserted,
+    onOpenSubRecipe,
   }: Props = $props();
 
   let liveStatus = $state('');
 
   const skippedSet = $derived(new Set(variant.skippedGroupIds));
   const knownBaseIds = $derived(new Set(baseGroups.map((g) => g.id)));
+  const lastBaseId = $derived(baseGroups.at(-1)?.id ?? null);
 
   const leadingInserted = $derived(
     variant.insertedGroups.filter((ins) => ins.afterGroupId === null),
@@ -163,28 +174,26 @@
   <div class="sr-only" role="status" aria-live="polite" aria-atomic="true">
     {liveStatus}
   </div>
-  <div class="insert-divider">
-    <button
-      type="button"
-      class="insert-btn"
-      onclick={() => onInsertStep(null)}
-    >
-      <Icon name="plus" size={14} />
-      <span>Insert Step</span>
-    </button>
-  </div>
+
+  <StepInsertDivider
+    onStep={() => onInsertStep(null)}
+    onSubRecipe={() => onRequestInsertSubRecipe(null)}
+  />
 
   {#each leadingInserted as ins (ins.group.id)}
-    <GroupEditor
+    <StepEditorItem
       group={ins.group}
       index={slotIndexMap.get(`ins:${ins.group.id}`) ?? 0}
       total={1}
       syncKey={`${revision}:${variant.id}:ins:${ins.group.id}`}
+      {recipeMap}
       accent="inserted"
       showReorder={false}
       allowRemove
       onChange={(next) => onUpdateInserted(ins.group.id, next)}
       onRemove={() => onRemoveInserted(ins.group.id)}
+      onRequestPickSubRecipe={() => onRequestPickInserted(ins.group.id)}
+      {onOpenSubRecipe}
     />
   {/each}
 
@@ -196,11 +205,12 @@
         onRestore={() => handleRestore(baseGroup, idx)}
       />
     {:else}
-      <GroupEditor
+      <StepEditorItem
         group={effectiveBaseGroup(baseGroup)}
         index={baseSlotIndex(baseGroup.id, idx)}
         total={baseGroups.length}
         syncKey={`${revision}:${variant.id}:${isBaseOverridden(baseGroup.id) ? 'ov' : 'inh'}:${baseGroup.id}`}
+        {recipeMap}
         accent={isBaseOverridden(baseGroup.id) ? 'override' : undefined}
         disabled={!isBaseOverridden(baseGroup.id)}
         showReorder={false}
@@ -210,6 +220,8 @@
             onUpdateOverride(baseGroup.id, next);
           }
         }}
+        onRequestPickSubRecipe={() => onRequestPickOverride(baseGroup.id)}
+        {onOpenSubRecipe}
       >
         {#snippet headerExtra()}
           <VariantStepActions
@@ -220,91 +232,60 @@
             onSkip={() => handleSkip(baseGroup, idx)}
           />
         {/snippet}
-      </GroupEditor>
+      </StepEditorItem>
     {/if}
 
     {#each insertedAfter(baseGroup.id) as ins (ins.group.id)}
-      <GroupEditor
+      <StepEditorItem
         group={ins.group}
         index={slotIndexMap.get(`ins:${ins.group.id}`) ?? idx + 1}
         total={1}
         syncKey={`${revision}:${variant.id}:ins:${ins.group.id}`}
+        {recipeMap}
         accent="inserted"
         showReorder={false}
         allowRemove
         onChange={(next) => onUpdateInserted(ins.group.id, next)}
         onRemove={() => onRemoveInserted(ins.group.id)}
+        onRequestPickSubRecipe={() => onRequestPickInserted(ins.group.id)}
+        {onOpenSubRecipe}
       />
     {/each}
 
     {#if idx < baseGroups.length - 1}
-      <div class="insert-divider">
-        <button
-          type="button"
-          class="insert-btn"
-          onclick={() => onInsertStep(baseGroup.id)}
-        >
-          <Icon name="plus" size={14} />
-          <span>Insert Step</span>
-        </button>
-      </div>
+      <StepInsertDivider
+        onStep={() => onInsertStep(baseGroup.id)}
+        onSubRecipe={() => onRequestInsertSubRecipe(baseGroup.id)}
+      />
     {/if}
   {/each}
 
   {#each orphanedInserted as ins (ins.group.id)}
-    <GroupEditor
+    <StepEditorItem
       group={ins.group}
       index={slotIndexMap.get(`ins:${ins.group.id}`) ?? baseGroups.length}
       total={1}
       syncKey={`${revision}:${variant.id}:ins:${ins.group.id}`}
+      {recipeMap}
       accent="inserted"
       showReorder={false}
       allowRemove
       onChange={(next) => onUpdateInserted(ins.group.id, next)}
       onRemove={() => onRemoveInserted(ins.group.id)}
+      onRequestPickSubRecipe={() => onRequestPickInserted(ins.group.id)}
+      {onOpenSubRecipe}
     />
   {/each}
+
+  <StepInsertDivider
+    onStep={() => onInsertStep(lastBaseId)}
+    onSubRecipe={() => onRequestInsertSubRecipe(lastBaseId)}
+  />
 </div>
 
 <style>
   .variant-steps {
     display: grid;
     gap: var(--space-3);
-  }
-
-  .insert-divider {
-    display: flex;
-    align-items: center;
-    gap: 0.6rem;
-  }
-
-  .insert-divider::before,
-  .insert-divider::after {
-    content: '';
-    flex: 1;
-    border-block-start: 1px dashed var(--border);
-  }
-
-  .insert-btn {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.3rem;
-    min-block-size: 1.9rem;
-    padding: 0.15rem 0.65rem;
-    border: 1px dashed var(--border);
-    border-radius: var(--radius-md);
-    background: transparent;
-    color: var(--ink-muted);
-    font-size: 0.78rem;
-    font-weight: var(--font-body-bold-weight);
-    line-height: 1;
-    transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
-  }
-
-  .insert-btn:hover {
-    background: var(--surface-bright);
-    border-style: solid;
-    border-color: var(--accent);
-    color: var(--accent);
   }
 </style>
