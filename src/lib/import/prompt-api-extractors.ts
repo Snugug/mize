@@ -161,6 +161,7 @@ export async function extractUngroupedWithBlocks(
   const filledDirs = fillContiguousDirectionGaps(
     directionBlocks,
     directionBlocks.map((_, i) => rawMap[`D${i + 1}`] ?? 'skip'),
+    cleanTitles,
   );
   const groups = outline.groups
     .map((g, idx) => {

@@ -25,9 +25,9 @@ export const METADATA_TIMES_SYSTEM_PROMPT = `Extract the recipe's metadata, equi
 {"isRecipe":bool,"name":str,"source":str,"yieldText":str,"difficulty":"easy"|"medium"|"hard","equipment":[str],"phaseTimes":[{"title":str,"activeMinutes":int,"inactiveMinutes":int,"restMinutes":int}]}
 If not a recipe, return {"isRecipe":false,"name":"","source":"","yieldText":"","difficulty":"easy","equipment":[],"phaseTimes":[]}.
 Rules:
-- Return one entry in phaseTimes for EACH listed phase in exact order (you may expand a short title like "Stock" to "Lobster Stock" using the recipe heading, while keeping the exact same count and order).
-- Start yieldText with a number matching the stated serving yield ("16 servings", "24 cookies"). Set source to URL/author/book if stated else "".
-- List up to 8 key kitchen tools/equipment in short singular sentence case ("Rondeau", "China cap", "Chinois"). Never list food ingredients as equipment.
+- Return one entry in phaseTimes for EACH listed phase in exact order (you may refine a short title using the recipe's heading, while keeping the exact same count and order).
+- Start yieldText with a number matching the stated serving yield ("4 servings", "12 rolls"). Set source to URL/author/book if stated else "".
+- List up to 8 kitchen tools/equipment ACTUALLY mentioned or directly used in this recipe, in short singular sentence case. Never invent unmentioned tools and never list food ingredients as equipment.
 - Set realistic integer activeMinutes, inactiveMinutes, and restMinutes per phase (0 if none).`;
 
 export const OUTLINE_SYSTEM_PROMPT = `Extract ONLY the recipe's metadata, equipment, and ordered culinary phase titles (with times) into JSON:
@@ -50,7 +50,7 @@ export const CLASSIFY_BOTH_SYSTEM_PROMPT = `Assign each numbered ingredient [I1.
 Rules:
 - Ingredients [I1..Im]: assign EVERY ingredient to the exact phase where it is first used. Only use "skip" if a line is not an edible ingredient.
 - Paragraphs [D1..Dn]: use "skip" ONLY for the recipe title, an author intro/headnote before cooking starts, a lone heading ("Directions:"), or a final yield line ("Makes 16 servings").
-- Assign EVERY cooking instruction paragraph to its phase in chronological order.`;
+- Assign EVERY cooking instruction paragraph in strict chronological order from D1 to Dn without jumping backwards to an earlier phase.`;
 
 export function buildPromptApiRecipeSchema(
   includeDishPhotoIndex: boolean,
