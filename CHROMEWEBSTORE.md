@@ -42,13 +42,18 @@ English
 | Asset | Dimensions | Status | Filename |
 |-------|-----------|--------|----------|
 | Store Icon [REQUIRED] | 128×128 PNG | ✅ Ready | `dist-extension/icons/icon-128.png` |
-| Screenshot 1 [REQUIRED] | 1280×800 | ⬜ Not created | |
-| Screenshot 2 [RECOMMENDED] | 1280×800 | ⬜ Not created | |
-| Small Promo Tile [RECOMMENDED] | 440×280 | ⬜ Not created | |
+| Screenshot 1 [REQUIRED] | 1280×800 (24-bit PNG) | ✅ Ready | `store-assets/screenshot-1-editor-1280x800.png` |
+| Screenshot 2 [RECOMMENDED] | 1280×800 (24-bit PNG) | ✅ Ready | `store-assets/screenshot-2-photo-and-steps-1280x800.png` |
+| Screenshot 3 [RECOMMENDED] | 1280×800 (24-bit PNG) | ✅ Ready | `store-assets/screenshot-3-steps-1280x800.png` |
+| Screenshot 4 [RECOMMENDED] | 1280×800 (24-bit PNG) | ✅ Ready | `store-assets/screenshot-4-sync-1280x800.png` |
+| Small Promo Tile [RECOMMENDED] | 440×280 (24-bit PNG) | ✅ Ready | `store-assets/promo-small-440x280.png` |
+| Marquee Promo Tile | 1400×560 (24-bit PNG) | ✅ Ready | `store-assets/promo-marquee-1400x560.png` |
 
 ### Screenshot Notes
-- Screenshot 1: Recipe webpage open next to the Mize side panel showing the parsed recipe editor (`RecipeMetaForm` + `GroupEditor` + Sync / `.mizerecipe` footer).
-- Screenshot 2: Side panel showing the Sync dialog with pairing code and QR code ready to scan from `mize.place`.
+- `screenshot-1-editor-1280x800.png`: Recipe webpage alongside the Mize side panel showing the parsed recipe metadata card (`RecipeMetaForm`) and sticky `Sync` / `.mizerecipe` export bar.
+- `screenshot-2-photo-and-steps-1280x800.png`: Dish photo selector (`RecipePhotoPanel` with candidate pager and Paste/Replace/Remove controls) transitioning into the first mise-en-place step.
+- `screenshot-3-steps-1280x800.png`: Full grouped mise-en-place step card (`GroupEditor`) with ingredients, procedure, and Active / Inactive / Rest timing strip.
+- `screenshot-4-sync-1280x800.png`: Peer-to-peer `Sync` dialog with pairing code and QR code ready to scan from `mize.place`.
 
 ## Permissions Justification
 
