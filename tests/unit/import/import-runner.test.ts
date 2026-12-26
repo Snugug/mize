@@ -10,7 +10,26 @@ import {
 } from '$lib/import/import-runner';
 import { resetKeyStoreMemory } from '$lib/import/key-store';
 
-const VALID_EXTRACTED_JSON = JSON.stringify({
+const VALID_PROMPT_API_JSON = JSON.stringify({
+  isRecipe: true,
+  name: 'Garlic Toast',
+  source: '',
+  yieldText: '2 servings',
+  difficulty: 'easy',
+  equipment: ['Skillet'],
+  groups: [
+    {
+      title: 'Toast',
+      ingredients: ['2 slices bread', '2 tbsp butter'],
+      procedureLineIds: [2],
+      activeMinutes: 2,
+      inactiveMinutes: 4,
+      restMinutes: 0,
+    },
+  ],
+});
+
+const VALID_GEMINI_JSON = JSON.stringify({
   isRecipe: true,
   name: 'Garlic Toast',
   source: '',
@@ -102,7 +121,7 @@ describe('executeRecipeImport routing and dish photo selection', () => {
           candidates: [
             {
               finishReason: 'STOP',
-              content: { parts: [{ text: VALID_EXTRACTED_JSON }] },
+              content: { parts: [{ text: VALID_GEMINI_JSON }] },
             },
           ],
         }),
@@ -130,7 +149,18 @@ describe('executeRecipeImport routing and dish photo selection', () => {
       'createImageBitmap',
       vi.fn().mockRejectedValue(new Error('node')),
     );
-    const prompt = vi.fn().mockResolvedValue(VALID_EXTRACTED_JSON);
+    const prompt = vi
+      .fn()
+      .mockImplementation(async (input: unknown) => {
+        const isMultimodal = Array.isArray(input);
+        if (!isMultimodal) return VALID_PROMPT_API_JSON;
+        const textPart = (
+          input[0] as { content: Array<{ type: string; value: unknown }> }
+        ).content.find((p) => p.type === 'text');
+        return String(textPart?.value ?? '').includes('page 2')
+          ? '[DISH_PHOTO]'
+          : 'Garlic Toast\nToast bread with butter 4 minutes.';
+      });
     globalThis.LanguageModel = {
       availability: vi.fn().mockResolvedValue('available'),
       create: vi.fn().mockResolvedValue({ prompt, destroy: vi.fn() }),

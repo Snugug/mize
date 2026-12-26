@@ -130,12 +130,12 @@ export class ImportDialogController {
     if (next === 'key') this.keys.clearNotice();
     if (!this.keys.hasKey) {
       const modality = modalityForMode(next);
-      this.model.warmIfReady(
-        modality,
-        modality === 'multimodal'
-          ? WEB_PROMPT_API_OCR_SYSTEM_PROMPT
-          : WEB_PROMPT_API_SYSTEM_PROMPT,
-      );
+      if (modality === 'multimodal') {
+        this.model.warmIfReady('multimodal', WEB_PROMPT_API_OCR_SYSTEM_PROMPT);
+        this.model.warmIfReady('text', WEB_PROMPT_API_SYSTEM_PROMPT);
+      } else {
+        this.model.warmIfReady(modality, WEB_PROMPT_API_SYSTEM_PROMPT);
+      }
     }
   }
 
