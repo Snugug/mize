@@ -20,6 +20,7 @@ import {
   CLASSIFY_INGREDIENTS_SYSTEM_PROMPT,
   formatIngredientListForClassify,
   METADATA_TIMES_SYSTEM_PROMPT,
+  ORDER_PAGES_SYSTEM_PROMPT,
   OUTLINE_SYSTEM_PROMPT,
   sanitizeEnumTitles,
 } from './prompt-api-schemas';
@@ -48,6 +49,69 @@ export type RunJsonStepFn = <T>(args: {
   isScan: boolean;
   signal?: AbortSignal;
 }) => Promise<T>;
+
+function formatPagePreview(pageText: string): string {
+  const trimmed = pageText.trim();
+  if (trimmed.length <= 850) return trimmed;
+  return `START:\n${trimmed.slice(0, 450)}\n...\nEND:\n${trimmed.slice(-350)}`;
+}
+
+/**
+ * Determines the true chronological reading order of 2+ bulk-uploaded recipe
+ * pages via a tiny schema-constrained permutation call (`pos1..posN`).
+ */
+export async function orderTranscribedPages(
+  runJsonStep: RunJsonStepFn,
+  pagePreviews: readonly string[],
+  signal?: AbortSignal,
+): Promise<number[]> {
+  const count = pagePreviews.length;
+  if (count <= 1) return pagePreviews.map((_, idx) => idx);
+
+  const pageIds = pagePreviews.map((_, i) => `P${i + 1}`);
+  const posKeys = pagePreviews.map((_, i) => `pos${i + 1}`);
+  const body = sanitizeForJsonPrompt(
+    pagePreviews
+      .map((text, i) => `=== P${i + 1} ===\n${formatPagePreview(text)}`)
+      .join('\n\n'),
+  );
+
+  try {
+    const result = await runJsonStep<Record<string, string>>({
+      systemPrompt: ORDER_PAGES_SYSTEM_PROMPT,
+      prefix: `Order these ${count} pages (${pageIds.join(', ')}) from first (pos1) to last (pos${count}):\n\n`,
+      body,
+      schema: buildEnumMapSchema(posKeys, pageIds),
+      isScan: true,
+      signal,
+    });
+
+    const ordered: number[] = [];
+    const seen = new Set<number>();
+    for (const key of posKeys) {
+      const idx = pageIds.indexOf(result[key]);
+      if (idx !== -1 && !seen.has(idx)) {
+        seen.add(idx);
+        ordered.push(idx);
+      }
+    }
+    for (let i = 0; i < count; i++) {
+      if (!seen.has(i)) ordered.push(i);
+    }
+    return ordered;
+  } catch (err) {
+    // Re-throw aborts/evictions/unavailability; fall back to original order only on parse glitch
+    if (signal?.aborted) throw err;
+    if (err instanceof Error && err.name === 'PromptApiModelNotReadyError') {
+      throw err;
+    }
+    if (err instanceof Error && err.name === 'ImportError') {
+      const code = (err as { code?: string }).code;
+      if (code === 'aborted' || code === 'prompt_api_unavailable') throw err;
+    }
+    return pagePreviews.map((_, idx) => idx);
+  }
+}
 
 export async function extractExplicitSections(
   runJsonStep: RunJsonStepFn,

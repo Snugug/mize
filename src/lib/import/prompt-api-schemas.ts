@@ -46,6 +46,11 @@ Rules:
 - If the same food appears twice (e.g. a measured amount in one phase and a separate piece or optional item in another), assign each line to the specific phase whose directions use it.
 - Finishing garnishes belong to the final assembly/serving phase.`;
 
+export const ORDER_PAGES_SYSTEM_PROMPT = `These recipe pages were uploaded in arbitrary order. Determine their true chronological reading order from first page to last page.
+Rules:
+- Use clues such as: recipe title and ingredient list (usually first), numbered steps (1 before 2 before 3), mid-sentence breaks where one page ends without punctuation and the next begins lowercase, and finishing/serving steps or final yield (usually last).
+- Assign each position pos1..posN to a DISTINCT page ID (P1..PN), using every page ID exactly once.`;
+
 export const CLASSIFY_BOTH_SYSTEM_PROMPT = `Assign each numbered ingredient [I1..Im] and each numbered paragraph [D1..Dn] to its matching culinary phase (or "skip").
 Rules:
 - Ingredients [I1..Im]: assign EVERY ingredient to the exact phase where it is first used. Only use "skip" if a line is not an edible ingredient.

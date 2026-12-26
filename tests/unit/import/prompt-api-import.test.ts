@@ -249,6 +249,75 @@ MAKES 4 SERVINGS`;
     ]);
   });
 
+  it('reorders bulk-selected out-of-order scan pages before stitching sentences and extracting steps', async () => {
+    const page2First = new Blob(['page2'], { type: 'image/png' });
+    const page1Second = new Blob(['page1'], { type: 'image/png' });
+
+    const multimodalPrompt = vi
+      .fn()
+      .mockResolvedValueOnce(
+        'impurities from the broth.\n\nTO COMPLETE: Ladle into bowls and top with chives.\n\nMAKES 4 SERVINGS',
+      )
+      .mockResolvedValueOnce(
+        'Herb Broth\n\nBROTH\n1 tbsp olive oil\n4 cups water\n\nGARNISH\n2 tbsp chives\n\nFOR THE BROTH: Heat oil and simmer water, straining out any',
+      );
+
+    const textPrompt = vi
+      .fn()
+      // 1. Page ordering call: P2 comes first, P1 comes second!
+      .mockResolvedValueOnce(JSON.stringify({ pos1: 'P2', pos2: 'P1' }))
+      // 2. Metadata + times call
+      .mockResolvedValueOnce(
+        JSON.stringify({
+          isRecipe: true,
+          name: 'Herb Broth',
+          source: '',
+          yieldText: '4 servings',
+          difficulty: 'easy',
+          equipment: ['Pot'],
+          phaseTimes: [
+            { title: 'Broth', activeMinutes: 5, inactiveMinutes: 20, restMinutes: 0 },
+            { title: 'To Complete', activeMinutes: 2, inactiveMinutes: 0, restMinutes: 0 },
+          ],
+        }),
+      )
+      // 3. Ingredient assignment call
+      .mockResolvedValueOnce(
+        JSON.stringify({ I1: 'Broth', I2: 'Broth', I3: 'To Complete' }),
+      );
+
+    globalThis.LanguageModel = {
+      availability: vi.fn().mockResolvedValue('available'),
+      create: vi.fn().mockImplementation(async (opts?: LanguageModelCreateOptions) => {
+        const isMultimodal = Boolean(
+          opts?.expectedInputs?.some((i) => i.type === 'image'),
+        );
+        return {
+          prompt: isMultimodal ? multimodalPrompt : textPrompt,
+          destroy: vi.fn(),
+        };
+      }),
+    };
+
+    const stages: string[] = [];
+    const res = await extractRecipeWithPromptApi({
+      images: [page2First, page1Second],
+      onStage: (s) => stages.push(s),
+    });
+
+    expect(stages).toEqual([
+      'Reading page 1 of 2…',
+      'Reading page 2 of 2…',
+      'Ordering pages…',
+      'Preparing recipe…',
+    ]);
+    expect(res.groups.map((g) => g.title)).toEqual(['Broth', 'To Complete']);
+    expect(res.groups[0].procedureLines[0]).toContain(
+      'straining out any impurities from the broth.',
+    );
+    expect(res.groups[1].ingredients).toEqual(['2 tbsp chives']);
+  });
+
   it('maps isRecipe:false, invalid JSON, quota, unavailable, abort, and rethrows PromptApiModelNotReadyError', async () => {
     const makeLm = (
       availability: LanguageModelAvailability,

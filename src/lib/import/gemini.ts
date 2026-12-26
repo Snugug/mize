@@ -48,7 +48,12 @@ function buildUserParts(req: GeminiExtractRequest): GeminiPart[] {
     parts.push({ text: `Extract this recipe:\n\n${req.text}` });
   }
   if (!req.url && !req.text && images.length > 0) {
-    parts.push({ text: 'Extract the recipe shown in these photo(s).' });
+    parts.push({
+      text:
+        images.length > 1
+          ? 'Extract the recipe shown in these photos. The photos may be uploaded out of order—determine their true chronological reading order from the recipe title, ingredients, step numbers, and sentence continuations before grouping steps.'
+          : 'Extract the recipe shown in this photo.',
+    });
   }
   if (req.existingEquipment && req.existingEquipment.length > 0) {
     parts.push({

@@ -21,6 +21,7 @@ import { analyzeRecipeText, sanitizeForJsonPrompt } from './prompt-api-blocks';
 import {
   extractExplicitSections,
   extractUngroupedWithBlocks,
+  orderTranscribedPages,
 } from './prompt-api-extractors';
 import {
   buildPromptApiRecipeSchema,
@@ -124,7 +125,7 @@ async function transcribeScanPages(
   signal?: AbortSignal,
   onStage?: (label: string) => void,
 ): Promise<{ combinedText: string; detectedDishPhotoIndex?: number }> {
-  const segments: string[] = [];
+  const pageTileGroups: string[][] = [];
   let detectedDishPhotoIndex: number | undefined;
 
   for (let i = 0; i < images.length; i++) {
@@ -169,10 +170,21 @@ async function transcribeScanPages(
       }
       continue;
     }
-    segments.push(...pageSegments);
+    pageTileGroups.push(pageSegments);
   }
 
-  return { combinedText: stitchOcrSegments(segments), detectedDishPhotoIndex };
+  let orderedTileGroups = pageTileGroups;
+  if (pageTileGroups.length >= 2) {
+    onStage?.('Ordering pages…');
+    const previews = pageTileGroups.map((tiles) => stitchOcrSegments(tiles));
+    const order = await orderTranscribedPages(runJsonStep, previews, signal);
+    orderedTileGroups = order.map((idx) => pageTileGroups[idx]);
+  }
+
+  return {
+    combinedText: stitchOcrSegments(orderedTileGroups.flat()),
+    detectedDishPhotoIndex,
+  };
 }
 
 export async function extractRecipeWithPromptApi(
