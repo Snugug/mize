@@ -1,18 +1,12 @@
 /**
  * Pure side-panel error classification helpers.
  */
+import { isNotAllowedError } from '$lib/ai/prompt-api';
 import { NotARecipeError, PromptApiUnavailableError } from '../ai/recipe-schema';
 import { UnsupportedPageError } from '../scrape/types';
 import type { PanelView } from './controller.svelte';
 
-export function isNotAllowedError(err: unknown): boolean {
-  return (
-    typeof err === 'object' &&
-    err !== null &&
-    'name' in err &&
-    err.name === 'NotAllowedError'
-  );
-}
+export { isNotAllowedError };
 
 export function classifyPanelError(err: unknown): {
   view: PanelView;

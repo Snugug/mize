@@ -135,7 +135,7 @@ describe('Prompt API availability and grouping', () => {
     }
   });
 
-  it('passes MODEL_IO and clamped temperature+topK to create() without signal, passes signal to prompt(), and destroys session', async () => {
+  it('passes MODEL_IO to create() without signal/temperature/topK, never calls params(), passes signal to prompt(), and destroys session', async () => {
     const destroy = vi.fn();
     const prompt = vi
       .fn()
@@ -147,17 +147,12 @@ describe('Prompt API availability and grouping', () => {
       prompt,
       destroy,
     });
-    const params = vi.fn().mockResolvedValue({
-      defaultTopK: 3,
-      maxTopK: 128,
-      defaultTemperature: 1,
-      maxTemperature: 2,
-    });
+    const legacyParams = vi.fn();
 
     globalThis.LanguageModel = {
       availability: vi.fn().mockResolvedValue('available'),
-      params,
       create,
+      ...({ params: legacyParams } as Record<string, unknown>),
     };
 
     const ac = new AbortController();
@@ -165,15 +160,16 @@ describe('Prompt API availability and grouping', () => {
       signal: ac.signal,
     });
 
+    expect(legacyParams).not.toHaveBeenCalled();
     const createOpts = create.mock.calls[0][0] as Record<string, unknown>;
     expect(createOpts).toEqual(
       expect.objectContaining({
         expectedInputs: [{ type: 'text', languages: ['en'] }],
         expectedOutputs: [{ type: 'text', languages: ['en'] }],
-        temperature: 0.2,
-        topK: 3,
       }),
     );
+    expect('temperature' in createOpts).toBe(false);
+    expect('topK' in createOpts).toBe(false);
     expect('signal' in createOpts).toBe(false);
     expect(prompt).toHaveBeenCalledWith(
       expect.any(String),
@@ -227,25 +223,6 @@ describe('Prompt API availability and grouping', () => {
 
     destroyCachedPromptSession();
     expect(baseDestroy).toHaveBeenCalledTimes(1);
-  });
-
-  it('omits both temperature and topK when LanguageModel.params() returns null', async () => {
-    const destroy = vi.fn();
-    const create = vi.fn().mockResolvedValue({
-      prompt: vi.fn().mockResolvedValue(VALID_AI_JSON),
-      destroy,
-    });
-    globalThis.LanguageModel = {
-      availability: vi.fn().mockResolvedValue('available'),
-      params: vi.fn().mockResolvedValue(null),
-      create,
-    };
-
-    await groupScrapedRecipe(SAMPLE_SCRAPED);
-    const opts = create.mock.calls[0][0] as Record<string, unknown>;
-    expect('temperature' in opts).toBe(false);
-    expect('topK' in opts).toBe(false);
-    expect(destroy).toHaveBeenCalledTimes(1);
   });
 
   it('emits download progress 0..100% and surfaces NotAllowedError cleanly', async () => {

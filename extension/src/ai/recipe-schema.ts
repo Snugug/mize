@@ -2,6 +2,7 @@
  * Prompt API standard JSON Schema (`responseConstraint`), Mize mise-en-place system prompt,
  * typed errors, and deterministic ungrouped JSON-LD fallback mapper.
  */
+import { PromptApiUnavailableError } from '$lib/ai/prompt-api';
 import {
   normalizeEquipmentItems,
   normalizeYieldInput,
@@ -12,19 +13,12 @@ import { emptyGroup } from '$lib/recipe/group';
 import type { RecipeGroup } from '$lib/types';
 import type { ScrapedPage } from '../scrape/types';
 
+export { PromptApiUnavailableError };
+
 export class NotARecipeError extends Error {
   constructor(message = 'No recipe found on this page.') {
     super(message);
     this.name = 'NotARecipeError';
-  }
-}
-
-export class PromptApiUnavailableError extends Error {
-  constructor(
-    message = 'Chrome on-device Prompt API (LanguageModel) is unavailable.',
-  ) {
-    super(message);
-    this.name = 'PromptApiUnavailableError';
   }
 }
 

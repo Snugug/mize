@@ -204,12 +204,6 @@ async function installExtensionMocks(page: Page): Promise<void> {
 
     (window as unknown as Record<string, unknown>).LanguageModel = {
       availability: async () => 'available',
-      params: async () => ({
-        defaultTopK: 3,
-        maxTopK: 128,
-        defaultTemperature: 1,
-        maxTemperature: 2,
-      }),
       create: async () => makeSession(),
     };
   });
@@ -408,7 +402,6 @@ test('generation can be aborted via Stop and slow photo switch only shows Prepar
     let attempts = 0;
     const realLm = (window as unknown as Record<string, unknown>).LanguageModel as {
       availability: () => Promise<string>;
-      params: () => Promise<unknown>;
       create: () => Promise<{
         prompt: (input: string, opts?: { signal?: AbortSignal }) => Promise<string>;
         destroy: () => void;
