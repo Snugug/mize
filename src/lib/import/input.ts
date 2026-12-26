@@ -1,8 +1,10 @@
 /**
  * Import input classification (public URL vs raw text) and sequential,
- * iOS-safe image downscaling + base64 encoding for Gemini multimodal payloads.
+ * iOS-safe image downscaling for both Gemini multimodal base64 payloads
+ * and Chrome Prompt API Blob payloads.
  */
 import { bytesToBase64 } from '$lib/sync/secret';
+import { ImportError } from './gemini-http';
 
 export const MAX_IMPORT_IMAGES = 6;
 export const MAX_IMAGE_EDGE = 1600;
@@ -10,10 +12,14 @@ const JPEG_QUALITY = 0.82;
 const MAX_FALLBACK_IMAGE_BYTES = 4 * 1024 * 1024;
 const MAX_TOTAL_IMAGE_BYTES = 15 * 1024 * 1024;
 
-const SUPPORTED_IMAGE_MIMES = new Set([
+const BROWSER_RASTER_MIMES = new Set([
   'image/jpeg',
   'image/png',
   'image/webp',
+]);
+
+const GEMINI_IMAGE_MIMES = new Set([
+  ...BROWSER_RASTER_MIMES,
   'image/heic',
   'image/heif',
 ]);
@@ -33,6 +39,12 @@ export interface PhotoPreview {
   id: string;
   file: File;
   url: string;
+}
+
+interface PreparedImageBlob {
+  blob: Blob;
+  mimeType: string;
+  byteLength: number;
 }
 
 export function createPhotoPreviews(
@@ -69,7 +81,10 @@ export function classifyTextInput(raw: string): ClassifiedText {
   return isHttp && hasPublicHost ? { url: parsed.toString() } : { text: trimmed };
 }
 
-async function downscaleSingleImage(file: Blob): Promise<EncodedInlineImage> {
+async function downscaleImageToBlob(
+  file: Blob,
+  allowUnresizedHeic: boolean,
+): Promise<PreparedImageBlob> {
   let bitmap: ImageBitmap | undefined;
   let canvas: OffscreenCanvas | undefined;
   try {
@@ -89,15 +104,14 @@ async function downscaleSingleImage(file: Blob): Promise<EncodedInlineImage> {
         type: 'image/jpeg',
         quality: JPEG_QUALITY,
       });
-      const bytes = new Uint8Array(await jpeg.arrayBuffer());
       return {
+        blob: jpeg,
         mimeType: 'image/jpeg',
-        data: bytesToBase64(bytes),
-        byteLength: bytes.byteLength,
+        byteLength: jpeg.size,
       };
     }
   } catch {
-    // Fall through for browser-undecodable formats Gemini supports natively (e.g. HEIC on desktop Chrome)
+    // Fall through to MIME/size validation when browser image decoding is unavailable.
   } finally {
     bitmap?.close();
     if (canvas) {
@@ -107,22 +121,55 @@ async function downscaleSingleImage(file: Blob): Promise<EncodedInlineImage> {
   }
 
   const mime = (file.type || '').toLowerCase();
-  if (!SUPPORTED_IMAGE_MIMES.has(mime)) {
-    throw new Error(
-      'Unsupported image format. Use JPEG, PNG, WebP, or HEIC photos.',
+  const allowedMimes = allowUnresizedHeic
+    ? GEMINI_IMAGE_MIMES
+    : BROWSER_RASTER_MIMES;
+
+  if (!allowedMimes.has(mime)) {
+    throw new ImportError(
+      'unsupported_image',
+      allowUnresizedHeic
+        ? 'Unsupported image format. Use JPEG, PNG, WebP, or HEIC photos.'
+        : 'Unsupported image format for on-device scan. Use JPEG, PNG, or WebP.',
     );
   }
   if (file.size > MAX_FALLBACK_IMAGE_BYTES) {
-    throw new Error(
+    throw new ImportError(
+      'quota_exceeded',
       'An attached image is too large to process (max 4 MB when resizing is unavailable).',
     );
   }
-  const bytes = new Uint8Array(await file.arrayBuffer());
   return {
+    blob: file,
     mimeType: mime,
-    data: bytesToBase64(bytes),
-    byteLength: bytes.byteLength,
+    byteLength: file.size,
   };
+}
+
+/**
+ * Resize images sequentially into compact JPEG Blobs for Chrome's on-device Prompt API
+ * (no base64 inflation).
+ */
+export async function prepareImageBlobsForPromptApi(
+  files: readonly Blob[],
+): Promise<Blob[]> {
+  const capped = files.slice(0, MAX_IMPORT_IMAGES);
+  const blobs: Blob[] = [];
+  let totalBytes = 0;
+
+  for (const file of capped) {
+    const item = await downscaleImageToBlob(file, false);
+    totalBytes += item.byteLength;
+    if (totalBytes > MAX_TOTAL_IMAGE_BYTES) {
+      throw new ImportError(
+        'quota_exceeded',
+        'Combined photo size is too large. Try fewer pages.',
+      );
+    }
+    blobs.push(item.blob);
+  }
+
+  return blobs;
 }
 
 /**
@@ -136,14 +183,20 @@ export async function prepareImagesForGemini(
   let totalBytes = 0;
 
   for (const file of capped) {
-    const item = await downscaleSingleImage(file);
+    const item = await downscaleImageToBlob(file, true);
     totalBytes += item.byteLength;
     if (totalBytes > MAX_TOTAL_IMAGE_BYTES) {
-      throw new Error(
+      throw new ImportError(
+        'quota_exceeded',
         'Combined photo size is too large. Try importing fewer photos at once.',
       );
     }
-    encoded.push(item);
+    const bytes = new Uint8Array(await item.blob.arrayBuffer());
+    encoded.push({
+      mimeType: item.mimeType,
+      data: bytesToBase64(bytes),
+      byteLength: bytes.byteLength,
+    });
   }
 
   return encoded;

@@ -18,7 +18,10 @@ export type ImportErrorCode =
   | 'aborted'
   | 'invalid_response'
   | 'network'
-  | 'api_error';
+  | 'api_error'
+  | 'quota_exceeded'
+  | 'prompt_api_unavailable'
+  | 'unsupported_image';
 
 export class ImportError extends Error {
   readonly code: ImportErrorCode;
