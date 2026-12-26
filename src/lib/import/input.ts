@@ -86,6 +86,7 @@ async function downscaleImageToBlob(
   file: Blob,
   allowUnresizedHeic: boolean,
   maxEdge = MAX_IMAGE_EDGE,
+  preservePng = false,
 ): Promise<PreparedImageBlob> {
   let bitmap: ImageBitmap | undefined;
   let canvas: OffscreenCanvas | undefined;
@@ -95,6 +96,14 @@ async function downscaleImageToBlob(
       1,
       maxEdge / Math.max(bitmap.width, bitmap.height),
     );
+    const isPng = (file.type || '').toLowerCase() === 'image/png';
+    if (preservePng && isPng && scale === 1 && file.size <= MAX_FALLBACK_IMAGE_BYTES) {
+      return {
+        blob: file,
+        mimeType: 'image/png',
+        byteLength: file.size,
+      };
+    }
     canvas = new OffscreenCanvas(
       Math.max(1, Math.round(bitmap.width * scale)),
       Math.max(1, Math.round(bitmap.height * scale)),
@@ -102,14 +111,18 @@ async function downscaleImageToBlob(
     const ctx = canvas.getContext('2d');
     if (ctx) {
       ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-      const jpeg = await canvas.convertToBlob({
-        type: 'image/jpeg',
-        quality: JPEG_QUALITY,
-      });
+      const outMime = preservePng && isPng ? 'image/png' : 'image/jpeg';
+      const outBlob =
+        outMime === 'image/png'
+          ? await canvas.convertToBlob({ type: 'image/png' })
+          : await canvas.convertToBlob({
+              type: 'image/jpeg',
+              quality: preservePng ? 0.9 : JPEG_QUALITY,
+            });
       return {
-        blob: jpeg,
-        mimeType: 'image/jpeg',
-        byteLength: jpeg.size,
+        blob: outBlob,
+        mimeType: outMime,
+        byteLength: outBlob.size,
       };
     }
   } catch {
@@ -149,8 +162,8 @@ async function downscaleImageToBlob(
 }
 
 /**
- * Resize images sequentially into compact JPEG Blobs for Chrome's on-device Prompt API
- * (no base64 inflation).
+ * Resize images sequentially for Chrome's on-device Prompt API (preserving
+ * lossless PNG for crisp text screenshots and high-quality JPEG for photos).
  */
 export async function prepareImageBlobsForPromptApi(
   files: readonly Blob[],
@@ -164,6 +177,7 @@ export async function prepareImageBlobsForPromptApi(
       file,
       false,
       MAX_PROMPT_API_IMAGE_EDGE,
+      true,
     );
     totalBytes += item.byteLength;
     if (totalBytes > MAX_TOTAL_IMAGE_BYTES) {

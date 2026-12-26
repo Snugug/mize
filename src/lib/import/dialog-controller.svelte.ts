@@ -28,7 +28,7 @@ import { ImportTimer } from './import-timer.svelte';
 import { ModelDownloadStore } from './model-download.svelte';
 import {
   WEB_PROMPT_API_OCR_SYSTEM_PROMPT,
-  WEB_PROMPT_API_SYSTEM_PROMPT,
+  WEB_PROMPT_API_TEXT_BASE_SYSTEM_PROMPT,
 } from './prompt-api-import';
 import type { ImportedRecipeFields } from './schema';
 
@@ -132,9 +132,8 @@ export class ImportDialogController {
       const modality = modalityForMode(next);
       if (modality === 'multimodal') {
         this.model.warmIfReady('multimodal', WEB_PROMPT_API_OCR_SYSTEM_PROMPT);
-        this.model.warmIfReady('text', WEB_PROMPT_API_SYSTEM_PROMPT);
-      } else {
-        this.model.warmIfReady(modality, WEB_PROMPT_API_SYSTEM_PROMPT);
+      } else if (next === 'text') {
+        this.model.warmIfReady('text', WEB_PROMPT_API_TEXT_BASE_SYSTEM_PROMPT);
       }
     }
   }
@@ -192,7 +191,7 @@ export class ImportDialogController {
         active,
         active === 'multimodal'
           ? WEB_PROMPT_API_OCR_SYSTEM_PROMPT
-          : WEB_PROMPT_API_SYSTEM_PROMPT,
+          : WEB_PROMPT_API_TEXT_BASE_SYSTEM_PROMPT,
       );
     });
   }

@@ -11,12 +11,16 @@ describe('prepareImageBlobsForPromptApi & shared downscaling', () => {
     vi.unstubAllGlobals();
   });
 
-  it('downscales images sequentially via createImageBitmap + OffscreenCanvas and releases GPU/canvas memory', async () => {
+  it('downscales images sequentially via createImageBitmap + OffscreenCanvas, preserves lossless PNG for text scans, and releases GPU/canvas memory', async () => {
     const closeSpy = vi.fn();
     const drawImageSpy = vi.fn();
-    const convertToBlobSpy = vi.fn().mockImplementation(async () => {
-      return new Blob([new Uint8Array([1, 2, 3, 4])], { type: 'image/jpeg' });
-    });
+    const convertToBlobSpy = vi
+      .fn()
+      .mockImplementation(async (opts?: { type?: string }) => {
+        return new Blob([new Uint8Array([1, 2, 3, 4])], {
+          type: opts?.type ?? 'image/jpeg',
+        });
+      });
     const createdCanvases: Array<{ width: number; height: number }> = [];
 
     vi.stubGlobal(
@@ -43,11 +47,13 @@ describe('prepareImageBlobsForPromptApi & shared downscaling', () => {
     }
     vi.stubGlobal('OffscreenCanvas', MockOffscreenCanvas);
 
-    const inputBlob = new Blob([new Uint8Array(64)], { type: 'image/png' });
-    const blobs = await prepareImageBlobsForPromptApi([inputBlob]);
+    const pngBlob = new Blob([new Uint8Array(64)], { type: 'image/png' });
+    const jpgBlob = new Blob([new Uint8Array(64)], { type: 'image/jpeg' });
+    const blobs = await prepareImageBlobsForPromptApi([pngBlob, jpgBlob]);
 
-    expect(blobs).toHaveLength(1);
-    expect(blobs[0].type).toBe('image/jpeg');
+    expect(blobs).toHaveLength(2);
+    expect(blobs[0].type).toBe('image/png');
+    expect(blobs[1].type).toBe('image/jpeg');
     expect(blobs[0].size).toBe(4);
     expect(drawImageSpy).toHaveBeenCalledWith(
       expect.anything(),
@@ -56,11 +62,12 @@ describe('prepareImageBlobsForPromptApi & shared downscaling', () => {
       1280,
       640,
     );
-    expect(convertToBlobSpy).toHaveBeenCalledWith({
+    expect(convertToBlobSpy).toHaveBeenNthCalledWith(1, { type: 'image/png' });
+    expect(convertToBlobSpy).toHaveBeenNthCalledWith(2, {
       type: 'image/jpeg',
-      quality: 0.82,
+      quality: 0.9,
     });
-    expect(closeSpy).toHaveBeenCalledTimes(1);
+    expect(closeSpy).toHaveBeenCalledTimes(2);
     expect(createdCanvases[0].width).toBe(0);
     expect(createdCanvases[0].height).toBe(0);
   });

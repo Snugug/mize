@@ -171,6 +171,84 @@ describe('extractRecipeWithPromptApi', () => {
     expect(res.dishPhotoIndex).toBe(1);
   });
 
+  it('strips stray [DISH_PHOTO] marker lines and uses explicit-section metadata+ingredient extraction for multi-section recipes', async () => {
+    const multiSectionRecipe = `Herb Broth
+
+BROTH
+1 tbsp olive oil
+4 cups water
+
+GARNISH
+2 tbsp chives
+
+FOR THE BROTH: Heat oil in a heavy pot and simmer water 20 minutes.
+
+TO COMPLETE: Ladle broth into bowls and top with chives.
+
+MAKES 4 SERVINGS`;
+
+    const textPrompt = vi
+      .fn()
+      .mockResolvedValueOnce(
+        JSON.stringify({
+          isRecipe: true,
+          name: 'Herb Broth',
+          source: '',
+          yieldText: '4 servings',
+          difficulty: 'easy',
+          equipment: ['Pot'],
+          phaseTimes: [
+            {
+              title: 'Herb Broth',
+              activeMinutes: 5,
+              inactiveMinutes: 20,
+              restMinutes: 0,
+            },
+            {
+              title: 'To Complete',
+              activeMinutes: 2,
+              inactiveMinutes: 0,
+              restMinutes: 0,
+            },
+          ],
+        }),
+      )
+      .mockResolvedValueOnce(
+        JSON.stringify({
+          I1: 'Herb Broth',
+          I2: 'Herb Broth',
+          I3: 'To Complete',
+        }),
+      );
+
+    globalThis.LanguageModel = {
+      availability: vi.fn().mockResolvedValue('available'),
+      create: vi.fn().mockResolvedValue({
+        prompt: textPrompt,
+        destroy: vi.fn(),
+      }),
+    };
+
+    const res = await extractRecipeWithPromptApi({ text: multiSectionRecipe });
+    expect(textPrompt).toHaveBeenCalledTimes(2);
+    expect(res.name).toBe('Herb Broth');
+    expect(res.yieldText).toBe('4 servings');
+    expect(res.groups).toHaveLength(2);
+    expect(res.groups[0].title).toBe('Herb Broth');
+    expect(res.groups[0].ingredients).toEqual([
+      '1 tbsp olive oil',
+      '4 cups water',
+    ]);
+    expect(res.groups[0].procedureLines).toEqual([
+      'Heat oil in a heavy pot and simmer water 20 minutes.',
+    ]);
+    expect(res.groups[1].title).toBe('To Complete');
+    expect(res.groups[1].ingredients).toEqual(['2 tbsp chives']);
+    expect(res.groups[1].procedureLines).toEqual([
+      'Ladle broth into bowls and top with chives.',
+    ]);
+  });
+
   it('maps isRecipe:false, invalid JSON, quota, unavailable, abort, and rethrows PromptApiModelNotReadyError', async () => {
     const makeLm = (
       availability: LanguageModelAvailability,

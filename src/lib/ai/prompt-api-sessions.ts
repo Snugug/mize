@@ -63,6 +63,14 @@ function cacheKey(modality: PromptModality, systemPrompt: string): string {
 }
 
 function storeBaseSession(key: string, session: LanguageModelSession): void {
+  // Keep at most one live cached base session so multiple KV-caches never
+  // compete for on-device GPU/NPU/RAM memory across text and multimodal calls.
+  for (const [existingKey, existingSession] of cachedBaseSessions.entries()) {
+    if (existingKey !== key && existingSession !== session) {
+      existingSession.destroy();
+      cachedBaseSessions.delete(existingKey);
+    }
+  }
   const previous = cachedBaseSessions.get(key);
   if (previous && previous !== session) {
     previous.destroy();
