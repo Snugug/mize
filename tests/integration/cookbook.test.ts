@@ -24,6 +24,7 @@ import {
   cookbook,
   createMeal,
   createMealWithRecipe,
+  ensureImageUrl,
   getMealIdsForRecipe,
   hasDraft,
   loadCookbook,
@@ -103,6 +104,7 @@ beforeEach(async () => {
   cookbook.recipes = [];
   cookbook.meals = [];
   cookbook.draftKeys = [];
+  cookbook.imageUrls = {};
   cookbook.ready = false;
   await loadCookbook();
 });
@@ -360,5 +362,63 @@ describe('cookbook CRUD and meal workflows (fake-indexeddb)', () => {
       'Older Soup v2',
       'Newer Pasta',
     ]);
+  });
+
+  it('records revision history in saveRecipe, preserves rating/favorite, avoids no-op timestamp bumps, and deduplicates concurrent ensureImageUrl', async () => {
+    const rec = toRecord(MAC_SEED);
+    await saveRecipe(rec, { comment: 'Initial mac' });
+
+    const first = cookbook.recipes.find((r) => r.id === rec.id)!;
+    expect(first.history).toHaveLength(1);
+    expect(first.history?.[0].comment).toBe('Initial mac');
+    const firstUpdatedAt = first.updatedAt;
+
+    // Toggling rating/favorite does NOT add a history entry
+    await updateRecipeMeta(rec.id, { rating: 5, favorite: true });
+    const afterMeta = cookbook.recipes.find((r) => r.id === rec.id)!;
+    expect(afterMeta.history).toHaveLength(1);
+
+    // No-op save (same content, no comment) does NOT bump updatedAt or add duplicate revision
+    await saveRecipe({ ...rec, rating: 0, favorite: false });
+    const afterNoop = cookbook.recipes.find((r) => r.id === rec.id)!;
+    expect(afterNoop.history).toHaveLength(1);
+    expect(afterNoop.rating).toBe(5);
+    expect(afterNoop.favorite).toBe(true);
+
+    // Real edit with stale rating/favorite still preserves live rating/favorite and advances updatedAt monotonically
+    await saveRecipe(
+      { ...rec, name: 'Lobster Mac & Cheese Deluxe', rating: 0, favorite: false },
+      { comment: 'Added Gruyere crust' },
+    );
+    const second = cookbook.recipes.find((r) => r.id === rec.id)!;
+    expect(second.history).toHaveLength(2);
+    expect(second.history?.[0].comment).toBe('Added Gruyere crust');
+    expect(second.rating).toBe(5);
+    expect(second.favorite).toBe(true);
+    expect(second.updatedAt).toBeGreaterThan(firstUpdatedAt);
+
+    // Legacy recipe without history seeds deterministic baseline on first edit
+    const legacy = toRecord(DRESSING_SEED);
+    await ops.putRecipe(legacy);
+    await saveRecipe({ ...legacy, name: 'Dressing v2' });
+    const upgraded = cookbook.recipes.find((r) => r.id === legacy.id)!;
+    expect(upgraded.history).toHaveLength(2);
+    expect(upgraded.history?.[1].snapshot.name).toBe(DRESSING_SEED.name);
+
+    // Concurrent ensureImageUrl calls both resolve to the same blob URL
+    await ops.putImage({
+      hash: 'concurrent-img',
+      blob: new Blob([new Uint8Array([9, 8, 7])], { type: 'image/webp' }),
+      mimeType: 'image/webp',
+      width: 10,
+      height: 10,
+      byteLength: 3,
+    });
+    const [urlA, urlB] = await Promise.all([
+      ensureImageUrl('concurrent-img'),
+      ensureImageUrl('concurrent-img'),
+    ]);
+    expect(urlA).toBeTruthy();
+    expect(urlB).toBe(urlA);
   });
 });

@@ -34,8 +34,15 @@ export function extractImageHashFromName(name: string): string | null {
 export function collectLiveImageHashes(recipes: RecipeRecord[]): Set<string> {
   const live = new Set<string>();
   for (const r of recipes) {
-    if (!r.deletedAt && r.imageHash && SAFE_IMAGE_HASH_RE.test(r.imageHash)) {
+    if (r.deletedAt) continue;
+    if (r.imageHash && SAFE_IMAGE_HASH_RE.test(r.imageHash)) {
       live.add(r.imageHash);
+    }
+    for (const rev of r.history ?? []) {
+      const h = rev.snapshot.imageHash;
+      if (h && SAFE_IMAGE_HASH_RE.test(h)) {
+        live.add(h);
+      }
     }
   }
   return live;

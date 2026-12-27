@@ -1,6 +1,7 @@
 /**
  * Unified sync index, delta calculation, and validated `.recipebook` archive serialization.
  */
+import { computeHistoryDigest } from '$lib/recipe/history';
 import type {
   ArchivePayload,
   CookSessionRecord,
@@ -30,9 +31,16 @@ export function buildIndex(
   grocery?: GroceryListRecord,
   sessions: CookSessionRecord[] = [],
 ): string {
+  const recipeHistory: Record<string, string> = {};
+  for (const r of recipes) {
+    if (!r.deletedAt && r.history && r.history.length > 0) {
+      recipeHistory[r.id] = computeHistoryDigest(r.history);
+    }
+  }
   const idx: SyncIndex = {
     version: VERSION,
     recipes: Object.fromEntries(recipes.map((r) => [r.id, r.updatedAt])),
+    recipeHistory,
     meals: Object.fromEntries(meals.map((m) => [m.id, m.updatedAt])),
     images: imageHashes,
   };
@@ -78,6 +86,7 @@ export function computeDelta(
     };
   }
   const peerRecipes = isRecord(peer.recipes) ? peer.recipes : {};
+  const peerHistory = isRecord(peer.recipeHistory) ? peer.recipeHistory : undefined;
   const peerMeals = isRecord(peer.meals) ? peer.meals : {};
   const peerSessions = isRecord(peer.sessions) ? peer.sessions : {};
   const peerImages = new Set(
@@ -87,8 +96,20 @@ export function computeDelta(
   );
 
   const deltaRecipes = recipes.filter((r) => {
-    const at = peerRecipes[r.id];
-    return !(typeof at === 'number' && at >= r.updatedAt);
+    const at = Object.hasOwn(peerRecipes, r.id) ? peerRecipes[r.id] : undefined;
+    if (!(typeof at === 'number' && at >= r.updatedAt)) return true;
+    if (
+      !r.deletedAt &&
+      peerHistory !== undefined &&
+      r.history &&
+      r.history.length > 0
+    ) {
+      const peerDigest = Object.hasOwn(peerHistory, r.id)
+        ? peerHistory[r.id]
+        : undefined;
+      return peerDigest !== computeHistoryDigest(r.history);
+    }
+    return false;
   });
 
   const deltaMeals = meals.filter((m) => {
@@ -99,8 +120,15 @@ export function computeDelta(
   const localSet = new Set(localImageHashes);
   const referenced = new Set<string>();
   for (const r of recipes) {
-    if (!r.deletedAt && r.imageHash && localSet.has(r.imageHash)) {
+    if (r.deletedAt) continue;
+    if (r.imageHash && localSet.has(r.imageHash)) {
       referenced.add(r.imageHash);
+    }
+    for (const rev of r.history ?? []) {
+      const h = rev.snapshot.imageHash;
+      if (h && localSet.has(h)) {
+        referenced.add(h);
+      }
     }
   }
   const missingImageHashes = [...referenced].filter((h) => !peerImages.has(h));

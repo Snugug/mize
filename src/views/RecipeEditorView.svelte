@@ -1,7 +1,12 @@
 <script lang="ts">
-  import { onDestroy } from 'svelte';
+  import { onDestroy, tick } from 'svelte';
   import { getImageFileFromDataTransfer } from '$lib/media/image-transfer';
-  import { cookbook } from '$lib/state/cookbook.svelte';
+  import {
+    formatRevisionDate,
+    formatShortRevisionDate,
+    getDisplayHistory,
+  } from '$lib/recipe/history';
+  import { cookbook, ensureImageUrl } from '$lib/state/cookbook.svelte';
   import {
     applySubRecipeSelection,
     getPickerSelectedKey,
@@ -10,13 +15,12 @@
   import { RecipeEditorController } from '$lib/state/recipe-editor.svelte';
   import { buildRecipeDetailUrl } from '$lib/state/recipe-view-helpers';
   import { navigate } from '$lib/state/router.svelte';
+  import type { RecipeRevision } from '$lib/types';
   import EditorStepsPanel from '$components/recipe/EditorStepsPanel.svelte';
+  import RecipeEditorDialogs from '$components/recipe/RecipeEditorDialogs.svelte';
   import RecipeEditorHeader from '$components/recipe/RecipeEditorHeader.svelte';
   import RecipeMetaForm from '$components/recipe/RecipeMetaForm.svelte';
-  import SubRecipePickerDialog from '$components/recipe/SubRecipePickerDialog.svelte';
-  import VariantDialogs from '$components/recipe/VariantDialogs.svelte';
   import VariantEditorBar from '$components/recipe/VariantEditorBar.svelte';
-  import ImportRecipeDialog from '$components/import/ImportRecipeDialog.svelte';
 
   interface Props {
     recipeId?: string;
@@ -29,11 +33,25 @@
   let importOpen = $state(false);
   let addVariantOpen = $state(false);
   let variantSettingsOpen = $state(false);
+  let historyOpen = $state(false);
   let pickerTarget = $state<SubRecipePickerTarget | null>(null);
+  let saveComment = $state('');
+  let restoreAnnouncement = $state('');
 
   $effect(() => {
     void cookbook.ready;
     editor.load(recipeId, initialVariantId);
+  });
+
+  $effect(() => {
+    void recipeId;
+    saveComment = '';
+    historyOpen = false;
+    restoreAnnouncement = '';
+  });
+
+  $effect(() => {
+    if (editor.imageHash) void ensureImageUrl(editor.imageHash);
   });
 
   const onVisibility = (): void => {
@@ -41,10 +59,20 @@
   };
   const onPageHide = (): void => editor.flush();
   const onWindowPaste = (e: ClipboardEvent): void => {
-    if (importOpen || e.defaultPrevented) return;
+    if (
+      importOpen ||
+      historyOpen ||
+      addVariantOpen ||
+      variantSettingsOpen ||
+      pickerTarget !== null ||
+      e.defaultPrevented ||
+      Boolean(document.querySelector('dialog:modal, .save-comment-pop:popover-open'))
+    ) {
+      return;
+    }
+    const target = e.target;
     const file = getImageFileFromDataTransfer(e.clipboardData);
     if (!file) return;
-    const target = e.target;
     const inTextField = Boolean(
       target instanceof Element &&
         target.closest(
@@ -73,6 +101,10 @@
   });
 
   const recipeMap = $derived(new Map(cookbook.recipes.map((r) => [r.id, r])));
+  const savedRecipe = $derived(recipeId ? recipeMap.get(recipeId) : undefined);
+  const displayHistory = $derived(
+    savedRecipe ? getDisplayHistory(savedRecipe) : [],
+  );
   const previewUrl = $derived(
     editor.imageHash ? cookbook.imageUrls[editor.imageHash] : undefined,
   );
@@ -84,7 +116,6 @@
       ? editor.variants.find((v) => v.id === editor.activeVariantId)
       : undefined,
   );
-
   const pickerSelectedKey = $derived(
     getPickerSelectedKey(pickerTarget, editor.groups, editor.variants),
   );
@@ -106,9 +137,13 @@
   });
 
   const canSave = $derived(
-    Boolean(editor.name.trim()) &&
+    editor.hydrated &&
+      Boolean(editor.name.trim()) &&
       !editor.saving &&
       (editor.hasActiveDraft || !recipeId),
+  );
+  const canOpenHistory = $derived(
+    Boolean(recipeId && savedRecipe && editor.hydrated && !editor.saving),
   );
 
   function handleSelectSubRecipe(
@@ -119,6 +154,7 @@
   }
 
   async function handleExit(): Promise<void> {
+    saveComment = '';
     if (editor.hasActiveDraft) {
       await editor.discardDraft();
     }
@@ -135,16 +171,39 @@
     navigate(buildRecipeDetailUrl(recipeId, { variantId: validVariantId }));
   }
 
-  async function handleSubmit(e: SubmitEvent): Promise<void> {
-    e.preventDefault();
-    const id = await editor.commitSave();
-    if (!id) return;
+  async function saveAndNavigate(comment?: string): Promise<boolean> {
+    const id = await editor.commitSave(comment);
+    if (!id) return false;
+    saveComment = '';
     const validVariantId =
       editor.activeVariantId &&
       editor.variants.some((v) => v.id === editor.activeVariantId)
         ? editor.activeVariantId
         : undefined;
     navigate(buildRecipeDetailUrl(id, { variantId: validVariantId }));
+    return true;
+  }
+
+  async function handleSubmit(e: SubmitEvent): Promise<void> {
+    e.preventDefault();
+    await saveAndNavigate(saveComment);
+  }
+
+  async function handleRestoreRevision(
+    rev: RecipeRevision,
+    isCurrent: boolean,
+  ): Promise<void> {
+    const ok = await editor.restoreSnapshot(rev.snapshot);
+    if (!ok) return;
+    historyOpen = false;
+    saveComment = isCurrent
+      ? ''
+      : `Restored from ${formatShortRevisionDate(rev.savedAt)}`;
+    await tick();
+    if (typeof requestAnimationFrame === 'function') {
+      await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+    }
+    restoreAnnouncement = `Loaded version from ${formatRevisionDate(rev.savedAt).full} as unsaved draft.`;
   }
 
   async function handleDelete(): Promise<void> {
@@ -159,7 +218,17 @@
     {headingText}
     hasActiveDraft={editor.hasActiveDraft}
     {canSave}
+    saving={editor.saving}
     canImport={editor.hydrated}
+    showHistory={Boolean(recipeId)}
+    {canOpenHistory}
+    {saveComment}
+    onSaveCommentChange={(v) => (saveComment = v)}
+    onSaveWithComment={() => saveAndNavigate(saveComment)}
+    onOpenHistory={() => {
+      restoreAnnouncement = '';
+      historyOpen = true;
+    }}
     onImport={() => (importOpen = true)}
     onExit={handleExit}
   />
@@ -171,31 +240,13 @@
     difficulty={editor.difficulty}
     equipmentInput={editor.equipmentInput}
     {previewUrl}
-    onName={(v) => {
-      editor.name = v;
-      editor.markDirty();
-    }}
-    onSource={(v) => {
-      editor.source = v;
-      editor.markDirty();
-    }}
-    onYield={(v) => {
-      editor.yieldInput = v;
-      editor.markDirty();
-    }}
-    onDifficulty={(v) => {
-      editor.difficulty = v;
-      editor.markDirty();
-    }}
-    onEquipment={(v) => {
-      editor.equipmentInput = v;
-      editor.markDirty();
-    }}
+    onName={(v) => { editor.name = v; editor.markDirty(); }}
+    onSource={(v) => { editor.source = v; editor.markDirty(); }}
+    onYield={(v) => { editor.yieldInput = v; editor.markDirty(); }}
+    onDifficulty={(v) => { editor.difficulty = v; editor.markDirty(); }}
+    onEquipment={(v) => { editor.equipmentInput = v; editor.markDirty(); }}
     onPhotoFile={(file) => editor.setPhotoFile(file)}
-    onRemovePhoto={() => {
-      editor.imageHash = undefined;
-      editor.markDirty();
-    }}
+    onRemovePhoto={() => { editor.imageHash = undefined; editor.markDirty(); }}
   />
 
   <VariantEditorBar
@@ -218,18 +269,14 @@
     onRemoveGroup={(idx) => editor.removeGroup(idx)}
     onInsertGroupAt={(index) => editor.insertGroupAt(index)}
     onCustomizeBase={(vid, g) => editor.customizeBaseStep(vid, g)}
-    onUpdateOverride={(vid, gid, next) =>
-      editor.updateVariantOverride(vid, gid, next)}
+    onUpdateOverride={(vid, gid, next) => editor.updateVariantOverride(vid, gid, next)}
     onResetOverride={(vid, gid) => editor.resetVariantOverride(vid, gid)}
     onSkipBase={(vid, gid) => editor.skipBaseStep(vid, gid)}
     onRestoreBase={(vid, gid) => editor.restoreBaseStep(vid, gid)}
-    onInsertVariantStep={(vid, afterId) =>
-      editor.insertVariantStep(vid, afterId)}
-    onUpdateInserted={(vid, gid, next) =>
-      editor.updateInsertedStep(vid, gid, next)}
+    onInsertVariantStep={(vid, afterId) => editor.insertVariantStep(vid, afterId)}
+    onUpdateInserted={(vid, gid, next) => editor.updateInsertedStep(vid, gid, next)}
     onRemoveInserted={(vid, gid) => editor.removeInsertedStep(vid, gid)}
-    onRequestInsertBaseSubRecipe={(index) =>
-      (pickerTarget = { kind: 'insert-base', index })}
+    onRequestInsertBaseSubRecipe={(index) => (pickerTarget = { kind: 'insert-base', index })}
     onRequestInsertVariantSubRecipe={(variantId, afterGroupId) =>
       (pickerTarget = { kind: 'insert-variant', variantId, afterGroupId })}
     onRequestPickBase={(index) => (pickerTarget = { kind: 'base', index })}
@@ -243,39 +290,39 @@
   />
 </form>
 
-<!-- Rendered outside <form class="editor"> so modal forms are never nested -->
-<SubRecipePickerDialog
-  open={pickerTarget !== null}
-  parentRecipeId={recipeId}
-  selectedKey={pickerSelectedKey}
+<p class="sr-only" role="status" aria-live="polite">{restoreAnnouncement}</p>
+
+<RecipeEditorDialogs
+  {recipeId}
   recipes={cookbook.recipes}
   {recipeMap}
-  onClose={() => (pickerTarget = null)}
-  onSelect={handleSelectSubRecipe}
-/>
-
-<VariantDialogs
-  addOpen={addVariantOpen}
-  settingsOpen={variantSettingsOpen}
+  {pickerTarget}
+  {pickerSelectedKey}
+  {addVariantOpen}
+  {variantSettingsOpen}
   {activeVariant}
-  onCloseAdd={() => (addVariantOpen = false)}
-  onCloseSettings={() => (variantSettingsOpen = false)}
-  onCreate={(name, equip) => editor.createVariant(name, equip)}
-  onRename={(vid, name) => editor.renameVariant(vid, name)}
-  onEquipment={(vid, equip) => editor.setVariantEquipment(vid, equip)}
-  onDelete={(vid) => editor.deleteVariant(vid)}
-/>
-
-<ImportRecipeDialog
-  open={importOpen}
+  {importOpen}
   hasExistingContent={editor.hasContent()}
   {existingEquipment}
-  onClose={() => (importOpen = false)}
+  {historyOpen}
+  revisions={displayHistory}
+  hasActiveDraft={editor.hasActiveDraft}
+  onClosePicker={() => (pickerTarget = null)}
+  onSelectSubRecipe={handleSelectSubRecipe}
+  onCloseAddVariant={() => (addVariantOpen = false)}
+  onCloseVariantSettings={() => (variantSettingsOpen = false)}
+  onCreateVariant={(name, equip) => editor.createVariant(name, equip)}
+  onRenameVariant={(vid, name) => editor.renameVariant(vid, name)}
+  onVariantEquipment={(vid, equip) => editor.setVariantEquipment(vid, equip)}
+  onDeleteVariant={(vid) => editor.deleteVariant(vid)}
+  onCloseImport={() => (importOpen = false)}
   onImported={(fields, media) => {
     editor.applyImported(fields);
     if (media?.image) void editor.setPhotoRecord(media.image);
     else if (media?.file) void editor.setPhotoFile(media.file);
   }}
+  onCloseHistory={() => (historyOpen = false)}
+  onRestoreRevision={handleRestoreRevision}
 />
 
 <style>

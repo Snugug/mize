@@ -299,6 +299,32 @@ describe('parseMizeRecipeFile', () => {
     expect(v.insertedGroups[2].afterGroupId).toBe(newG2.id);
     expect(v.insertedGroups[2].group.id).not.toBe('ins-orphan-anchor');
   });
+
+  it('strips change history when packing a single .mizerecipe share file', async () => {
+    const withHistory: RecipeRecord = {
+      ...SAMPLE_RECIPE,
+      history: [
+        {
+          id: 'rev-1',
+          savedAt: 1000,
+          comment: 'Private note',
+          snapshot: {
+            name: SAMPLE_RECIPE.name,
+            source: SAMPLE_RECIPE.source,
+            yield: SAMPLE_RECIPE.yield,
+            difficulty: SAMPLE_RECIPE.difficulty,
+            equipment: SAMPLE_RECIPE.equipment,
+            groups: SAMPLE_RECIPE.groups,
+          },
+        },
+      ],
+    };
+    const packed = await packSingleRecipe(withHistory, SAMPLE_IMAGE);
+    const decoded = readArchive(packed);
+    expect(decoded.recipes).toHaveLength(1);
+    expect('history' in decoded.recipes[0]).toBe(false);
+    expect(decoded.images).toHaveLength(1);
+  });
 });
 
 describe('shareRecipeFile', () => {

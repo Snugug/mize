@@ -61,6 +61,8 @@ import moneyOffSvg from '@material-symbols/svg-400/rounded/money_off.svg?raw';
 import menuSvg from '@material-symbols/svg-400/rounded/menu.svg?raw';
 import cloudSvg from '@material-symbols/svg-400/rounded/cloud.svg?raw';
 import devicesSvg from '@material-symbols/svg-400/rounded/devices.svg?raw';
+import historySvg from '@material-symbols/svg-400/rounded/history.svg?raw';
+import commentSvg from '@material-symbols/svg-400/rounded/comment.svg?raw';
 import { BOOK_BOOKMARK_SVG } from './composite-icons';
 
   export type IconName =
@@ -123,7 +125,9 @@ import { BOOK_BOOKMARK_SVG } from './composite-icons';
     | 'money-off'
     | 'menu'
     | 'cloud'
-    | 'devices';
+    | 'devices'
+    | 'history'
+    | 'comment';
 
   interface Props {
     name: IconName;
@@ -203,6 +207,8 @@ import { BOOK_BOOKMARK_SVG } from './composite-icons';
     menu: menuSvg,
     cloud: cloudSvg,
     devices: devicesSvg,
+    history: historySvg,
+    comment: commentSvg,
   };
 </script>
 

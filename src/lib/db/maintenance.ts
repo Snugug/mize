@@ -1,6 +1,10 @@
 /**
  * LWW archive merging (recipes, meals, images, global grocery list, cook sessions) and orphan image cleanup.
  */
+import {
+  effectiveHistoryForMerge,
+  mergeRecipeHistory,
+} from '$lib/recipe/history';
 import type {
   CookSessionRecord,
   GroceryListRecord,
@@ -46,14 +50,71 @@ export async function mergeArchive(input: MergeInput): Promise<MergeSummary> {
     const existing = await result<RecipeRecord | undefined>(
       recipeStore.get(incoming.id),
     );
-    const shouldWrite =
-      !existing ||
+    if (!existing) {
+      if (incoming.deletedAt !== undefined && 'history' in incoming) {
+        const { history: _stripped, ...cleanTomb } = incoming;
+        recipeStore.put(cleanTomb);
+      } else {
+        recipeStore.put(incoming);
+      }
+      recipesMerged += 1;
+      continue;
+    }
+
+    const incomingWins =
       incoming.updatedAt > existing.updatedAt ||
       (incoming.updatedAt === existing.updatedAt &&
         Boolean(incoming.deletedAt) &&
         !existing.deletedAt);
-    if (shouldWrite) {
-      recipeStore.put(incoming);
+    const winner = incomingWins ? incoming : existing;
+    const loser = incomingWins ? existing : incoming;
+
+    if (winner.deletedAt !== undefined) {
+      if (incomingWins) {
+        const { history: _stripped, ...cleanTomb } = winner;
+        recipeStore.put(cleanTomb);
+        recipesMerged += 1;
+      }
+      continue;
+    }
+
+    const eitherHasHistory = Boolean(
+      existing.history?.length || incoming.history?.length,
+    );
+    if (!eitherHasHistory) {
+      if (incomingWins) {
+        recipeStore.put(incoming);
+        recipesMerged += 1;
+      }
+      continue;
+    }
+
+    const mergedHistory = mergeRecipeHistory(
+      effectiveHistoryForMerge(winner),
+      effectiveHistoryForMerge(loser),
+    );
+    const existingHist = existing.history ?? [];
+    const historyChanged = Boolean(
+      mergedHistory &&
+        (mergedHistory.length !== existingHist.length ||
+          mergedHistory.some((r, idx) => {
+            const cur = existingHist[idx];
+            return (
+              !cur ||
+              cur.id !== r.id ||
+              (cur.comment ?? '') !== (r.comment ?? '')
+            );
+          })),
+    );
+
+    if (incomingWins || historyChanged) {
+      const next: RecipeRecord = { ...winner };
+      if (mergedHistory && mergedHistory.length > 0) {
+        next.history = mergedHistory;
+      } else {
+        delete next.history;
+      }
+      recipeStore.put(next);
       recipesMerged += 1;
     }
   }
@@ -132,7 +193,11 @@ export async function pruneOrphanImages(): Promise<number> {
 
   const keep = new Set<string>();
   for (const r of recipes) {
-    if (!r.deletedAt && r.imageHash) keep.add(r.imageHash);
+    if (r.deletedAt) continue;
+    if (r.imageHash) keep.add(r.imageHash);
+    for (const rev of r.history ?? []) {
+      if (rev.snapshot.imageHash) keep.add(rev.snapshot.imageHash);
+    }
   }
   for (const d of drafts) {
     if (d.imageHash) keep.add(d.imageHash);

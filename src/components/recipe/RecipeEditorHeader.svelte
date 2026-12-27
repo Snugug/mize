@@ -1,14 +1,24 @@
 <script lang="ts">
   /**
-   * Recipe editor masthead with dynamic title wrapping and aligned Import/Discard/Save actions.
+   * Recipe editor masthead with dynamic desktop title wrapping, responsive
+   * mobile stacked action row (>= 44px touch targets), History access,
+   * Import, Cancel/Discard, and the SplitSaveButton.
    */
   import Icon from '$components/ui/Icon.svelte';
+  import SplitSaveButton from './SplitSaveButton.svelte';
 
   interface Props {
     headingText: string;
     hasActiveDraft: boolean;
     canSave: boolean;
+    saving: boolean;
     canImport: boolean;
+    showHistory: boolean;
+    canOpenHistory: boolean;
+    saveComment: string;
+    onSaveCommentChange: (value: string) => void;
+    onSaveWithComment: () => Promise<boolean>;
+    onOpenHistory: () => void;
     onImport: () => void;
     onExit: () => void;
   }
@@ -17,7 +27,14 @@
     headingText,
     hasActiveDraft,
     canSave,
+    saving,
     canImport,
+    showHistory,
+    canOpenHistory,
+    saveComment,
+    onSaveCommentChange,
+    onSaveWithComment,
+    onOpenHistory,
     onImport,
     onExit,
   }: Props = $props();
@@ -35,6 +52,7 @@
 <header
   class="ed-head"
   style:--ed-actions-w={actionsWidth ? `${actionsWidth}px` : undefined}
+  style:--ed-actions-fallback={showHistory ? '20rem' : '14.5rem'}
 >
   <h1 class="ed-title">
     {headingParts[0]}<span class="ed-tail"
@@ -46,6 +64,20 @@
   </h1>
 
   <div class="ed-actions" bind:offsetWidth={actionsWidth}>
+    {#if showHistory}
+      <button
+        type="button"
+        class="btn btn-ghost btn-history"
+        title="Change history"
+        aria-label="Change history"
+        disabled={!canOpenHistory}
+        onclick={onOpenHistory}
+      >
+        <Icon name="history" size={16} />
+        <span class="history-label">History</span>
+      </button>
+    {/if}
+
     <button
       type="button"
       class="btn btn-ghost btn-import"
@@ -66,13 +98,13 @@
       {hasActiveDraft ? 'Discard' : 'Cancel'}
     </button>
 
-    <button
-      type="submit"
-      class="btn btn-primary btn-save"
-      disabled={!canSave}
-    >
-      Save
-    </button>
+    <SplitSaveButton
+      {canSave}
+      {saving}
+      comment={saveComment}
+      onCommentChange={onSaveCommentChange}
+      {onSaveWithComment}
+    />
   </div>
 </header>
 
@@ -80,21 +112,21 @@
   .ed-head {
     --ed-title-size: clamp(1.55rem, 3vw, 2.25rem);
     --ed-btn-h: 1.85rem;
-    --ed-actions-fallback: 14rem;
+    --ed-actions-fallback: 20rem;
     position: relative;
     padding-block-end: var(--space-3);
     border-block-end: 2px solid var(--border-strong);
     min-inline-size: 0;
   }
 
-  /* Glue the last word to an inline reserve matching .ed-actions so upper lines
-     flow full-width above the bottom-right buttons without empty button rows;
-     1.36 line-height guarantees 1lh (>= 2.11rem) clears --ed-btn-h (1.85rem) at every width */
+  /* Glue the last word to an inline reserve matching .ed-actions on desktop (> 600px)
+     so upper lines flow full-width above the bottom-right buttons;
+     1.36 line-height guarantees 1lh (>= 2.11rem) clears --ed-btn-h (1.85rem) */
   .ed-title {
     font-size: var(--ed-title-size);
     line-height: 1.36;
     min-block-size: var(--ed-btn-h);
-    text-wrap: wrap;
+    text-wrap: balance;
     overflow-wrap: break-word;
   }
 
@@ -131,7 +163,7 @@
   }
 
   /* Keep editor header buttons sleek visually (1.85rem) with >=44px expanded touch hit area */
-  .ed-actions .btn {
+  .ed-actions > .btn {
     position: relative;
     min-block-size: var(--ed-btn-h);
     min-inline-size: auto;
@@ -139,22 +171,21 @@
     font-size: 0.84rem;
   }
 
-  .ed-actions .btn::after {
+  .ed-actions > .btn::after {
     content: '';
     position: absolute;
     inset: -8px -4px;
   }
 
+  .ed-actions .btn-history,
   .ed-actions .btn-import {
+    min-inline-size: 5.5rem;
+    justify-content: center;
     padding-inline: 0.55rem;
   }
 
   .ed-actions .btn-exit {
     min-inline-size: 4.2rem;
-  }
-
-  .ed-actions .btn-save {
-    padding-inline: 0.78rem;
   }
 
   .btn-discard {
@@ -169,16 +200,33 @@
     color: var(--danger);
   }
 
-  /* Compact icon-only Import button on narrow phones so short titles stay single-line */
-  @media (max-width: 520px) {
+  /* Compact icon-only History & Import on narrow screens so titles keep wrapping cleanly */
+  @media (max-width: 560px) {
     .ed-head {
-      --ed-actions-fallback: 11rem;
+      --ed-actions-fallback: 12rem;
     }
 
+    .ed-reserve {
+      inline-size: calc(var(--ed-actions-w, var(--ed-actions-fallback)) + 0.45rem);
+    }
+
+    .ed-actions {
+      gap: 0.3rem;
+    }
+
+    .ed-actions .btn-history,
     .ed-actions .btn-import {
+      min-inline-size: var(--ed-btn-h);
+      inline-size: var(--ed-btn-h);
+      padding-inline: 0;
+    }
+
+    .ed-actions .btn-exit {
+      min-inline-size: 3.6rem;
       padding-inline: 0.4rem;
     }
 
+    .history-label,
     .import-label {
       position: absolute;
       inline-size: 1px;

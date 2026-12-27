@@ -2,6 +2,11 @@
  * Pure serialization (with tombstone compaction), validation, forward-compat guards,
  * multi-catalog LWW reconciliation, and change detection for Drive `cookbook.json`.
  */
+import {
+  computeHistoryDigest,
+  effectiveHistoryForMerge,
+  mergeRecipeHistory,
+} from '$lib/recipe/history';
 import type {
   CookSessionRecord,
   GroceryListRecord,
@@ -157,8 +162,30 @@ export function mergeRemoteCatalogs(
 
   for (const catalog of catalogs) {
     for (const r of catalog.recipes) {
-      if (shouldReplace(recipeMap.get(r.id), r)) {
+      const prev = recipeMap.get(r.id);
+      if (!prev) {
         recipeMap.set(r.id, r);
+      } else {
+        const incomingWins = shouldReplace(prev, r);
+        const winner = incomingWins ? r : prev;
+        const loser = incomingWins ? prev : r;
+        if (winner.deletedAt) {
+          recipeMap.set(r.id, winner);
+        } else if (prev.history?.length || r.history?.length) {
+          const mergedHistory = mergeRecipeHistory(
+            effectiveHistoryForMerge(winner),
+            effectiveHistoryForMerge(loser),
+          );
+          const next: RecipeRecord = { ...winner };
+          if (mergedHistory && mergedHistory.length > 0) {
+            next.history = mergedHistory;
+          } else {
+            delete next.history;
+          }
+          recipeMap.set(r.id, next);
+        } else if (incomingWins) {
+          recipeMap.set(r.id, r);
+        }
       }
     }
     for (const m of catalog.meals) {
@@ -198,9 +225,17 @@ export function selectWinningRemoteRecipes(
     if (r.deletedAt) return false;
     const local = localRecipeMap.get(r.id);
     if (!local || r.updatedAt > local.updatedAt) return true;
+    if (local.deletedAt) return false;
+    if (
+      r.history &&
+      r.history.length > 0 &&
+      computeHistoryDigest(r.history) !==
+        (local.history?.length ? computeHistoryDigest(local.history) : '')
+    ) {
+      return true;
+    }
     return (
       r.updatedAt === local.updatedAt &&
-      !local.deletedAt &&
       Boolean(r.imageHash) &&
       local.imageHash === r.imageHash
     );
@@ -221,6 +256,16 @@ export function hasLocalChangesForRemote(
     const rem = remoteRecipes.get(r.id);
     if (!rem || r.updatedAt > rem.updatedAt) return true;
     if (r.updatedAt === rem.updatedAt && Boolean(r.deletedAt) && !rem.deletedAt) {
+      return true;
+    }
+    if (
+      !r.deletedAt &&
+      !rem.deletedAt &&
+      r.history &&
+      r.history.length > 0 &&
+      computeHistoryDigest(r.history) !==
+        (rem.history?.length ? computeHistoryDigest(rem.history) : '')
+    ) {
       return true;
     }
   }
