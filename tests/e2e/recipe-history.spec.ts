@@ -201,23 +201,26 @@ test.describe('Recipe change history & split save with comment', () => {
       expect(closeFocusSuppress.outline).toBe('none');
     }
 
-    // Verify 3 revisions newest-first, Current badge uses burnt-orange (never black), 0px dialog height shift
+    // Verify 3 revisions newest-first in Mize espresso rail, no repeated recipe name or timestamp, 0px dialog height shift
     const revButtons = dlg.locator('.rev-item');
     await expect(revButtons).toHaveCount(3);
+    await expect(dlg.locator('.hist-head')).not.toContainText('Sourdough Galette');
+    await expect(dlg.locator('.detail-scroll')).not.toContainText('Details');
     const currentBg = await dlg
       .locator('.current-badge')
       .evaluate((el) => getComputedStyle(el).backgroundColor);
-    expect(currentBg).toBe('rgb(166, 56, 6)');
+    expect(currentBg).toBe('rgb(234, 176, 48)');
     expect(currentBg).not.toBe('rgb(36, 21, 11)');
 
     const dlgH0 = (await dlg.boundingBox())!.height;
     await expect(dlg.locator('.detail-comment')).toContainText('Adjusted yield range');
     await expect(dlg.locator('.current-status')).toHaveText('Current version');
 
-    // Select Rev 1 (ingredients collapse, inline <ins>/<del> SR boundaries, photo thumbnails, variant diff)
+    // Select Rev 1 (CookTable 2-column Ingredients | Procedure, collapsed unchanged rows, inline <ins>/<del>, photo thumbnails, variant diff)
     await revButtons.nth(1).click();
     const dlgH1 = (await dlg.boundingBox())!.height;
     expect(Math.abs(dlgH1 - dlgH0)).toBeLessThanOrEqual(0.5);
+    await expect(dlg.locator('.diff-cook-table')).toBeVisible();
     await expect(dlg.locator('.row-collapsed')).toContainText('unchanged');
     await expect(dlg.locator('.field-changes ins.inline-ins').first()).toContainText('Inactive 25 min');
     await expect(dlg.locator('.proc-diff ins.inline-ins').first()).toContainText('375°F');
@@ -349,17 +352,16 @@ test.describe('Recipe change history & split save with comment', () => {
       expect(metrics.actionsBelowTitle).toBe(true);
     }
 
-    // Dirty draft + open History on 320×568: master -> detail -> Replace draft? single-row -> back to list
+    // Dirty draft + open History on 320×568: horizontal top rail + diff both visible, Replace draft? single-row
     await page.getByLabel('Yield', { exact: true }).fill('2 loaves');
     await page.getByRole('button', { name: 'Change history' }).click();
     const dlg = page.locator('dialog.hist-dlg[open]');
     await expect(dlg).toBeVisible();
     await expect(dlg.locator('.hist-rail')).toBeVisible();
+    await expect(dlg.locator('.detail-scroll')).toBeVisible();
 
     await dlg.locator('.rev-item').nth(1).click();
-    const backBtn = dlg.getByRole('button', { name: 'Versions' });
-    await expect(backBtn).toBeVisible();
-    await expect(backBtn).toBeFocused();
+    await expect(dlg.locator('.mini-hero')).toBeVisible();
 
     await dlg.getByRole('button', { name: 'Restore', exact: true }).click();
     const confirmBox = await dlg.locator('.hist-foot').evaluate((el) => ({
@@ -367,10 +369,6 @@ test.describe('Recipe change history & split save with comment', () => {
       clientW: el.clientWidth,
     }));
     expect(confirmBox.scrollW).toBeLessThanOrEqual(confirmBox.clientW + 1);
-
-    await backBtn.click();
-    await expect(dlg.locator('.hist-rail')).toBeVisible();
-    await expect(dlg.locator('.rev-item').nth(1)).toBeFocused();
 
     // Short landscape (667×375): detail scroll pane remains genuinely scrollable (>= 150px) & 0px footer shift
     await page.setViewportSize({ width: 667, height: 375 });
@@ -382,7 +380,7 @@ test.describe('Recipe change history & split save with comment', () => {
     const landFoot2 = (await dlg.locator('.hist-foot').boundingBox())!.height;
     expect(Math.abs(landFoot2 - landFoot1)).toBeLessThanOrEqual(0.5);
 
-    // Resize across 720px breakpoint while confirmation is open -> stays visible without losing detail pane
+    // Resize across 720px breakpoint while confirmation is open -> stays visible
     await page.setViewportSize({ width: 900, height: 700 });
     await expect(dlg.locator('.confirm-msg')).toBeVisible();
     await page.setViewportSize({ width: 600, height: 700 });

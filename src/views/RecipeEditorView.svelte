@@ -294,7 +294,6 @@
 
 <RecipeEditorDialogs
   {recipeId}
-  recipeName={editor.name}
   recipes={cookbook.recipes}
   {recipeMap}
   {pickerTarget}

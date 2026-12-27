@@ -157,7 +157,8 @@ describe('diffRecipeSnapshots', () => {
     });
 
     const diff = diffRecipeSnapshots(prev, curr);
-    expect(diff.categories).toContain('Details');
+    expect(diff.categories).toContain('Title');
+    expect(diff.categories).toContain('Yield');
     expect(diff.categories).toContain('Equipment');
     expect(diff.categories).toContain('Photo');
     expect(diff.metaChanges.map((m) => m.field)).toEqual([

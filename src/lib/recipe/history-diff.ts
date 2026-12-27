@@ -47,7 +47,10 @@ export {
 
 export type DiffCategory =
   | 'Initial'
-  | 'Details'
+  | 'Title'
+  | 'Source'
+  | 'Yield'
+  | 'Difficulty'
   | 'Photo'
   | 'Equipment'
   | 'Ingredients'
@@ -219,7 +222,12 @@ export function diffRecipeSnapshots(
   }
 
   const categories: DiffCategory[] = [];
-  if (metaChanges.length > 0) categories.push('Details');
+  for (const m of metaChanges) {
+    if (m.field === 'name') categories.push('Title');
+    else if (m.field === 'source') categories.push('Source');
+    else if (m.field === 'yield') categories.push('Yield');
+    else if (m.field === 'difficulty') categories.push('Difficulty');
+  }
   if (photoDiff) categories.push('Photo');
   if (equipmentDiff) categories.push('Equipment');
   const hasIngDiff = stepChanges.some(

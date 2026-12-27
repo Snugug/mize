@@ -18,7 +18,6 @@
 
   interface Props {
     recipeId?: string;
-    recipeName: string;
     recipes: readonly RecipeRecord[];
     recipeMap: ReadonlyMap<string, RecipeRecord>;
     pickerTarget: SubRecipePickerTarget | null;
@@ -54,7 +53,6 @@
 
   const {
     recipeId,
-    recipeName,
     recipes,
     recipeMap,
     pickerTarget,
@@ -115,7 +113,6 @@
 
 <RecipeHistoryDialog
   open={historyOpen}
-  {recipeName}
   {revisions}
   {hasActiveDraft}
   {recipeMap}

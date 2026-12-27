@@ -1,7 +1,8 @@
 <script lang="ts">
   /**
-   * Native modal <dialog closedby="any"> displaying a recipe's change history
-   * timeline, semantic diffs, and draft-safe Restore confirmation.
+   * Native modal <dialog closedby="any"> using Mize's espresso left rail
+   * (matching ImportModeRail / ImportRecipeDialog) to browse revisions,
+   * view Recipe/CookTable diffs, and restore into the editor draft.
    */
   import { tick } from 'svelte';
   import { formatRevisionDate } from '$lib/recipe/history';
@@ -19,7 +20,6 @@
 
   interface Props {
     open: boolean;
-    recipeName: string;
     revisions: readonly RecipeRevision[];
     hasActiveDraft: boolean;
     recipeMap: ReadonlyMap<string, RecipeRecord>;
@@ -29,7 +29,6 @@
 
   const {
     open,
-    recipeName,
     revisions,
     hasActiveDraft,
     recipeMap,
@@ -42,16 +41,12 @@
   const confirmMsgId = `hist-confirm-${uid}`;
 
   let el = $state<HTMLDialogElement>();
-  let detailEl = $state<HTMLElement>();
   let restoreBtn = $state<HTMLButtonElement>();
   let cancelConfirmBtn = $state<HTMLButtonElement>();
-  let backBtn = $state<HTMLButtonElement>();
-  const railButtons: Array<HTMLButtonElement | undefined> = [];
 
   let selectedIndex = $state(0);
   let confirmingRestore = $state(false);
   let restoring = $state(false);
-  let mobilePane = $state<'list' | 'detail'>('list');
   let selectionAnnouncement = $state('');
   let wasOpen = false;
 
@@ -83,35 +78,11 @@
       confirmingRestore = false;
       restoring = false;
       selectionAnnouncement = '';
-      mobilePane = revisions.length <= 1 ? 'detail' : 'list';
-      railButtons.length = revisions.length;
       if (!el.open) showModalDialog(el);
     } else if (!open && el.open) {
       closeModalDialog(el);
     }
     wasOpen = open;
-  });
-
-  $effect(() => {
-    if (!open || typeof window === 'undefined') return;
-    const mq = window.matchMedia('(max-width: 719px)');
-    const onChange = (e: MediaQueryListEvent): void => {
-      if (e.matches) {
-        if (
-          revisions.length <= 1 ||
-          confirmingRestore ||
-          Boolean(detailEl?.contains(document.activeElement))
-        ) {
-          mobilePane = 'detail';
-        }
-      } else if (document.activeElement === backBtn) {
-        const target = railButtons[safeIndex];
-        target?.focus();
-        suppressPointerFocusIfNeeded(target ?? null);
-      }
-    };
-    mq.addEventListener('change', onChange);
-    return () => mq.removeEventListener('change', onChange);
   });
 
   function handleClose(): void {
@@ -121,7 +92,7 @@
     onClose();
   }
 
-  async function selectRevision(idx: number): Promise<void> {
+  function selectRevision(idx: number): void {
     selectedIndex = idx;
     confirmingRestore = false;
     const rev = revisions[idx];
@@ -130,25 +101,6 @@
       const versionNumber = revisions.length - idx;
       selectionAnnouncement = `Version ${versionNumber} of ${revisions.length}, saved ${d.full}.`;
     }
-    if (
-      revisions.length > 1 &&
-      typeof window !== 'undefined' &&
-      window.matchMedia('(max-width: 719px)').matches
-    ) {
-      mobilePane = 'detail';
-      await tick();
-      backBtn?.focus();
-      suppressPointerFocusIfNeeded(backBtn ?? null);
-    }
-  }
-
-  async function handleBackToList(): Promise<void> {
-    confirmingRestore = false;
-    mobilePane = 'list';
-    await tick();
-    const target = railButtons[safeIndex];
-    target?.focus();
-    suppressPointerFocusIfNeeded(target ?? null);
   }
 
   async function runRestore(): Promise<void> {
@@ -181,26 +133,17 @@
     restoreBtn?.focus();
     suppressPointerFocusIfNeeded(restoreBtn ?? null);
   }
-
-  async function handleConfirmRestore(): Promise<void> {
-    await runRestore();
-  }
 </script>
 
 <dialog
   bind:this={el}
   aria-labelledby={titleId}
   closedby="any"
-  class={['hist-dlg', mobilePane === 'detail' && 'mobile-detail']}
+  class="hist-dlg"
   onclose={handleClose}
 >
   <header class="hist-head">
-    <div class="hist-title-wrap">
-      <h1 id={titleId} class="hist-title">Change History</h1>
-      {#if recipeName.trim()}
-        <span class="hist-sub">{recipeName.trim()}</span>
-      {/if}
-    </div>
+    <h1 id={titleId} class="hist-title">Change History</h1>
     <button
       type="button"
       class="btn btn-ghost btn-icon"
@@ -215,16 +158,15 @@
   </header>
 
   <div class="hist-body">
-    <nav class="hist-rail" aria-label="Saved versions">
+    <nav class="hist-rail on-dark" aria-label="Saved versions">
       <ul class="rev-list">
         {#each timelineItems as item, idx (item.rev.id)}
           <li>
             <button
               type="button"
-              bind:this={railButtons[idx]}
-              class={['rev-item', idx === safeIndex && 'selected']}
+              class="rev-item"
               aria-current={idx === safeIndex ? 'true' : undefined}
-              onclick={() => void selectRevision(idx)}
+              onclick={() => selectRevision(idx)}
             >
               <span class="rev-top">
                 <time
@@ -255,31 +197,12 @@
       </ul>
     </nav>
 
-    <section class="hist-detail" aria-label="Version changes" bind:this={detailEl}>
-      {#if revisions.length > 1}
-        <div class="mobile-back-bar">
-          <button
-            type="button"
-            bind:this={backBtn}
-            class="btn btn-ghost btn-sm"
-            onclick={() => void handleBackToList()}
-          >
-            <Icon name="left" size={16} />
-            Versions
-          </button>
-        </div>
-      {/if}
-
+    <section class="hist-detail" aria-label="Version changes">
       <div class="detail-scroll">
         {#if selectedItem}
-          <header class="detail-head">
-            <h2 class="detail-time tabular">
-              <time datetime={selectedItem.date.iso}>{selectedItem.date.full}</time>
-            </h2>
-            {#if selectedItem.rev.comment}
-              <p class="detail-comment">{selectedItem.rev.comment}</p>
-            {/if}
-          </header>
+          {#if selectedItem.rev.comment}
+            <p class="detail-comment">{selectedItem.rev.comment}</p>
+          {/if}
 
           <RecipeRevisionDiff
             revision={selectedItem.rev}
@@ -304,7 +227,7 @@
               class="btn btn-danger btn-sm"
               disabled={restoring}
               aria-describedby={confirmMsgId}
-              onclick={() => void handleConfirmRestore()}
+              onclick={() => void runRestore()}
             >
               Replace
             </button>

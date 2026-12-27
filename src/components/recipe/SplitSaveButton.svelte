@@ -209,12 +209,18 @@
 
   .split-save > .split-save-comment {
     padding-inline: 0.5rem;
-    border-inline-start: 1.5px solid var(--surface);
+    border-inline-start: 0;
     border-radius: 0 var(--radius-md) var(--radius-md) 0;
   }
 
-  .split-save > .split-save-comment:hover:not(:disabled) {
-    border-inline-start-color: var(--surface);
+  .split-save > .split-save-comment::before {
+    content: '';
+    position: absolute;
+    inset-inline-start: 0;
+    inset-block: 5px;
+    inline-size: 1px;
+    background: color-mix(in srgb, var(--accent-ink) 65%, transparent);
+    pointer-events: none;
   }
 
   .split-save > .split-save-comment:hover:not(:disabled) .comment-dot {
@@ -257,6 +263,10 @@
     .split-save > .split-save-comment {
       min-inline-size: 2.75rem;
       padding-inline: 0.6rem;
+    }
+
+    .split-save > .split-save-comment::before {
+      inset-block: 10px;
     }
 
     .comment-dot {
