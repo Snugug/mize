@@ -180,6 +180,8 @@
 
   .ed-actions .btn-history,
   .ed-actions .btn-import {
+    min-inline-size: 5.5rem;
+    justify-content: center;
     padding-inline: 0.55rem;
   }
 
@@ -197,21 +199,6 @@
     background: var(--surface-bright);
     border-color: var(--danger);
     color: var(--danger);
-  }
-
-  @media (max-width: 719px) {
-    .ed-actions .btn-history {
-      padding-inline: 0.45rem;
-    }
-
-    .history-label {
-      position: absolute;
-      inline-size: 1px;
-      block-size: 1px;
-      overflow: hidden;
-      clip-path: inset(50%);
-      white-space: nowrap;
-    }
   }
 
   /* Mobile (<= 600px): full-width title above clean right-aligned >= 44px touch action row */
@@ -238,9 +225,11 @@
     .ed-actions .btn-history,
     .ed-actions .btn-import {
       min-inline-size: 2.75rem;
-      padding-inline: 0.55rem;
+      inline-size: 2.75rem;
+      padding-inline: 0;
     }
 
+    .history-label,
     .import-label {
       position: absolute;
       inline-size: 1px;

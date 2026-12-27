@@ -339,8 +339,24 @@ test.describe('Recipe change history & split save with comment', () => {
       .click();
     await expect(page).toHaveURL(/\/recipe\/[^/]+$/);
 
-    // Check 390×844 and 320×568 Reflow header touch targets & zero horizontal overflow
+    // Check History & Import match widths and collapse labels together (680px both show labels; <=600px both icon-only)
     await page.getByRole('button', { name: 'Edit', exact: true }).click();
+    await page.setViewportSize({ width: 680, height: 844 });
+    const midMetrics = await page.evaluate(() => {
+      const h = document.querySelector('.btn-history')!.getBoundingClientRect();
+      const imp = document.querySelector('.btn-import')!.getBoundingClientRect();
+      const hLbl = document.querySelector('.history-label')!.getBoundingClientRect();
+      const iLbl = document.querySelector('.import-label')!.getBoundingClientRect();
+      return {
+        widthDiff: Math.abs(h.width - imp.width),
+        hLblVisible: hLbl.width > 10,
+        iLblVisible: iLbl.width > 10,
+      };
+    });
+    expect(midMetrics.widthDiff).toBeLessThanOrEqual(0.5);
+    expect(midMetrics.hLblVisible).toBe(true);
+    expect(midMetrics.iLblVisible).toBe(true);
+
     for (const vp of [
       { width: 390, height: 844 },
       { width: 320, height: 568 },
@@ -353,15 +369,19 @@ test.describe('Recipe change history & split save with comment', () => {
         const minH = Math.min(...buttons.map((b) => Math.round(b.getBoundingClientRect().height)));
         const title = document.querySelector('.ed-title')!.getBoundingClientRect();
         const actions = document.querySelector('.ed-actions')!.getBoundingClientRect();
+        const h = document.querySelector('.btn-history')!.getBoundingClientRect();
+        const imp = document.querySelector('.btn-import')!.getBoundingClientRect();
         return {
           noOverflow: document.documentElement.scrollWidth <= window.innerWidth,
           minH,
           actionsBelowTitle: actions.top >= title.bottom - 1,
+          widthDiff: Math.abs(h.width - imp.width),
         };
       });
       expect(metrics.noOverflow).toBe(true);
       expect(metrics.minH).toBeGreaterThanOrEqual(44);
       expect(metrics.actionsBelowTitle).toBe(true);
+      expect(metrics.widthDiff).toBeLessThanOrEqual(0.5);
     }
 
     // Dirty draft + open History on 320×568: horizontal top rail + diff both visible, Replace draft? single-row
