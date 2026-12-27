@@ -40,12 +40,6 @@
       driveState.status === 'syncing',
   );
 
-  const driveAttention = $derived(
-    driveState.configured &&
-      driveState.linked &&
-      (driveState.status === 'reconnect_needed' || driveState.status === 'error'),
-  );
-
   const syncLabel = $derived.by(() => {
     if (driveSyncing) return 'Sync & Backup (Syncing)';
     if (driveState.status === 'reconnect_needed') {
@@ -55,16 +49,6 @@
       return 'Sync & Backup (Google Drive sync error)';
     }
     return 'Sync & Backup';
-  });
-
-  const showMenuBadge = $derived(isCompact && !drawerExpanded && driveAttention);
-
-  const menuLabel = $derived.by(() => {
-    if (!showMenuBadge) return 'Open menu';
-    if (driveState.status === 'reconnect_needed') {
-      return 'Open menu — Google Drive session expired';
-    }
-    return 'Open menu — Google Drive sync error';
   });
 
   function updateFit(): void {
@@ -154,31 +138,19 @@
         onclick={onOpenSync}
       >
         <Icon name="sync" size={19} />
-        {#if driveAttention}
-          <span
-            class="status-dot status-dot-attention"
-            aria-hidden="true"
-          ></span>
-        {/if}
       </button>
     </div>
 
     <button
       type="button"
       class="spine-btn menu-trigger"
-      aria-label={menuLabel}
+      aria-label="Open menu"
       aria-expanded={drawerExpanded}
       aria-controls={drawerId}
-      title={menuLabel}
+      title="Menu"
       onclick={() => drawerRef?.open()}
     >
       <Icon name="menu" size={24} />
-      {#if showMenuBadge}
-        <span
-          class="status-dot status-dot-attention"
-          aria-hidden="true"
-        ></span>
-      {/if}
     </button>
   </div>
 
@@ -213,7 +185,6 @@
   {isMeals}
   {isGrocery}
   {driveSyncing}
-  {driveAttention}
   {syncLabel}
   {onOpenSync}
   onExpandedChange={(next) => (drawerExpanded = next)}

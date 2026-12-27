@@ -188,37 +188,8 @@
   transform: translateY(0.04em);
 }
 
-.nav-drawer .drawer-status-dot {
-  position: absolute;
-  inset-block-start: 0.25rem;
-  inset-inline-end: 0.25rem;
-  inline-size: 0.55rem;
-  block-size: 0.55rem;
-  border-radius: 999px;
-  pointer-events: none;
-}
-
-.nav-drawer .drawer-status-dot-attention {
-  background: var(--spine-orange);
-  border: 1.5px solid var(--spine-bg);
-}
-
 .nav-drawer .sync-btn.is-syncing {
   color: var(--spine-gold-bright);
-}
-
-@media (hover: hover) {
-  .nav-drawer .drawer-icon-btn:hover .drawer-status-dot-attention {
-    border-color: var(--spine-surface);
-  }
-}
-
-@media (forced-colors: active) {
-  .nav-drawer .drawer-status-dot-attention {
-    forced-color-adjust: none;
-    background: Highlight;
-    border-color: Canvas;
-  }
 }
 
 .nav-drawer .drawer-footer {

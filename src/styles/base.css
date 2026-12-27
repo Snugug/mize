@@ -15,7 +15,6 @@ html {
   font-feature-settings: var(--font-body-features);
   line-height: 1.5;
   -webkit-text-size-adjust: 100%;
-  scrollbar-gutter: stable;
   scrollbar-color: var(--ink-muted) var(--bg);
 }
 

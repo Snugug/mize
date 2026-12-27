@@ -342,6 +342,7 @@ test('SyncDialog tabbed modal: Google Drive lifecycle, 0px layout shift across a
   await expect(
     page.getByRole('heading', { level: 1, name: 'Drive Garlic Pasta' }),
   ).toBeVisible();
+  await expect(page).toHaveURL(/\/recipe\/[0-9a-f-]+$/);
 
   // Open Sync & Backup modal from nav button -> stays on current recipe URL, opens on Device tab (1st), no redundant footer
   const recipeUrl = page.url();
@@ -399,30 +400,37 @@ test('SyncDialog tabbed modal: Google Drive lifecycle, 0px layout shift across a
   const geomExpired = await readDriveGeometry(page);
   expect(geomExpired).toEqual(geomDisconnected);
 
-  // Close modal to check nav attention dots on desktop + mobile drawer
+  // Close modal -> Drive reconnect toast appears (no disconnected nav dot), and clicking Reconnect on it syncs directly
   await dlg.getByRole('button', { name: 'Close' }).click();
-  await expect(page.locator('.spine-btn .status-dot-attention')).toBeVisible();
+  await expect(page.locator('.status-dot-attention')).toHaveCount(0);
+  const driveToast = page.getByRole('region', { name: 'Google Drive' });
+  await expect(driveToast).toBeVisible();
+  await expect(driveToast).toContainText('Drive session expired');
 
+  // Verify toast works as mobile docked strip at 390px and clicking Reconnect directly reconnects & clears toast
   await page.setViewportSize({ width: 390, height: 844 });
-  await expect(page.locator('.menu-trigger .status-dot-attention')).toBeVisible();
-  await expect(
-    page.getByRole('button', { name: 'Open menu — Google Drive session expired' }),
-  ).toBeVisible();
-  await page.getByRole('button', { name: /Open menu/ }).click();
+  await expect(driveToast).toBeVisible();
+  await driveToast.getByRole('button', { name: 'Reconnect', exact: true }).click();
+  await expect(driveToast).toBeHidden();
+
+  // Trigger another 401 expiry inside modal on 390px mobile to verify 0px shift across Reconnect -> Inline Disconnect Confirm -> Cancel -> Disconnect
+  await page.getByRole('button', { name: 'Open menu' }).click();
   await page.waitForFunction(
     () =>
       document.querySelector('.menu-trigger')?.getAttribute('aria-expanded') ===
       'true',
   );
-  await expect(
-    page.locator('#mobile-nav-drawer .drawer-status-dot-attention'),
-  ).toBeVisible();
   await page
     .locator('#mobile-nav-drawer')
     .getByRole('button', { name: /Sync & Backup/ })
     .click();
   await expect(dlg).toBeVisible();
   await dlg.getByRole('tab', { name: 'Drive' }).click();
+  drive.failNextWith401 = true;
+  await dlg.getByRole('button', { name: 'Sync now with Google Drive' }).click();
+  await expect(
+    dlg.getByRole('button', { name: 'Reconnect Google Drive' }),
+  ).toBeVisible();
 
   // Verify 0px layout shift on 390px mobile across Reconnect -> Inline Disconnect Confirm -> Cancel -> Disconnect
   const geomMobileExpired = await readDriveGeometry(page);

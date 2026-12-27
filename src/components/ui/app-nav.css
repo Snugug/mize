@@ -146,41 +146,8 @@
   color: var(--spine-gold-bright);
 }
 
-.spine-rail .status-dot {
-  position: absolute;
-  inset-block-start: 0.25rem;
-  inset-inline-end: 0.25rem;
-  inline-size: 0.55rem;
-  block-size: 0.55rem;
-  border-radius: 999px;
-  pointer-events: none;
-}
-
-.spine-rail .status-dot-attention {
-  background: var(--spine-orange);
-  border: 1.5px solid var(--spine-bg);
-}
-
 .spine-rail .sync-btn.is-syncing {
   color: var(--spine-gold-bright);
-}
-
-.spine-rail .spine-btn[aria-current='page'] .status-dot-attention {
-  border-color: var(--spine-surface);
-}
-
-@media (hover: hover) {
-  .spine-rail .spine-btn:hover .status-dot-attention {
-    border-color: var(--spine-surface);
-  }
-}
-
-@media (forced-colors: active) {
-  .spine-rail .status-dot-attention {
-    forced-color-adjust: none;
-    background: Highlight;
-    border-color: Canvas;
-  }
 }
 
 .spine-rail .wake-btn[aria-pressed='true'] {

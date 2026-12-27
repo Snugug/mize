@@ -11,7 +11,12 @@
   import { loadCookbook } from '$lib/state/cookbook.svelte';
   import { initRouter, navigate, router } from '$lib/state/router.svelte';
   import { href } from '$lib/state/routes';
-  import { driveState, initDriveSync } from '$lib/sync/gdrive-session.svelte';
+  import {
+    driveState,
+    initDriveSync,
+    prepareGoogleSignIn,
+    reconnectGoogleDrive,
+  } from '$lib/sync/gdrive-session.svelte';
   import AppNav from '$components/ui/AppNav.svelte';
   import UpdatePrompt from '$components/ui/UpdatePrompt.svelte';
   import LibraryView from '$views/LibraryView.svelte';
@@ -29,6 +34,7 @@
 
   let syncOpen = $state(false);
   let deepLinkCode = $state<string | undefined>(undefined);
+  let drivePromptDismissed = $state(false);
   let SyncDialogComponent = $state<Component<SyncDialogProps> | null>(null);
   let syncDialogLoading: Promise<void> | undefined;
 
@@ -95,6 +101,42 @@
   const showUpdatePrompt = $derived(
     swState.needRefresh && !syncOpen && driveState.status !== 'syncing',
   );
+
+  const showDriveReconnectPrompt = $derived(
+    !showUpdatePrompt &&
+      !syncOpen &&
+      !drivePromptDismissed &&
+      driveState.configured &&
+      driveState.linked &&
+      !driveState.offline &&
+      driveState.status === 'reconnect_needed',
+  );
+
+  // Reset toast dismissal when Drive leaves reconnect_needed
+  $effect(() => {
+    if (driveState.status !== 'reconnect_needed') {
+      drivePromptDismissed = false;
+    }
+  });
+
+  // Preload GIS while reconnect toast is visible so clicking Reconnect preserves user gesture
+  $effect(() => {
+    if (
+      showDriveReconnectPrompt &&
+      !driveState.gisReady &&
+      !driveState.gisError
+    ) {
+      void prepareGoogleSignIn();
+    }
+  });
+
+  function handleDriveToastReconnect(): void {
+    if (driveState.gisError) {
+      void prepareGoogleSignIn();
+      return;
+    }
+    void reconnectGoogleDrive();
+  }
 </script>
 
 <a href="#main-content" class="skip-link">Skip to content</a>
@@ -103,9 +145,26 @@
   <AppNav onOpenSync={openSync} />
 
   <UpdatePrompt
-    open={showUpdatePrompt}
-    onReload={applyUpdate}
-    onDismiss={dismissUpdate}
+    open={showUpdatePrompt || showDriveReconnectPrompt}
+    message={showUpdatePrompt ? 'Update ready' : 'Drive session expired'}
+    actionLabel={showUpdatePrompt
+      ? 'Reload'
+      : driveState.gisError
+        ? 'Retry'
+        : 'Reconnect'}
+    actionIcon={showUpdatePrompt ? 'refresh' : 'sync'}
+    actionDisabled={!showUpdatePrompt && !driveState.gisReady && !driveState.gisError}
+    regionLabel={showUpdatePrompt ? 'App update' : 'Google Drive'}
+    dismissLabel={showUpdatePrompt
+      ? 'Dismiss update notification'
+      : 'Dismiss Google Drive reconnect notification'}
+    announcement={showUpdatePrompt
+      ? 'Update ready. Actions available.'
+      : 'Google Drive session expired. Reconnect available.'}
+    onAction={showUpdatePrompt ? applyUpdate : handleDriveToastReconnect}
+    onDismiss={showUpdatePrompt
+      ? dismissUpdate
+      : () => (drivePromptDismissed = true)}
   />
 
   <main id="main-content" class="main-shell">

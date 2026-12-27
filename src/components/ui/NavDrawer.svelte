@@ -22,7 +22,6 @@
     isMeals: boolean;
     isGrocery: boolean;
     driveSyncing: boolean;
-    driveAttention: boolean;
     syncLabel: string;
     onOpenSync: () => void;
     onExpandedChange: (expanded: boolean) => void;
@@ -34,7 +33,6 @@
     isMeals,
     isGrocery,
     driveSyncing,
-    driveAttention,
     syncLabel,
     onOpenSync,
     onExpandedChange,
@@ -258,12 +256,6 @@
             onclick={handleSync}
           >
             <Icon name="sync" size={20} />
-            {#if driveAttention}
-              <span
-                class="drawer-status-dot drawer-status-dot-attention"
-                aria-hidden="true"
-              ></span>
-            {/if}
           </button>
         </div>
       </div>

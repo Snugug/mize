@@ -1,22 +1,49 @@
 <script lang="ts">
   /**
-   * Non-blocking PWA update prompt (Cream + Terracotta Band & Spine).
+   * Non-blocking Cream + Terracotta Band & Spine action toast.
+   * Used for PWA updates ("Update ready" -> Reload) and Google Drive reauth
+   * ("Drive session expired" -> Reconnect).
    * - Desktop (> 820px, left spine): bottom-right Tri-Stripe Pill in top layer.
    * - Mobile (<= 820px, top bar): slim Cream Docked Strip directly beneath the top bar.
    * Uses native popover="manual", @starting-style entry/exit motion, and ariaNotify().
    */
-  import Icon from './Icon.svelte';
+  import Icon, { type IconName } from './Icon.svelte';
 
   interface Props {
     open: boolean;
-    onReload: () => void;
+    message?: string;
+    actionLabel?: string;
+    actionIcon?: IconName;
+    actionDisabled?: boolean;
+    regionLabel?: string;
+    dismissLabel?: string;
+    announcement?: string;
+    onReload?: () => void;
+    onAction?: () => void;
     onDismiss: () => void;
   }
 
-  const { open, onReload, onDismiss }: Props = $props();
+  const {
+    open,
+    message = 'Update ready',
+    actionLabel = 'Reload',
+    actionIcon = 'refresh',
+    actionDisabled = false,
+    regionLabel = 'App update',
+    dismissLabel = 'Dismiss update notification',
+    announcement = 'Update ready. Actions available.',
+    onReload,
+    onAction,
+    onDismiss,
+  }: Props = $props();
 
   let el = $state<HTMLElement>();
   let announced = false;
+
+  function handleAction(): void {
+    if (actionDisabled) return;
+    (onAction ?? onReload)?.();
+  }
 
   $effect(() => {
     if (!el) return;
@@ -27,9 +54,9 @@
       if (!announced) {
         announced = true;
         const doc = document as Document & {
-          ariaNotify?: (message: string) => void;
+          ariaNotify?: (msg: string) => void;
         };
-        doc.ariaNotify?.('Update ready. Actions available.');
+        doc.ariaNotify?.(announcement);
       }
     } else {
       if (el.matches(':popover-open')) {
@@ -58,7 +85,7 @@
   popover="manual"
   class="update-prompt"
   role="region"
-  aria-label="App update"
+  aria-label={regionLabel}
 >
   <div class="update-stripe" aria-hidden="true">
     <span class="s1"></span>
@@ -67,17 +94,22 @@
   </div>
 
   <div class="update-body">
-    <span class="update-label">Update ready</span>
+    <span class="update-label">{message}</span>
     <div class="update-actions">
-      <button type="button" class="update-reload" onclick={onReload}>
-        <Icon name="refresh" size={14} />
-        <span>Reload</span>
+      <button
+        type="button"
+        class="update-reload"
+        aria-disabled={actionDisabled ? 'true' : undefined}
+        onclick={handleAction}
+      >
+        <Icon name={actionIcon} size={14} />
+        <span>{actionLabel}</span>
       </button>
       <button
         type="button"
         class="update-dismiss"
         title="Dismiss"
-        aria-label="Dismiss update notification"
+        aria-label={dismissLabel}
         onclick={onDismiss}
       >
         <Icon name="close" size={16} />
@@ -195,9 +227,14 @@
     inset: -7px -4px;
   }
 
-  .update-reload:hover {
+  .update-reload:hover:not([aria-disabled='true']) {
     background: var(--accent-hover);
     border-color: var(--accent-hover);
+  }
+
+  .update-reload[aria-disabled='true'] {
+    opacity: 0.55;
+    cursor: not-allowed;
   }
 
   /* Quiet ghost dismiss button with exact height match and 44px expanded hit area */
