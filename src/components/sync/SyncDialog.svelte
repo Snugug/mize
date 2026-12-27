@@ -162,10 +162,8 @@
 
   const footerError = $derived.by(() => {
     if (activeTab === 'drive') return driveState.error || driveState.gisError;
-    if (activeTab === 'device') {
-      return syncState.phase === 'failed' ? syncState.error : '';
-    }
-    return fileState.error;
+    if (activeTab === 'file') return fileState.error;
+    return '';
   });
 
   const footerStatus = $derived.by<{
@@ -225,19 +223,6 @@
     }
 
     if (activeTab === 'device') {
-      if (offline) return { text: 'Offline', tone: 'muted' };
-      if (syncState.phase === 'finding') {
-        return { text: 'Looking for device…', tone: 'busy' };
-      }
-      if (syncState.phase === 'connecting') {
-        return { text: 'Connecting…', tone: 'busy' };
-      }
-      if (syncState.phase === 'syncing') {
-        return { text: 'Syncing cookbook…', tone: 'busy' };
-      }
-      if (syncState.phase === 'done') {
-        return { text: 'Sync complete.', tone: 'ok' };
-      }
       return { text: '', tone: 'muted' };
     }
 
