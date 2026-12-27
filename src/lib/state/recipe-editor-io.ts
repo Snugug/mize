@@ -1,10 +1,13 @@
 /**
- * Draft snapshot, photo compression, and save/delete persistence helpers for RecipeEditorController.
+ * Draft snapshot, photo compression, snapshot hydration, and save/delete
+ * persistence helpers for RecipeEditorController.
  */
-import { compressAndHashImage } from '$lib/media/image';
 import type { ImportedRecipeFields } from '$lib/import/schema';
+import { compressAndHashImage } from '$lib/media/image';
 import { parseYieldString } from '$lib/nlp';
 import {
+  cookbook,
+  ensureImageUrl,
   removeRecipe,
   saveImage,
   saveRecipe,
@@ -20,8 +23,10 @@ import type {
   RecipeDraftRecord,
   RecipeGroup,
   RecipeRecord,
+  RecipeSnapshot,
   RecipeVariant,
   SubRecipeRef,
+  YieldSpec,
 } from '$lib/types';
 
 export interface EditorStateFields {
@@ -39,6 +44,12 @@ export interface EditorStateFields {
 
 function clonePlain<T>(value: T): T {
   return JSON.parse(JSON.stringify(value)) as T;
+}
+
+function formatYieldInput(spec: YieldSpec): string {
+  return spec.max !== undefined
+    ? `${spec.min}–${spec.max} ${spec.unit}`
+    : `${spec.min} ${spec.unit}`;
 }
 
 export function createEmptyGroup(subRecipe?: SubRecipeRef): RecipeGroup {
@@ -69,10 +80,7 @@ export function fieldsFromRecipe(existing?: RecipeRecord): EditorStateFields {
   return {
     name: existing.name,
     source: existing.source,
-    yieldInput:
-      existing.yield.max !== undefined
-        ? `${existing.yield.min}–${existing.yield.max} ${existing.yield.unit}`
-        : `${existing.yield.min} ${existing.yield.unit}`,
+    yieldInput: formatYieldInput(existing.yield),
     difficulty: existing.difficulty,
     equipmentInput: existing.equipment.join(', '),
     imageHash: existing.imageHash,
@@ -83,6 +91,26 @@ export function fieldsFromRecipe(existing?: RecipeRecord): EditorStateFields {
         ? clonePlain(existing.groups)
         : [createEmptyGroup()],
     variants: existing.variants ? clonePlain(existing.variants) : [],
+  };
+}
+
+export function fieldsFromSnapshot(
+  snapshot: RecipeSnapshot,
+  preserved: Pick<EditorStateFields, 'rating' | 'favorite'>,
+): EditorStateFields {
+  const plain = clonePlain(snapshot);
+  return {
+    name: plain.name,
+    source: plain.source,
+    yieldInput: formatYieldInput(plain.yield),
+    difficulty: plain.difficulty,
+    equipmentInput: plain.equipment.join(', '),
+    imageHash: plain.imageHash,
+    rating: preserved.rating,
+    favorite: preserved.favorite,
+    groups:
+      plain.groups.length > 0 ? plain.groups : [createEmptyGroup()],
+    variants: plain.variants ? plain.variants : [],
   };
 }
 
@@ -98,9 +126,9 @@ export function fieldsFromDraft(draft: RecipeDraftRecord): EditorStateFields {
     favorite: draft.favorite,
     groups:
       draft.groups.length > 0
-        ? structuredClone(draft.groups)
+        ? clonePlain(draft.groups)
         : [createEmptyGroup()],
-    variants: draft.variants ? structuredClone(draft.variants) : [],
+    variants: draft.variants ? clonePlain(draft.variants) : [],
   };
 }
 
@@ -139,9 +167,9 @@ export function fieldsFromImported(
     favorite: preserved.favorite,
     groups:
       imported.groups.length > 0
-        ? structuredClone(imported.groups)
+        ? clonePlain(imported.groups)
         : [createEmptyGroup()],
-    variants: imported.variants ? structuredClone(imported.variants) : [],
+    variants: imported.variants ? clonePlain(imported.variants) : [],
   };
 }
 
@@ -185,6 +213,11 @@ export function buildRecipeRecordForSave(
     survivingGroups,
   );
 
+  const fallbackEmpty: RecipeGroup = {
+    ...createEmptyGroup(),
+    id: rawGroups[0]?.id ?? crypto.randomUUID(),
+  };
+
   const record: RecipeRecord = {
     id: recipeId ?? crypto.randomUUID(),
     updatedAt: Date.now(),
@@ -196,7 +229,7 @@ export function buildRecipeRecordForSave(
     ...(fields.imageHash ? { imageHash: fields.imageHash } : {}),
     rating: fields.rating,
     favorite: fields.favorite,
-    groups: survivingGroups.length > 0 ? survivingGroups : [createEmptyGroup()],
+    groups: survivingGroups.length > 0 ? survivingGroups : [fallbackEmpty],
   };
   if (normalizedVariants.length > 0) {
     record.variants = normalizedVariants;
@@ -224,10 +257,48 @@ export async function savePhotoRecord(image: ImageRecord): Promise<string> {
 export async function commitRecipeSave(
   record: RecipeRecord,
   draftRecipeId: string | undefined,
+  comment?: string,
 ): Promise<string> {
-  await saveRecipe(record);
+  await saveRecipe(record, comment ? { comment } : undefined);
   await clearDraft(draftRecipeId);
   return record.id;
+}
+
+export async function executeEditorSave(
+  recipeId: string | undefined,
+  fields: EditorStateFields,
+  comment?: string,
+): Promise<string | null> {
+  try {
+    const record = buildRecipeRecordForSave(recipeId, fields);
+    return await commitRecipeSave(record, recipeId, comment);
+  } catch {
+    return null;
+  }
+}
+
+export async function executeEditorDiscard(
+  recipeId: string | undefined,
+): Promise<EditorStateFields> {
+  await clearDraft(recipeId);
+  const existing = recipeId
+    ? cookbook.recipes.find((r) => r.id === recipeId)
+    : undefined;
+  return fieldsFromRecipe(existing);
+}
+
+export async function resolveSnapshotFields(
+  snapshot: RecipeSnapshot,
+  preserved: Pick<EditorStateFields, 'rating' | 'favorite'>,
+): Promise<EditorStateFields> {
+  const verifiedImageHash =
+    snapshot.imageHash && (await ensureImageUrl(snapshot.imageHash))
+      ? snapshot.imageHash
+      : undefined;
+  return fieldsFromSnapshot(
+    { ...snapshot, imageHash: verifiedImageHash },
+    preserved,
+  );
 }
 
 export async function commitRecipeDelete(recipeId: string): Promise<void> {

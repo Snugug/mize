@@ -1,26 +1,26 @@
 /**
  * Stateful editor controller handling recipe form fields, step groups,
- * embedded variants, and local draft auto-save.
+ * embedded variants, snapshot restore, and local draft auto-save.
  */
 import type { ImportedRecipeFields } from '$lib/import/schema';
 import { cookbook } from '$lib/state/cookbook.svelte';
 import {
-  clearDraft,
   createDraftAutosaver,
   draftKeyFor,
   loadDraft,
 } from '$lib/state/drafts.svelte';
 import {
   buildDraftSnapshot,
-  buildRecipeRecordForSave,
   commitRecipeDelete,
-  commitRecipeSave,
   compressAndSavePhoto,
   createEmptyGroup,
+  executeEditorDiscard,
+  executeEditorSave,
   fieldsFromDraft,
   fieldsFromImported,
   fieldsFromRecipe,
   hasEditorContent,
+  resolveSnapshotFields,
   savePhotoRecord,
   type EditorStateFields,
 } from '$lib/state/recipe-editor-io';
@@ -30,6 +30,7 @@ import type {
   ImageRecord,
   RecipeDraftRecord,
   RecipeGroup,
+  RecipeSnapshot,
   RecipeVariant,
   SubRecipeRef,
 } from '$lib/types';
@@ -165,6 +166,19 @@ export class RecipeEditorController {
     this.markDirty();
   }
 
+  async restoreSnapshot(snapshot: RecipeSnapshot): Promise<void> {
+    this.autosaver.cancel();
+    const seq = ++this.loadSeq;
+    const fields = await resolveSnapshotFields(snapshot, {
+      rating: this.rating,
+      favorite: this.favorite,
+    });
+    if (this.loadSeq !== seq) return;
+    this.hydrated = true;
+    this.applyFields(fields, this.activeVariantId);
+    this.markDirty();
+  }
+
   async setPhotoFile(file: File): Promise<void> {
     const hash = await compressAndSavePhoto(file);
     if (!hash) return;
@@ -225,10 +239,7 @@ export class RecipeEditorController {
     this.insertGroupAt(this.groups.length, subRecipe);
   }
 
-  private mutateVariants(
-    next: RecipeVariant[],
-    bumpRevision = false,
-  ): void {
+  private mutateVariants(next: RecipeVariant[], bumpRevision = false): void {
     this.variants = next;
     if (bumpRevision) this.revision += 1;
     this.markDirty();
@@ -265,11 +276,7 @@ export class RecipeEditorController {
     );
   }
 
-  updateVariantOverride(
-    variantId: string,
-    baseGroupId: string,
-    next: RecipeGroup,
-  ): void {
+  updateVariantOverride(variantId: string, baseGroupId: string, next: RecipeGroup): void {
     this.mutateVariants(
       vOps.updateVariantOverrideInList(this.variants, variantId, baseGroupId, next),
     );
@@ -309,25 +316,20 @@ export class RecipeEditorController {
 
   async discardDraft(): Promise<void> {
     this.autosaver.cancel();
+    this.loadSeq += 1;
     this.hasActiveDraft = false;
-    await clearDraft(this.recipeId);
-    const existing = this.recipeId
-      ? cookbook.recipes.find((r) => r.id === this.recipeId)
-      : undefined;
-    this.applyFields(fieldsFromRecipe(existing), this.activeVariantId);
+    const fields = await executeEditorDiscard(this.recipeId);
+    this.applyFields(fields, this.activeVariantId);
   }
 
-  async commitSave(): Promise<string | null> {
+  async commitSave(comment?: string): Promise<string | null> {
     if (!this.name.trim() || this.saving) return null;
     this.saving = true;
     this.autosaver.cancel();
     try {
-      const record = buildRecipeRecordForSave(this.recipeId, this.getFields());
-      const id = await commitRecipeSave(record, this.recipeId);
-      this.hasActiveDraft = false;
+      const id = await executeEditorSave(this.recipeId, this.getFields(), comment);
+      if (id) this.hasActiveDraft = false;
       return id;
-    } catch {
-      return null;
     } finally {
       this.saving = false;
     }
@@ -336,6 +338,7 @@ export class RecipeEditorController {
   async deleteCurrent(): Promise<boolean> {
     if (!this.recipeId) return false;
     this.autosaver.cancel();
+    this.loadSeq += 1;
     this.hasActiveDraft = false;
     await commitRecipeDelete(this.recipeId);
     return true;

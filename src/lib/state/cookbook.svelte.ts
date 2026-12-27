@@ -9,38 +9,41 @@ import {
 } from '$lib/grocery';
 import { pruneMealPlan } from '$lib/planner';
 import { setMealDateTime } from '$lib/planner/mutations';
+import { recordRecipeRevision } from '$lib/recipe/history';
 import { recipeEntryKey, resolveRecipeVariant } from '$lib/recipe/variants';
+import { createImageUrlHelpers } from '$lib/state/cookbook-images.svelte';
 import {
   cleanExcludedOptionalIds,
   pruneRecipeReferences,
 } from '$lib/state/cookbook-prune';
 import type {
   GroceryListRecord,
-  ImageRecord,
   MealRecipeEntry,
   MealRecord,
   RecipeRecord,
 } from '$lib/types';
 
-export const cookbook = $state<{
-  ready: boolean;
-  recipes: RecipeRecord[];
-  meals: MealRecord[];
-  grocery: GroceryListRecord;
-  draftKeys: string[];
-  imageUrls: Record<string, string>;
-}>({
-  ready: false,
-  recipes: [],
-  meals: [],
-  grocery: structuredClone(EMPTY_GROCERY_LIST),
-  draftKeys: [],
-  imageUrls: {},
-});
+class CookbookState {
+  ready = $state(false);
+  recipes = $state.raw<RecipeRecord[]>([]);
+  meals = $state<MealRecord[]>([]);
+  grocery = $state<GroceryListRecord>(structuredClone(EMPTY_GROCERY_LIST));
+  draftKeys = $state<string[]>([]);
+  imageUrls = $state.raw<Record<string, string>>({});
+}
 
-const pendingImages = new Set<string>();
+export const cookbook = new CookbookState();
+
+const imageHelpers = createImageUrlHelpers(cookbook);
+export const ensureImageUrl = imageHelpers.ensureImageUrl;
+export const saveImage = imageHelpers.saveImage;
+
 let inFlightLoad: Promise<void> | undefined;
 let loadSeq = 0;
+
+function clonePlain<T>(value: T): T {
+  return JSON.parse(JSON.stringify(value)) as T;
+}
 
 export function loadCookbook(): Promise<void> {
   const seq = ++loadSeq;
@@ -81,29 +84,6 @@ export function ensureCookbookLoaded(): Promise<void> {
   return inFlightLoad ?? loadCookbook();
 }
 
-export async function ensureImageUrl(hash: string): Promise<string | undefined> {
-  if (cookbook.imageUrls[hash]) return cookbook.imageUrls[hash];
-  if (pendingImages.has(hash)) return undefined;
-  pendingImages.add(hash);
-  try {
-    const rec = await database.getImage(hash);
-    if (!rec) return undefined;
-    const url = URL.createObjectURL(rec.blob);
-    cookbook.imageUrls = { ...cookbook.imageUrls, [hash]: url };
-    return url;
-  } finally {
-    pendingImages.delete(hash);
-  }
-}
-
-export async function saveImage(image: ImageRecord): Promise<void> {
-  await database.putImage(image);
-  if (!cookbook.imageUrls[image.hash]) {
-    const url = URL.createObjectURL(image.blob);
-    cookbook.imageUrls = { ...cookbook.imageUrls, [image.hash]: url };
-  }
-}
-
 export function hasDraft(key: string): boolean {
   return cookbook.draftKeys.includes(key);
 }
@@ -124,14 +104,29 @@ export function getMealIdsForRecipe(
     .map((m) => m.id);
 }
 
-export async function saveRecipe(recipe: RecipeRecord): Promise<void> {
-  const plain: RecipeRecord = structuredClone($state.snapshot(recipe));
-  plain.updatedAt = Date.now();
-  await database.putRecipe(plain);
+export async function saveRecipe(
+  recipe: RecipeRecord,
+  options?: { comment?: string },
+): Promise<void> {
+  const plain: RecipeRecord = clonePlain(recipe);
+  const existing = await database.getRecipe(plain.id);
+  if (existing && existing.deletedAt === undefined) {
+    plain.rating = existing.rating;
+    plain.favorite = existing.favorite;
+  }
+
+  const { record, changed } = recordRecipeRevision(existing, plain, {
+    comment: options?.comment,
+  });
+  if (!changed && existing) {
+    return;
+  }
+
+  await database.putRecipe(record);
   await loadCookbook();
 
   const { updatedMeals, updatedGrocery } = pruneRecipeReferences(
-    plain,
+    record,
     cookbook.meals,
     cookbook.grocery,
     cookbook.recipes,
@@ -157,7 +152,7 @@ export async function updateRecipeMeta(
   const existing = cookbook.recipes.find((r) => r.id === id);
   if (!existing) return;
   const updated: RecipeRecord = {
-    ...structuredClone($state.snapshot(existing)),
+    ...existing,
     ...patch,
     updatedAt: Math.max(Date.now(), existing.updatedAt + 1),
   };
