@@ -14,8 +14,7 @@ export type Route =
       id: string;
       mode: 'cook' | 'shop' | 'plan';
       recipeId?: string;
-    }
-  | { name: 'sync'; code?: string };
+    };
 
 const BASE = (import.meta.env.BASE_URL || '/').replace(/\/+$/, '');
 
@@ -25,6 +24,32 @@ function stripBase(pathname: string): string {
     return rest.startsWith('/') ? rest : `/${rest}`;
   }
   return pathname || '/';
+}
+
+export function relativeLocation(pathname: string, search = ''): string {
+  const rel = stripBase(pathname);
+  const cleanSearch = search
+    ? search.startsWith('?')
+      ? search
+      : `?${search}`
+    : '';
+  return `${rel}${cleanSearch}`;
+}
+
+export function isPersistableLocation(location: string): boolean {
+  if (!location.startsWith('/') || location.startsWith('//')) return false;
+  const pathname = location.split(/[?#]/, 1)[0] || '/';
+  if (/^\/(?:about|privacy)(?:\/|\.html)?$/i.test(pathname)) return false;
+  if (/^\/sync(?:\/|$)/i.test(pathname)) return false;
+  return true;
+}
+
+export function parseSyncDeepLink(pathname: string): string | undefined {
+  const segments = stripBase(pathname).split('/').filter(Boolean);
+  if (segments[0] === 'sync' && segments[1]) {
+    return decodeURIComponent(segments[1]);
+  }
+  return undefined;
 }
 
 export function href(path: string): string {
@@ -37,11 +62,6 @@ export function parseLocation(pathname: string, search = ''): Route {
   const segments = rel.split('/').filter(Boolean);
   const params = new URLSearchParams(search);
 
-  if (segments[0] === 'sync') {
-    return segments[1]
-      ? { name: 'sync', code: decodeURIComponent(segments[1]) }
-      : { name: 'sync' };
-  }
   if (segments[0] === 'recipe') {
     if (segments[1] === 'new') return { name: 'recipe-new' };
     const variantId = params.get('v')?.trim() || undefined;

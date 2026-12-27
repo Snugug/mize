@@ -6,6 +6,7 @@
    */
   import { tick } from 'svelte';
   import type { RecipeVariant } from '$lib/types';
+  import ConfirmDialog from '$components/ui/ConfirmDialog.svelte';
   import Dialog from '$components/ui/Dialog.svelte';
   import Icon from '$components/ui/Icon.svelte';
 
@@ -36,7 +37,7 @@
   let newName = $state('');
   let newEquipment = $state('');
   let editEquipment = $state('');
-  let confirmingDelete = $state(false);
+  let deleteConfirmOpen = $state(false);
   let addNameEl = $state<HTMLInputElement | null>(null);
   let lastSettingsVariantId = '';
   let wasAddOpen = false;
@@ -55,11 +56,11 @@
     const vid = activeVariant?.id ?? '';
     if (settingsOpen && (!wasSettingsOpen || vid !== lastSettingsVariantId)) {
       editEquipment = (activeVariant?.equipment ?? []).join(', ');
-      confirmingDelete = false;
+      deleteConfirmOpen = false;
       lastSettingsVariantId = vid;
     }
     if (!settingsOpen) {
-      confirmingDelete = false;
+      deleteConfirmOpen = false;
     }
     wasSettingsOpen = settingsOpen;
   });
@@ -82,7 +83,7 @@
   function handleDelete(): void {
     if (!activeVariant) return;
     const vid = activeVariant.id;
-    confirmingDelete = false;
+    deleteConfirmOpen = false;
     onCloseSettings();
     void tick().then(() => onDelete(vid));
   }
@@ -141,7 +142,7 @@
   open={settingsOpen && Boolean(activeVariant)}
   title={activeVariant?.name.trim() || 'Variant Details'}
   onClose={() => {
-    confirmingDelete = false;
+    deleteConfirmOpen = false;
     onCloseSettings();
   }}
 >
@@ -180,33 +181,14 @@
         </div>
 
         <div class="dlg-actions dlg-actions-split">
-          <div class="dlg-danger-slot">
-            {#if confirmingDelete}
-              <button
-                type="button"
-                class="btn btn-danger btn-sm"
-                onclick={handleDelete}
-              >
-                Confirm Delete
-              </button>
-              <button
-                type="button"
-                class="btn btn-ghost btn-sm"
-                onclick={() => (confirmingDelete = false)}
-              >
-                Keep
-              </button>
-            {:else}
-              <button
-                type="button"
-                class="btn btn-ghost btn-sm dlg-del-btn"
-                onclick={() => (confirmingDelete = true)}
-              >
-                <Icon name="trash" size={16} />
-                <span>Delete</span>
-              </button>
-            {/if}
-          </div>
+          <button
+            type="button"
+            class="btn btn-ghost btn-sm dlg-del-btn"
+            onclick={() => (deleteConfirmOpen = true)}
+          >
+            <Icon name="trash" size={16} />
+            <span>Delete</span>
+          </button>
 
           <button
             type="button"
@@ -220,6 +202,17 @@
     {/if}
   {/snippet}
 </Dialog>
+
+<ConfirmDialog
+  open={deleteConfirmOpen && Boolean(activeVariant)}
+  title="Delete variant"
+  message={activeVariant
+    ? `Delete the “${activeVariant.name.trim() || 'Untitled'}” variant?`
+    : undefined}
+  confirmLabel="Delete Variant"
+  onConfirm={handleDelete}
+  onCancel={() => (deleteConfirmOpen = false)}
+/>
 
 <style>
   .dlg-fields {
@@ -250,13 +243,6 @@
 
   .dlg-actions-split {
     justify-content: space-between;
-  }
-
-  .dlg-danger-slot {
-    display: flex;
-    align-items: center;
-    gap: 0.35rem;
-    min-inline-size: 11.5rem;
   }
 
   .dlg-del-btn {

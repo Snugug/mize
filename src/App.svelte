@@ -75,8 +75,8 @@
   });
 
   $effect(() => {
-    if (router.route.name === 'sync') {
-      deepLinkCode = router.route.code;
+    if (router.syncCode) {
+      deepLinkCode = router.syncCode;
       syncOpen = true;
     }
   });
@@ -95,7 +95,7 @@
   function closeSync(): void {
     syncOpen = false;
     deepLinkCode = undefined;
-    if (router.route.name === 'sync') {
+    if (router.syncCode) {
       navigate('/');
     }
   }
@@ -180,7 +180,7 @@
   <UpdatePrompt items={actionToasts} />
 
   <main id="main-content" class="main-shell">
-    {#if router.route.name === 'library' || router.route.name === 'sync'}
+    {#if router.route.name === 'library'}
       <LibraryView onOpenSync={openSync} />
     {:else if router.route.name === 'recipe-new'}
       <RecipeEditorView />

@@ -29,7 +29,7 @@
   import AddIngredientsDialog from '$components/grocery/AddIngredientsDialog.svelte';
   import GroceryToolbar from '$components/grocery/GroceryToolbar.svelte';
   import ShopList from '$components/recipe/ShopList.svelte';
-  import Dialog from '$components/ui/Dialog.svelte';
+  import ConfirmDialog from '$components/ui/ConfirmDialog.svelte';
   import Icon from '$components/ui/Icon.svelte';
 
   const SCOPE_KEY = 'global';
@@ -199,26 +199,14 @@
   onAdd={(text) => void addExtraGroceryIngredients(text)}
 />
 
-<Dialog
+<ConfirmDialog
   open={clearDialogOpen}
   title="Clear grocery list"
-  onClose={() => (clearDialogOpen = false)}
->
-  {#snippet body()}
-    <div class="confirm-actions">
-      <button type="button" class="btn" onclick={() => (clearDialogOpen = false)}>
-        Cancel
-      </button>
-      <button
-        type="button"
-        class="btn btn-danger"
-        onclick={() => void handleConfirmClear()}
-      >
-        Clear List
-      </button>
-    </div>
-  {/snippet}
-</Dialog>
+  message="Remove all meals, recipes, and added items from your grocery list?"
+  confirmLabel="Clear List"
+  onConfirm={handleConfirmClear}
+  onCancel={() => (clearDialogOpen = false)}
+/>
 
 <style>
   .grocery-page {
@@ -245,11 +233,5 @@
     text-align: center;
     color: var(--ink-muted);
     border-block: 1px solid var(--border);
-  }
-
-  .confirm-actions {
-    display: flex;
-    justify-content: flex-end;
-    gap: var(--space-2);
   }
 </style>

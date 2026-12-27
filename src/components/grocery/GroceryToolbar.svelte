@@ -7,6 +7,7 @@
    */
   import type { FilterOption } from '$lib/grocery';
   import RecipeFilterPopover from '$components/grocery/RecipeFilterPopover.svelte';
+  import ConfirmDialog from '$components/ui/ConfirmDialog.svelte';
   import Icon from '$components/ui/Icon.svelte';
 
   interface Props {
@@ -46,12 +47,26 @@
   }: Props = $props();
 
   const uid = $props.id();
+  let resetDialogOpen = $state(false);
   const hasMealFilter = $derived(
     mealOptions.length > 0 && Boolean(onToggleMeal) && Boolean(onClearMeals),
   );
   const hasRecipeFilter = $derived(
     recipeOptions.length > 0 && Boolean(onToggleRecipe) && Boolean(onClearRecipes),
   );
+  const hasScopeFilters = $derived(
+    selectedMealIds.length > 0 || selectedRecipeIds.length > 0,
+  );
+  const resetMessage = $derived(
+    hasScopeFilters
+      ? 'Uncheck all purchased items matching your active filters?'
+      : 'Uncheck all purchased items in this grocery list?',
+  );
+
+  function handleConfirmReset(): void {
+    resetDialogOpen = false;
+    onResetPurchased();
+  }
 </script>
 
 <search class="list-bar-wrap" aria-label="Filter grocery list">
@@ -115,7 +130,7 @@
           aria-label="Reset purchased items"
           title="Reset purchased items"
           disabled={!canResetPurchased}
-          onclick={onResetPurchased}
+          onclick={() => (resetDialogOpen = true)}
         >
           <Icon name="reset" size={17} />
         </button>
@@ -135,6 +150,15 @@
     </div>
   </div>
 </search>
+
+<ConfirmDialog
+  open={resetDialogOpen}
+  title="Reset purchased items"
+  message={resetMessage}
+  confirmLabel="Reset"
+  onConfirm={handleConfirmReset}
+  onCancel={() => (resetDialogOpen = false)}
+/>
 
 <style>
   .list-bar-wrap {

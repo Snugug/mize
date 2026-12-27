@@ -286,14 +286,16 @@ test.describe('Recipe variants & optional steps', () => {
     await expect(page.locator('.meal-stage')).toContainText('Chocolate Chip Filling');
     await expect(page.locator('.meal-stage')).toContainText('Sprinkle Topping');
 
-    // 7. Delete Strawberry variant and confirm clean save
+    // 7. Delete Strawberry variant via modal confirmation and confirm clean save
     await page.getByRole('link', { name: 'Recipes' }).first().click();
     await page.locator('article.card').getByRole('link', { name: 'Strawberry' }).click();
     await page.getByRole('button', { name: 'Edit' }).click();
     await page.getByRole('button', { name: 'Edit Strawberry details' }).click();
-    const detailsDialog = page.locator('dialog[open]');
+    const detailsDialog = page.getByRole('dialog', { name: 'Strawberry' });
     await detailsDialog.getByRole('button', { name: 'Delete' }).click();
-    await detailsDialog.getByRole('button', { name: 'Confirm Delete' }).click();
+    const deleteVariantDialog = page.getByRole('dialog', { name: 'Delete variant' });
+    await expect(deleteVariantDialog).toBeVisible();
+    await deleteVariantDialog.getByRole('button', { name: 'Delete Variant' }).click();
     await page.getByRole('button', { name: 'Save' }).click();
     await expect(page.locator('.hero .variant-strip')).not.toContainText('Strawberry');
 

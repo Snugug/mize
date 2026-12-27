@@ -9,10 +9,13 @@
   import NewMealDialog, {
     type NewMealPayload,
   } from '$components/meal/NewMealDialog.svelte';
+  import ConfirmDialog from '$components/ui/ConfirmDialog.svelte';
   import Icon from '$components/ui/Icon.svelte';
+  import type { MealRecord } from '$lib/types';
 
   let createDialogOpen = $state(false);
   let creating = $state(false);
+  let pendingDeleteMeal = $state<MealRecord | null>(null);
 
   const mealRows = $derived(
     cookbook.meals.map((meal) => ({
@@ -33,6 +36,14 @@
       navigate(`/meal/${meal.id}`);
     } finally {
       creating = false;
+    }
+  }
+
+  async function handleConfirmDeleteMeal(): Promise<void> {
+    const target = pendingDeleteMeal;
+    pendingDeleteMeal = null;
+    if (target) {
+      await removeMeal(target.id);
     }
   }
 </script>
@@ -94,7 +105,7 @@
               class="btn btn-ghost btn-icon"
               aria-label={`Delete ${meal.name}`}
               title="Delete meal"
-              onclick={() => removeMeal(meal.id)}
+              onclick={() => (pendingDeleteMeal = meal)}
             >
               <Icon name="trash" size={17} />
             </button>
@@ -110,6 +121,17 @@
   {creating}
   onClose={() => (createDialogOpen = false)}
   onCreate={handleCreate}
+/>
+
+<ConfirmDialog
+  open={pendingDeleteMeal !== null}
+  title="Delete meal"
+  message={pendingDeleteMeal
+    ? `Delete “${pendingDeleteMeal.name}”? This cannot be undone.`
+    : undefined}
+  confirmLabel="Delete Meal"
+  onConfirm={handleConfirmDeleteMeal}
+  onCancel={() => (pendingDeleteMeal = null)}
 />
 
 <style>

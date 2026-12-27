@@ -391,23 +391,42 @@ test('global grocery list links recipes, meal-header toggle, open-list parsed in
   await expect(page.getByRole('button', { name: 'Hide purchased items' })).toHaveAttribute('aria-pressed', 'true');
   await page.getByLabel('Filter groceries').fill('');
 
-  // Toggle Hide purchased off on Recipe Shop -> butter reappears checked; reset purchased unchecks it
+  // Toggle Hide purchased off on Recipe Shop -> butter reappears checked; reset purchased prompts confirmation modal
   await page.getByRole('button', { name: 'Hide purchased items' }).click();
   await expect(page.getByRole('button', { name: 'Hide purchased items' })).toHaveAttribute('aria-pressed', 'false');
   await expect(
     page.locator('.shop-row', { hasText: 'unsalted butter' }).locator('input[type="checkbox"]'),
   ).toBeChecked();
   await page.getByRole('button', { name: 'Reset purchased items' }).click();
+  const resetDialog = page.getByRole('dialog', { name: 'Reset purchased items' });
+  await expect(resetDialog).toBeVisible();
+  await expect(resetDialog).toContainText('Uncheck all purchased items');
+  await resetDialog.getByRole('button', { name: 'Cancel' }).click();
+  await expect(resetDialog).toBeHidden();
+  await expect(
+    page.locator('.shop-row', { hasText: 'unsalted butter' }).locator('input[type="checkbox"]'),
+  ).toBeChecked();
+
+  await page.getByRole('button', { name: 'Reset purchased items' }).click();
+  await resetDialog.getByRole('button', { name: 'Reset' }).click();
   await expect(
     page.locator('.shop-row', { hasText: 'unsalted butter' }).locator('input[type="checkbox"]'),
   ).not.toBeChecked();
   await expect(page.getByRole('button', { name: 'Reset purchased items' })).toBeDisabled();
 
-  // 7. Clear list confirmation clears meals, standalone recipes, and added ingredients
+  // 7. Clear list confirmation modal (Cancel keeps list; Clear List clears meals, standalone recipes, and added ingredients)
   await page.goto('/grocery');
   await expect(page.getByRole('button', { name: 'Hide purchased items' })).toHaveAttribute('aria-pressed', 'false');
   await page.getByRole('button', { name: 'Clear grocery list' }).click();
-  await page.getByRole('dialog', { name: 'Clear grocery list' }).getByRole('button', { name: 'Clear List' }).click();
+  const clearDialog = page.getByRole('dialog', { name: 'Clear grocery list' });
+  await expect(clearDialog).toBeVisible();
+  await expect(clearDialog).toContainText('Remove all meals, recipes, and added items');
+  await clearDialog.getByRole('button', { name: 'Cancel' }).click();
+  await expect(clearDialog).toBeHidden();
+  await expect(page.locator('.shop-row', { hasText: 'unsalted butter' })).toBeVisible();
+
+  await page.getByRole('button', { name: 'Clear grocery list' }).click();
+  await clearDialog.getByRole('button', { name: 'Clear List' }).click();
   await expect(page.getByText('No groceries yet.')).toBeVisible();
 
   await page.reload();

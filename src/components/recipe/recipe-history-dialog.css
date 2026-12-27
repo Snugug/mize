@@ -171,19 +171,6 @@
   font-weight: var(--font-body-bold-weight);
 }
 
-.hist-dlg .confirm-msg {
-  font-size: 0.86rem;
-  font-weight: var(--font-body-bold-weight);
-  color: var(--ink);
-  margin-inline-end: auto;
-}
-
-.hist-dlg .foot-actions {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.45rem;
-}
-
 /* Collapse espresso sidebar to horizontal top rail on narrow screens (matches ImportModeRail.svelte) */
 @media (max-width: 719px) {
   .hist-dlg .hist-body {
@@ -234,10 +221,6 @@
     min-block-size: 4.25rem;
     padding-inline: var(--space-3);
     gap: 0.4rem;
-  }
-
-  .hist-dlg .confirm-msg {
-    font-size: 0.84rem;
   }
 }
 

@@ -4,16 +4,15 @@
    * (matching ImportModeRail / ImportRecipeDialog) to browse revisions,
    * view Recipe/CookTable diffs, and restore into the editor draft.
    */
-  import { tick } from 'svelte';
   import { formatRevisionDate } from '$lib/recipe/history';
   import { diffRecipeSnapshots } from '$lib/recipe/history-diff';
   import {
     closeModalDialog,
     showModalDialog,
-    suppressPointerFocusIfNeeded,
     syncDialogCloseFocus,
   } from '$lib/ui/focus-modality';
   import type { RecipeRecord, RecipeRevision } from '$lib/types';
+  import ConfirmDialog from '$components/ui/ConfirmDialog.svelte';
   import Icon from '$components/ui/Icon.svelte';
   import RecipeRevisionDiff from './RecipeRevisionDiff.svelte';
   import './recipe-history-dialog.css';
@@ -38,14 +37,11 @@
 
   const uid = $props.id();
   const titleId = `hist-title-${uid}`;
-  const confirmMsgId = `hist-confirm-${uid}`;
 
   let el = $state<HTMLDialogElement>();
-  let restoreBtn = $state<HTMLButtonElement>();
-  let cancelConfirmBtn = $state<HTMLButtonElement>();
 
   let selectedIndex = $state(0);
-  let confirmingRestore = $state(false);
+  let confirmRestoreOpen = $state(false);
   let restoring = $state(false);
   let selectionAnnouncement = $state('');
   let wasOpen = false;
@@ -75,7 +71,7 @@
     if (!el) return;
     if (open && !wasOpen) {
       selectedIndex = 0;
-      confirmingRestore = false;
+      confirmRestoreOpen = false;
       restoring = false;
       selectionAnnouncement = '';
       if (!el.open) showModalDialog(el);
@@ -87,14 +83,14 @@
 
   function handleClose(): void {
     if (el) el.returnValue = '';
-    confirmingRestore = false;
+    confirmRestoreOpen = false;
     syncDialogCloseFocus();
     onClose();
   }
 
   function selectRevision(idx: number): void {
     selectedIndex = idx;
-    confirmingRestore = false;
+    confirmRestoreOpen = false;
     const rev = revisions[idx];
     if (rev) {
       const d = formatRevisionDate(rev.savedAt);
@@ -106,11 +102,11 @@
   async function runRestore(): Promise<void> {
     if (!selectedItem || restoring) return;
     restoring = true;
+    confirmRestoreOpen = false;
     try {
       await onRestore(selectedItem.rev, safeIndex === 0);
     } finally {
       restoring = false;
-      confirmingRestore = false;
     }
   }
 
@@ -120,18 +116,7 @@
       await runRestore();
       return;
     }
-    confirmingRestore = true;
-    await tick();
-    cancelConfirmBtn?.focus();
-    suppressPointerFocusIfNeeded(cancelConfirmBtn ?? null);
-  }
-
-  async function handleCancelConfirm(): Promise<void> {
-    if (restoring) return;
-    confirmingRestore = false;
-    await tick();
-    restoreBtn?.focus();
-    suppressPointerFocusIfNeeded(restoreBtn ?? null);
+    confirmRestoreOpen = true;
   }
 </script>
 
@@ -215,33 +200,9 @@
       <footer class="hist-foot">
         {#if !canRestoreSelected}
           <span class="current-status">Current version</span>
-        {:else if confirmingRestore}
-          <span id={confirmMsgId} class="confirm-msg">Replace draft?</span>
-          <div class="foot-actions">
-            <button
-              type="button"
-              class="btn btn-danger btn-sm"
-              disabled={restoring}
-              aria-describedby={confirmMsgId}
-              onclick={() => void runRestore()}
-            >
-              Replace
-            </button>
-            <button
-              type="button"
-              bind:this={cancelConfirmBtn}
-              class="btn btn-ghost btn-sm"
-              disabled={restoring}
-              aria-describedby={confirmMsgId}
-              onclick={() => void handleCancelConfirm()}
-            >
-              Cancel
-            </button>
-          </div>
         {:else}
           <button
             type="button"
-            bind:this={restoreBtn}
             class="btn btn-primary btn-sm"
             disabled={restoring}
             onclick={() => void handleRestoreClick()}
@@ -253,3 +214,15 @@
     </section>
   </div>
 </dialog>
+
+<ConfirmDialog
+  open={confirmRestoreOpen}
+  title="Replace draft"
+  message="Replace your unsaved edits with this saved version?"
+  confirmLabel="Replace"
+  busy={restoring}
+  onConfirm={runRestore}
+  onCancel={() => {
+    if (!restoring) confirmRestoreOpen = false;
+  }}
+/>

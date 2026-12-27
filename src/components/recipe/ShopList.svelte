@@ -4,6 +4,7 @@
    */
   import type { Snippet } from 'svelte';
   import type { AggregatedIngredient } from '$lib/types';
+  import ConfirmDialog from '$components/ui/ConfirmDialog.svelte';
   import Icon from '$components/ui/Icon.svelte';
 
   export type ShopListItem = AggregatedIngredient & {
@@ -37,6 +38,7 @@
     onReset,
   }: Props = $props();
 
+  let resetDialogOpen = $state(false);
   const checkedSet = $derived(new Set(checkedKeys));
   const hasAnyChecked = $derived(
     items.some(
@@ -44,6 +46,11 @@
         checkedSet.has(i.canonicalKey) || (i.checkedSources?.length ?? 0) > 0,
     ),
   );
+
+  function handleConfirmReset(): void {
+    resetDialogOpen = false;
+    onReset();
+  }
 </script>
 
 <div class="shop-wrap">
@@ -65,7 +72,7 @@
         aria-label="Reset purchased items"
         title="Reset purchased items"
         disabled={!hasAnyChecked}
-        onclick={onReset}
+        onclick={() => (resetDialogOpen = true)}
       >
         <Icon name="reset" size={17} />
       </button>
@@ -123,6 +130,17 @@
     </ul>
   {/if}
 </div>
+
+{#if showBar}
+  <ConfirmDialog
+    open={resetDialogOpen}
+    title="Reset purchased items"
+    message="Uncheck all purchased items in this grocery list?"
+    confirmLabel="Reset"
+    onConfirm={handleConfirmReset}
+    onCancel={() => (resetDialogOpen = false)}
+  />
+{/if}
 
 <style>
   .shop-wrap {

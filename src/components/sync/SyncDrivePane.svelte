@@ -16,11 +16,11 @@
     syncGoogleDriveNow,
   } from '$lib/sync/gdrive-session.svelte';
   import { suppressPointerFocusIfNeeded } from '$lib/ui/focus-modality';
+  import ConfirmDialog from '$components/ui/ConfirmDialog.svelte';
   import Icon from '$components/ui/Icon.svelte';
 
   let primaryBtnEl = $state<HTMLButtonElement>();
-  let cancelDisconnectBtnEl = $state<HTMLButtonElement>();
-  let confirmingDisconnect = $state(false);
+  let disconnectDialogOpen = $state(false);
   let nowTick = $state(Date.now());
 
   onMount(() => {
@@ -144,14 +144,14 @@
   });
 
   $effect(() => {
-    if (!driveState.linked && confirmingDisconnect) {
-      confirmingDisconnect = false;
+    if (!driveState.linked && disconnectDialogOpen) {
+      disconnectDialogOpen = false;
     }
   });
 
   function handlePrimaryClick(): void {
     if (primaryDisabled) return;
-    confirmingDisconnect = false;
+    disconnectDialogOpen = false;
     if (primaryMode === 'connect') {
       void connectGoogleDrive();
     } else if (primaryMode === 'reconnect') {
@@ -163,26 +163,8 @@
     }
   }
 
-  async function openDisconnectConfirm(): Promise<void> {
-    confirmingDisconnect = true;
-    await tick();
-    if (cancelDisconnectBtnEl) {
-      cancelDisconnectBtnEl.focus();
-      suppressPointerFocusIfNeeded(cancelDisconnectBtnEl);
-    }
-  }
-
-  async function cancelDisconnect(): Promise<void> {
-    confirmingDisconnect = false;
-    await tick();
-    if (primaryBtnEl) {
-      primaryBtnEl.focus();
-      suppressPointerFocusIfNeeded(primaryBtnEl);
-    }
-  }
-
   async function confirmDisconnect(): Promise<void> {
-    confirmingDisconnect = false;
+    disconnectDialogOpen = false;
     await disconnectGoogleDrive();
     await tick();
     if (primaryBtnEl) {
@@ -227,37 +209,28 @@
 
   <div class="drive-secondary-slot">
     {#if driveState.linked}
-      {#if confirmingDisconnect}
-        <button
-          bind:this={cancelDisconnectBtnEl}
-          type="button"
-          class="btn btn-sm"
-          onclick={() => void cancelDisconnect()}
-        >
-          Cancel
-        </button>
-        <button
-          type="button"
-          class="btn btn-danger btn-sm"
-          onclick={() => void confirmDisconnect()}
-        >
-          Disconnect
-        </button>
-      {:else}
-        <button
-          type="button"
-          class="btn btn-ghost btn-sm disconnect-trigger"
-          aria-disabled={isBusy ? 'true' : undefined}
-          onclick={() => {
-            if (!isBusy) void openDisconnectConfirm();
-          }}
-        >
-          Disconnect
-        </button>
-      {/if}
+      <button
+        type="button"
+        class="btn btn-ghost btn-sm disconnect-trigger"
+        aria-disabled={isBusy ? 'true' : undefined}
+        onclick={() => {
+          if (!isBusy) disconnectDialogOpen = true;
+        }}
+      >
+        Disconnect
+      </button>
     {/if}
   </div>
 </div>
+
+<ConfirmDialog
+  open={disconnectDialogOpen}
+  title="Disconnect Google Drive"
+  message="Stop syncing with Google Drive on this device? Your local cookbook will stay on this device."
+  confirmLabel="Disconnect"
+  onConfirm={confirmDisconnect}
+  onCancel={() => (disconnectDialogOpen = false)}
+/>
 
 <style>
   .drive-pane {

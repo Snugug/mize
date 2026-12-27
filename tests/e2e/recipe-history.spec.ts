@@ -269,30 +269,30 @@ test.describe('Recipe change history & split save with comment', () => {
       page.locator('p.sr-only[role="status"]', { hasText: 'Loaded version from' }),
     ).toHaveCount(1);
 
-    // 8. Re-open History while dirty: index 0 has Restore enabled, confirmation has 0px footer shift, resets on switch, Cancel returns focus
+    // 8. Re-open History while dirty: index 0 has Restore enabled, modal confirmation has 0px footer shift, Cancel returns focus
     await page.getByRole('button', { name: 'Change history' }).click();
     await expect(dlg).toBeVisible();
     const footBefore = (await dlg.locator('.hist-foot').boundingBox())!.height;
     await dlg.getByRole('button', { name: 'Restore', exact: true }).click();
-    await expect(dlg.locator('.confirm-msg')).toHaveText('Replace draft?');
+    const replaceDlg = page.getByRole('dialog', { name: 'Replace draft' });
+    await expect(replaceDlg).toBeVisible();
+    await expect(replaceDlg).toContainText('Replace your unsaved edits');
     const footConfirm = (await dlg.locator('.hist-foot').boundingBox())!.height;
     expect(Math.abs(footConfirm - footBefore)).toBeLessThanOrEqual(0.5);
 
-    const cancelBtn = dlg.getByRole('button', { name: 'Cancel', exact: true });
+    const cancelBtn = replaceDlg.getByRole('button', { name: 'Cancel', exact: true });
     await expect(cancelBtn).toBeFocused();
 
-    // Switching revisions resets confirmation state
-    await revButtons.nth(1).click();
-    await expect(dlg.locator('.confirm-msg')).toHaveCount(0);
-
-    // Restore -> Cancel returns focus to Restore
-    await dlg.getByRole('button', { name: 'Restore', exact: true }).click();
-    await dlg.getByRole('button', { name: 'Cancel', exact: true }).click();
+    // Cancel returns focus to Restore
+    await cancelBtn.click();
+    await expect(replaceDlg).toBeHidden();
     await expect(dlg.getByRole('button', { name: 'Restore', exact: true })).toBeFocused();
 
-    // Confirm Replace loads Rev 1 into editor, then Save with note commits 4th revision
+    // Switch to Rev 1, then Confirm Replace loads Rev 1 into editor, then Save with note commits 4th revision
+    await revButtons.nth(1).click();
     await dlg.getByRole('button', { name: 'Restore', exact: true }).click();
-    await dlg.getByRole('button', { name: 'Replace', exact: true }).click();
+    await replaceDlg.getByRole('button', { name: 'Replace', exact: true }).click();
+    await expect(replaceDlg).toBeHidden();
     await expect(dlg).not.toBeVisible();
     await expect(page.getByLabel('Procedure').first()).toHaveValue(
       'Bake at 375°F for 25 min until golden.',
@@ -409,11 +409,10 @@ test.describe('Recipe change history & split save with comment', () => {
     await expect(dlg.locator('.mini-hero')).toBeVisible();
 
     await dlg.getByRole('button', { name: 'Restore', exact: true }).click();
-    const confirmBox = await dlg.locator('.hist-foot').evaluate((el) => ({
-      scrollW: el.scrollWidth,
-      clientW: el.clientWidth,
-    }));
-    expect(confirmBox.scrollW).toBeLessThanOrEqual(confirmBox.clientW + 1);
+    const mobileReplaceDlg = page.getByRole('dialog', { name: 'Replace draft' });
+    await expect(mobileReplaceDlg).toBeVisible();
+    await mobileReplaceDlg.getByRole('button', { name: 'Cancel', exact: true }).click();
+    await expect(mobileReplaceDlg).toBeHidden();
 
     // Short landscape (667×375): detail scroll pane remains genuinely scrollable (>= 150px) & 0px footer shift
     await page.setViewportSize({ width: 667, height: 375 });
@@ -422,14 +421,15 @@ test.describe('Recipe change history & split save with comment', () => {
     expect(scrollH).toBeGreaterThanOrEqual(150);
     const landFoot1 = (await dlg.locator('.hist-foot').boundingBox())!.height;
     await dlg.getByRole('button', { name: 'Restore', exact: true }).click();
+    await expect(mobileReplaceDlg).toBeVisible();
     const landFoot2 = (await dlg.locator('.hist-foot').boundingBox())!.height;
     expect(Math.abs(landFoot2 - landFoot1)).toBeLessThanOrEqual(0.5);
 
-    // Resize across 720px breakpoint while confirmation is open -> stays visible
+    // Resize across 720px breakpoint while confirmation modal is open -> stays visible
     await page.setViewportSize({ width: 900, height: 700 });
-    await expect(dlg.locator('.confirm-msg')).toBeVisible();
+    await expect(mobileReplaceDlg).toBeVisible();
     await page.setViewportSize({ width: 600, height: 700 });
-    await expect(dlg.locator('.confirm-msg')).toBeVisible();
+    await expect(mobileReplaceDlg).toBeVisible();
 
     expect(errors).toEqual([]);
   });

@@ -66,8 +66,6 @@
     onOpenSubRecipe,
     onDelete,
   }: Props = $props();
-
-  let confirmingDelete = $state(false);
 </script>
 
 {#key `${revision}:${activeVariant?.id ?? 'base'}`}
@@ -136,29 +134,14 @@
 
 {#if recipeId && onDelete}
   <div class="bottom-bar">
-    <div class="danger-slot">
-      {#if confirmingDelete}
-        <button type="button" class="btn btn-danger btn-sm" onclick={onDelete}>
-          Confirm Delete
-        </button>
-        <button
-          type="button"
-          class="btn btn-ghost btn-sm"
-          onclick={() => (confirmingDelete = false)}
-        >
-          Keep
-        </button>
-      {:else}
-        <button
-          type="button"
-          class="btn btn-discard btn-sm"
-          onclick={() => (confirmingDelete = true)}
-        >
-          <Icon name="trash" size={16} />
-          <span>Delete</span>
-        </button>
-      {/if}
-    </div>
+    <button
+      type="button"
+      class="btn btn-discard btn-sm"
+      onclick={onDelete}
+    >
+      <Icon name="trash" size={16} />
+      <span>Delete</span>
+    </button>
   </div>
 {/if}
 
@@ -171,14 +154,6 @@
   .bottom-bar {
     display: flex;
     justify-content: flex-end;
-  }
-
-  .danger-slot {
-    display: flex;
-    align-items: center;
-    justify-content: flex-end;
-    min-inline-size: 13rem;
-    gap: 0.35rem;
   }
 
   .btn-discard {

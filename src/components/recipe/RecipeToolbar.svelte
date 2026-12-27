@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
   import type { YieldSpec } from '$lib/types';
+  import ConfirmDialog from '$components/ui/ConfirmDialog.svelte';
   import Icon from '$components/ui/Icon.svelte';
   import ScaleBar from '$components/ui/ScaleBar.svelte';
 
@@ -27,6 +28,13 @@
     onScaleChange,
     onResetProgress,
   }: Props = $props();
+
+  let resetDialogOpen = $state(false);
+
+  function handleConfirmReset(): void {
+    resetDialogOpen = false;
+    onResetProgress();
+  }
 </script>
 
 <div class={['toolbar', embedded && 'embedded']}>
@@ -71,7 +79,7 @@
         aria-label="Reset checked steps"
         title="Reset checked steps"
         disabled={!hasCookProgress}
-        onclick={onResetProgress}
+        onclick={() => (resetDialogOpen = true)}
       >
         <Icon name="reset" size={17} />
       </button>
@@ -80,6 +88,15 @@
     <ScaleBar {scale} {yieldSpec} onChange={onScaleChange} />
   </div>
 </div>
+
+<ConfirmDialog
+  open={resetDialogOpen}
+  title="Reset checked steps"
+  message="Uncheck all completed cooking steps for this recipe?"
+  confirmLabel="Reset"
+  onConfirm={handleConfirmReset}
+  onCancel={() => (resetDialogOpen = false)}
+/>
 
 <style>
   .toolbar {

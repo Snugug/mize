@@ -12,12 +12,14 @@
     RecipeVariant,
   } from '$lib/types';
   import ImportRecipeDialog from '$components/import/ImportRecipeDialog.svelte';
+  import ConfirmDialog from '$components/ui/ConfirmDialog.svelte';
   import RecipeHistoryDialog from './RecipeHistoryDialog.svelte';
   import SubRecipePickerDialog from './SubRecipePickerDialog.svelte';
   import VariantDialogs from './VariantDialogs.svelte';
 
   interface Props {
     recipeId?: string;
+    recipeName?: string;
     recipes: readonly RecipeRecord[];
     recipeMap: ReadonlyMap<string, RecipeRecord>;
     pickerTarget: SubRecipePickerTarget | null;
@@ -31,6 +33,7 @@
     historyOpen: boolean;
     revisions: readonly RecipeRevision[];
     hasActiveDraft: boolean;
+    deleteConfirmOpen: boolean;
     onClosePicker: () => void;
     onSelectSubRecipe: (recipeId: string, variantId?: string) => void;
     onCloseAddVariant: () => void;
@@ -49,10 +52,13 @@
       revision: RecipeRevision,
       isCurrent: boolean,
     ) => void | Promise<void>;
+    onCloseDeleteConfirm: () => void;
+    onConfirmDelete: () => void | Promise<void>;
   }
 
   const {
     recipeId,
+    recipeName = '',
     recipes,
     recipeMap,
     pickerTarget,
@@ -66,6 +72,7 @@
     historyOpen,
     revisions,
     hasActiveDraft,
+    deleteConfirmOpen,
     onClosePicker,
     onSelectSubRecipe,
     onCloseAddVariant,
@@ -78,7 +85,15 @@
     onImported,
     onCloseHistory,
     onRestoreRevision,
+    onCloseDeleteConfirm,
+    onConfirmDelete,
   }: Props = $props();
+
+  const deleteMessage = $derived(
+    recipeName.trim()
+      ? `Delete “${recipeName.trim()}” and its saved history? This cannot be undone.`
+      : 'Delete this recipe and its saved history? This cannot be undone.',
+  );
 </script>
 
 <SubRecipePickerDialog
@@ -118,4 +133,13 @@
   {recipeMap}
   onClose={onCloseHistory}
   onRestore={onRestoreRevision}
+/>
+
+<ConfirmDialog
+  open={deleteConfirmOpen}
+  title="Delete recipe"
+  message={deleteMessage}
+  confirmLabel="Delete Recipe"
+  onConfirm={onConfirmDelete}
+  onCancel={onCloseDeleteConfirm}
 />

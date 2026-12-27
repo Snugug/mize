@@ -438,20 +438,20 @@ test('SyncDialog tabbed modal: Google Drive lifecycle, 0px layout shift across a
   await expect(dlg.getByText(/Synced just now/)).toBeVisible();
   expect(await readDriveGeometry(page)).toEqual(geomMobileExpired);
 
-  // Inline disconnect confirmation stays inside reserved secondary slot (0px shift, Cancel focused first)
+  // Modal disconnect confirmation preserves 0px shift on Drive pane and focuses Cancel first
   await dlg.getByRole('button', { name: 'Disconnect' }).click();
-  await expect(dlg.getByRole('button', { name: 'Cancel' })).toBeFocused();
+  const disconnectDlg = page.getByRole('dialog', { name: 'Disconnect Google Drive' });
+  await expect(disconnectDlg).toBeVisible();
+  await expect(disconnectDlg.getByRole('button', { name: 'Cancel' })).toBeFocused();
   expect(await readDriveGeometry(page)).toEqual(geomMobileExpired);
 
-  await dlg.getByRole('button', { name: 'Cancel' }).click();
-  await expect(
-    dlg.getByRole('button', { name: 'Sync now with Google Drive' }),
-  ).toBeFocused();
+  await disconnectDlg.getByRole('button', { name: 'Cancel' }).click();
+  await expect(disconnectDlg).toBeHidden();
   expect(await readDriveGeometry(page)).toEqual(geomMobileExpired);
 
   // Confirm disconnect -> returns to Connect Google Drive with 0px shift
   await dlg.getByRole('button', { name: 'Disconnect' }).click();
-  await dlg.getByRole('button', { name: 'Disconnect' }).click();
+  await disconnectDlg.getByRole('button', { name: 'Disconnect' }).click();
   const connectBtn = dlg.getByRole('button', { name: 'Connect Google Drive' });
   await expect(connectBtn).toBeVisible();
   await expect(connectBtn).toBeFocused();

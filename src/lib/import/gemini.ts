@@ -42,17 +42,21 @@ function buildUserParts(req: GeminiExtractRequest): GeminiPart[] {
   const parts: GeminiPart[] = [];
 
   if (req.url) {
-    parts.push({ text: `Extract the recipe from this URL:\n${req.url}` });
+    parts.push({
+      text: `Extract the complete recipe from this URL without summarizing or omitting any ingredients, techniques, cues, or notes:\n${req.url}`,
+    });
   }
   if (req.text) {
-    parts.push({ text: `Extract this recipe:\n\n${req.text}` });
+    parts.push({
+      text: `Extract this complete recipe without summarizing or omitting any ingredients, techniques, cues, or notes:\n\n${req.text}`,
+    });
   }
   if (!req.url && !req.text && images.length > 0) {
     parts.push({
       text:
         images.length > 1
-          ? 'Extract the recipe shown in these photos. The photos may be uploaded out of order—determine their true chronological reading order from the recipe title, ingredients, step numbers, and sentence continuations before grouping steps.'
-          : 'Extract the recipe shown in this photo.',
+          ? 'Extract the complete recipe shown in these photos without summarizing or omitting any printed ingredients, fractions, instructions, or notes. The photos may be uploaded out of order—determine their true chronological reading order from the recipe title, ingredients, step numbers, and sentence continuations before grouping steps.'
+          : 'Extract the complete recipe shown in this photo without summarizing or omitting any printed ingredients, fractions, instructions, or notes.',
     });
   }
   if (req.existingEquipment && req.existingEquipment.length > 0) {

@@ -73,6 +73,7 @@
     border-radius: var(--radius-lg);
     background: var(--surface);
     color: var(--ink);
+    text-align: start;
     box-shadow: var(--shadow-md);
     inline-size: min(92dvw, 30rem);
     max-block-size: min(88dvh, 44rem);

@@ -214,4 +214,39 @@ describe('extractRecipeWithGemini', () => {
       }),
     ).rejects.toMatchObject({ code: 'content_blocked' });
   });
+
+  it('instructs Gemini Helium not to summarize or omit recipe details in system prompt, schema, and user prompts', async () => {
+    const fetchMock = vi.fn(async () =>
+      jsonResponse({
+        candidates: [
+          {
+            finishReason: 'STOP',
+            content: { parts: [{ text: JSON.stringify(SAMPLE_RECIPE) }] },
+          },
+        ],
+      }),
+    );
+
+    await extractRecipeWithGemini({
+      apiKey: 'AIzaTestKey1234567890',
+      url: 'https://example.com/garlic-toast',
+      fetchImpl: fetchMock as unknown as typeof fetch,
+    });
+
+    const [, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    const sent = JSON.parse(String(init.body));
+    const sysText = String(sent.systemInstruction.parts[0].text);
+    const userText = String(sent.contents[0].parts[0].text);
+    const procDesc = String(
+      sent.generationConfig.responseSchema.properties.groups.items.properties
+        .procedureLines.description,
+    );
+
+    expect(sysText).toMatch(/Do NOT summarize, condense/i);
+    expect(sysText).toMatch(/Preserve EVERY technique/i);
+    expect(sysText).not.toMatch(/crisp, logical action lines/i);
+    expect(procDesc).toMatch(/without summarizing, condensing, or omitting/i);
+    expect(procDesc).not.toMatch(/^Concise /i);
+    expect(userText).toMatch(/without summarizing or omitting/i);
+  });
 });

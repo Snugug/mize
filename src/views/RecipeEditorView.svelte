@@ -206,7 +206,10 @@
     restoreAnnouncement = `Loaded version from ${formatRevisionDate(rev.savedAt).full} as unsaved draft.`;
   }
 
+  let deleteConfirmOpen = $state(false);
+
   async function handleDelete(): Promise<void> {
+    deleteConfirmOpen = false;
     if (await editor.deleteCurrent()) {
       navigate('/');
     }
@@ -286,7 +289,7 @@
       (pickerTarget = { kind: 'inserted', variantId, groupId })}
     onOpenSubRecipe={(subId, subVarId) =>
       navigate(buildRecipeDetailUrl(subId, { variantId: subVarId }))}
-    onDelete={recipeId ? handleDelete : undefined}
+    onDelete={recipeId ? () => (deleteConfirmOpen = true) : undefined}
   />
 </form>
 
@@ -294,6 +297,7 @@
 
 <RecipeEditorDialogs
   {recipeId}
+  recipeName={editor.name}
   recipes={cookbook.recipes}
   {recipeMap}
   {pickerTarget}
@@ -307,6 +311,7 @@
   {historyOpen}
   revisions={displayHistory}
   hasActiveDraft={editor.hasActiveDraft}
+  {deleteConfirmOpen}
   onClosePicker={() => (pickerTarget = null)}
   onSelectSubRecipe={handleSelectSubRecipe}
   onCloseAddVariant={() => (addVariantOpen = false)}
@@ -323,6 +328,8 @@
   }}
   onCloseHistory={() => (historyOpen = false)}
   onRestoreRevision={handleRestoreRevision}
+  onCloseDeleteConfirm={() => (deleteConfirmOpen = false)}
+  onConfirmDelete={handleDelete}
 />
 
 <style>
