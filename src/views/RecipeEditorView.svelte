@@ -30,6 +30,7 @@
   let addVariantOpen = $state(false);
   let variantSettingsOpen = $state(false);
   let pickerTarget = $state<SubRecipePickerTarget | null>(null);
+  let saveComment = $state('');
 
   $effect(() => {
     void cookbook.ready;
@@ -135,16 +136,22 @@
     navigate(buildRecipeDetailUrl(recipeId, { variantId: validVariantId }));
   }
 
-  async function handleSubmit(e: SubmitEvent): Promise<void> {
-    e.preventDefault();
-    const id = await editor.commitSave();
-    if (!id) return;
+  async function saveAndNavigate(comment?: string): Promise<boolean> {
+    const id = await editor.commitSave(comment);
+    if (!id) return false;
+    saveComment = '';
     const validVariantId =
       editor.activeVariantId &&
       editor.variants.some((v) => v.id === editor.activeVariantId)
         ? editor.activeVariantId
         : undefined;
     navigate(buildRecipeDetailUrl(id, { variantId: validVariantId }));
+    return true;
+  }
+
+  async function handleSubmit(e: SubmitEvent): Promise<void> {
+    e.preventDefault();
+    await saveAndNavigate(saveComment);
   }
 
   async function handleDelete(): Promise<void> {
@@ -159,7 +166,14 @@
     {headingText}
     hasActiveDraft={editor.hasActiveDraft}
     {canSave}
+    saving={editor.saving}
     canImport={editor.hydrated}
+    showHistory={Boolean(recipeId)}
+    canOpenHistory={false}
+    {saveComment}
+    onSaveCommentChange={(v) => (saveComment = v)}
+    onSaveWithComment={() => saveAndNavigate(saveComment)}
+    onOpenHistory={() => {}}
     onImport={() => (importOpen = true)}
     onExit={handleExit}
   />
