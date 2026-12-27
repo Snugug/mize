@@ -366,21 +366,34 @@ test.describe('Recipe change history & split save with comment', () => {
         const buttons = [
           ...document.querySelectorAll('.ed-actions > button, .ed-actions .split-save > button'),
         ];
-        const minH = Math.min(...buttons.map((b) => Math.round(b.getBoundingClientRect().height)));
+        const maxVisualH = Math.max(
+          ...buttons.map((b) => Math.round(b.getBoundingClientRect().height)),
+        );
+        const minHitH = Math.min(
+          ...buttons.map((b) => {
+            const rect = b.getBoundingClientRect();
+            const after = getComputedStyle(b, '::after');
+            const top = parseFloat(after.top) || 0;
+            const bottom = parseFloat(after.bottom) || 0;
+            return Math.round(rect.height - top - bottom);
+          }),
+        );
         const title = document.querySelector('.ed-title')!.getBoundingClientRect();
         const actions = document.querySelector('.ed-actions')!.getBoundingClientRect();
         const h = document.querySelector('.btn-history')!.getBoundingClientRect();
         const imp = document.querySelector('.btn-import')!.getBoundingClientRect();
         return {
           noOverflow: document.documentElement.scrollWidth <= window.innerWidth,
-          minH,
-          actionsBelowTitle: actions.top >= title.bottom - 1,
+          maxVisualH,
+          minHitH,
+          sharesBottomRow: Math.abs(title.bottom - actions.bottom) <= 10,
           widthDiff: Math.abs(h.width - imp.width),
         };
       });
       expect(metrics.noOverflow).toBe(true);
-      expect(metrics.minH).toBeGreaterThanOrEqual(44);
-      expect(metrics.actionsBelowTitle).toBe(true);
+      expect(metrics.maxVisualH).toBeLessThanOrEqual(34);
+      expect(metrics.minHitH).toBeGreaterThanOrEqual(44);
+      expect(metrics.sharesBottomRow).toBe(true);
       expect(metrics.widthDiff).toBeLessThanOrEqual(0.5);
     }
 

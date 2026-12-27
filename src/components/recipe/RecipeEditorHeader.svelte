@@ -159,9 +159,10 @@
     inset-block-end: var(--space-3);
     display: inline-flex;
     align-items: center;
-    gap: 0.5rem;
+    gap: 0.45rem;
   }
 
+  /* Keep editor header buttons sleek visually (1.85rem) with >=44px expanded touch hit area */
   .ed-actions > .btn {
     position: relative;
     min-block-size: var(--ed-btn-h);
@@ -170,12 +171,10 @@
     font-size: 0.84rem;
   }
 
-  @media (min-width: 601px) {
-    .ed-actions > .btn::after {
-      content: '';
-      position: absolute;
-      inset: -8px -4px;
-    }
+  .ed-actions > .btn::after {
+    content: '';
+    position: absolute;
+    inset: -8px -4px;
   }
 
   .ed-actions .btn-history,
@@ -201,31 +200,16 @@
     color: var(--danger);
   }
 
-  /* Mobile (<= 600px): full-width title above clean right-aligned >= 44px touch action row */
-  @media (max-width: 600px) {
-    .ed-reserve {
-      display: none;
-    }
-
-    .ed-actions {
-      position: static;
-      display: flex;
-      flex-wrap: wrap;
-      justify-content: flex-end;
-      gap: 0.5rem;
-      margin-block-start: var(--space-2);
-    }
-
-    .ed-actions > .btn {
-      min-block-size: 2.75rem;
-      padding: 0.45rem 0.75rem;
-      font-size: 0.9rem;
+  /* Compact icon-only History & Import on narrow screens so titles keep wrapping cleanly */
+  @media (max-width: 560px) {
+    .ed-head {
+      --ed-actions-fallback: 14rem;
     }
 
     .ed-actions .btn-history,
     .ed-actions .btn-import {
-      min-inline-size: 2.75rem;
-      inline-size: 2.75rem;
+      min-inline-size: var(--ed-btn-h);
+      inline-size: var(--ed-btn-h);
       padding-inline: 0;
     }
 
@@ -242,12 +226,12 @@
 
   @media (max-width: 360px) {
     .ed-actions {
-      gap: 0.375rem;
+      gap: 0.3rem;
     }
 
     .ed-actions .btn-exit {
-      min-inline-size: 4.3rem;
-      padding-inline: 0.5rem;
+      min-inline-size: 3.8rem;
+      padding-inline: 0.4rem;
     }
   }
 </style>

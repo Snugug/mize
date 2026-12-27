@@ -208,8 +208,8 @@ test('verifies hover states, meals list, per-meal scaling, grocery list layout, 
       expect(desktopWrap.firstLineFill).toBeGreaterThan(0.75);
       expect(desktopWrap.lastSharesBottomRow).toBe(true);
 
-      // Mid-width (601px, just above mobile stacked breakpoint): upper line above bottom-right buttons keeps clean vertical clearance
-      await page.setViewportSize({ width: 601, height: 812 });
+      // Mid-width (600px): upper line above bottom-right buttons keeps clean vertical clearance (no top-of-button collision)
+      await page.setViewportSize({ width: 600, height: 812 });
       const midClearance = await page.evaluate(() => {
         const titleEl = document.querySelector('.ed-title')!;
         const actions = document.querySelector('.ed-actions')!.getBoundingClientRect();
@@ -236,43 +236,64 @@ test('verifies hover states, meals list, per-meal scaling, grocery list layout, 
       expect(midClearance.overlaps).toBe(false);
       expect(midClearance.minVertGap).toBeGreaterThanOrEqual(4);
 
-      // Mobile (375px): full-width title above clean right-aligned >= 44px touch action row with zero overlap or overflow
+      // Mobile (375px): sleek button height, New Recipe shares line 1, and multi-line titles wrap up around bottom-right buttons
       await page.setViewportSize({ width: 375, height: 812 });
       await page.getByLabel('Recipe Name').fill('');
-      const mobileBase = await page.evaluate(() => {
+      const shortWrap = await page.evaluate(() => {
         const title = document.querySelector('.ed-title')!.getBoundingClientRect();
         const actions = document.querySelector('.ed-actions')!.getBoundingClientRect();
         const save = document.querySelector('.btn-save')!.getBoundingClientRect();
         return {
-          actionsBelowTitle: actions.top >= title.bottom - 1,
+          sameRow: Math.abs(title.top - actions.top) <= 6 && Math.abs(title.bottom - actions.bottom) <= 6,
           saveHeight: Math.round(save.height),
-          noOverflow: document.documentElement.scrollWidth <= window.innerWidth,
         };
       });
-      expect(mobileBase.actionsBelowTitle).toBe(true);
-      expect(mobileBase.saveHeight).toBeGreaterThanOrEqual(44);
-      expect(mobileBase.noOverflow).toBe(true);
+      expect(shortWrap.sameRow).toBe(true);
+      expect(shortWrap.saveHeight).toBeLessThanOrEqual(34);
 
-      for (const sampleTitle of [
-        'Roasted Cauliflower',
-        'Cast-Iron Skillet Cheddar Cornbread',
-        'Brown Butter, Sage, and Wild Mushroom Dressing',
+      for (const [sampleTitle, expectFullWidthTop] of [
+        ['Roasted Cauliflower', false],
+        ['Cast-Iron Skillet Cheddar Cornbread', true],
+        ['Brown Butter, Sage, and Wild Mushroom Dressing', true],
       ] as const) {
         await page.getByLabel('Recipe Name').fill(sampleTitle);
         await expect(page.getByRole('heading', { level: 1, name: sampleTitle })).toBeVisible();
         const metrics = await page.evaluate(() => {
           const head = document.querySelector('.ed-head')!.getBoundingClientRect();
-          const title = document.querySelector('.ed-title')!.getBoundingClientRect();
+          const titleEl = document.querySelector('.ed-title')!;
           const actions = document.querySelector('.ed-actions')!.getBoundingClientRect();
+          const walker = document.createTreeWalker(titleEl, NodeFilter.SHOW_TEXT);
+          const rects: DOMRect[] = [];
+          let n: Node | null;
+          while ((n = walker.nextNode())) {
+            if (!n.textContent?.trim()) continue;
+            const r = document.createRange();
+            r.selectNodeContents(n);
+            for (const rect of r.getClientRects()) {
+              if (rect.width > 1 && rect.height > 1) rects.push(rect);
+            }
+          }
+          const last = rects[rects.length - 1];
+          const upperRight = Math.max(...rects.slice(0, -1).map((r) => r.right));
+          const collides = rects.some(
+            (r) =>
+              Math.min(r.bottom, actions.bottom) - Math.max(r.top, actions.top) > 4 &&
+              r.right > actions.left - 4,
+          );
           return {
-            actionsBelowTitle: actions.top >= title.bottom - 1,
-            fitsInsideHeader: title.bottom <= head.bottom && actions.bottom <= head.bottom,
-            noOverflow: document.documentElement.scrollWidth <= window.innerWidth,
+            rectCount: rects.length,
+            upperRightOverActions: upperRight > actions.left,
+            lastSharesBottomRow:
+              last.right <= actions.left - 4 && Math.abs(last.bottom - actions.bottom) <= 6,
+            collides,
+            fitsInsideHeader: last.bottom <= head.bottom && actions.bottom <= head.bottom,
           };
         });
-        expect(metrics.actionsBelowTitle).toBe(true);
+        expect(metrics.rectCount).toBeGreaterThanOrEqual(2);
+        if (expectFullWidthTop) expect(metrics.upperRightOverActions).toBe(true);
+        expect(metrics.lastSharesBottomRow).toBe(true);
+        expect(metrics.collides).toBe(false);
         expect(metrics.fitsInsideHeader).toBe(true);
-        expect(metrics.noOverflow).toBe(true);
       }
 
       await page.getByLabel('Recipe Name').fill(seed.name);
