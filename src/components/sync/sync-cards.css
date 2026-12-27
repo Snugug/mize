@@ -1,0 +1,245 @@
+/* Shared Band & Spine card surface, layout, and zero-shift feedback slots for /sync */
+
+.sync-card {
+  container-type: inline-size;
+  background: var(--surface);
+  border: 1.5px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-sm);
+  padding: var(--space-4);
+  display: grid;
+  gap: var(--space-3);
+  align-content: start;
+}
+
+.sync-card h2 {
+  font-family: var(--font-title);
+  font-size: 1.25rem;
+  line-height: 1.2;
+  color: var(--ink);
+  margin: 0;
+}
+
+.sync-card h2:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-offset);
+}
+
+.sync-feedback-slot {
+  display: grid;
+  min-block-size: 1.5rem;
+  align-items: center;
+}
+
+.sync-feedback-slot > * {
+  grid-area: 1 / 1;
+  margin: 0;
+}
+
+.sync-status-muted {
+  color: var(--ink-muted);
+  font-size: 0.9rem;
+  line-height: 1.35;
+}
+
+.sync-status-ok {
+  color: var(--accent);
+  font-size: 0.9rem;
+  font-weight: var(--font-body-bold-weight);
+  line-height: 1.35;
+}
+
+.sync-status-err {
+  color: var(--danger);
+  font-size: 0.9rem;
+  line-height: 1.35;
+}
+
+.sync-status-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  min-block-size: 2.75rem;
+  flex-wrap: nowrap;
+}
+
+.sync-status-text {
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Google Drive featured card with Mize 9px tri-stripe */
+.drive-card {
+  padding: 0;
+  display: grid;
+  grid-template-columns: 9px minmax(0, 1fr);
+  gap: 0;
+  overflow: clip;
+}
+
+.drive-tri-stripe {
+  display: grid;
+  grid-template-columns: repeat(3, 3px);
+  border-inline-end: 1px solid var(--border-strong);
+}
+
+.drive-tri-stripe .s1 {
+  background: var(--spine-roast);
+}
+
+.drive-tri-stripe .s2 {
+  background: var(--spine-orange);
+}
+
+.drive-tri-stripe .s3 {
+  background: var(--spine-gold);
+}
+
+.drive-inner {
+  container-type: inline-size;
+  padding: var(--space-4);
+  display: grid;
+  gap: var(--space-3);
+  min-inline-size: 0;
+}
+
+.drive-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2);
+  min-inline-size: 0;
+}
+
+.drive-account {
+  color: var(--ink-muted);
+  font-size: 0.88rem;
+  min-inline-size: 0;
+  min-block-size: 1.35rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.drive-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+
+.drive-primary-linked {
+  min-inline-size: 8.5rem;
+}
+
+.disconnect-btn {
+  margin-inline-start: auto;
+  color: var(--ink-muted);
+}
+
+.disconnect-body {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.disconnect-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
+
+@container (inline-size < 22rem) {
+  .drive-head {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.2rem;
+  }
+
+  .drive-account {
+    max-inline-size: 100%;
+  }
+}
+
+/* Device Sync card */
+.device-idle,
+.pair-box,
+.active-box,
+.done-box {
+  display: grid;
+  gap: var(--space-3);
+  justify-items: start;
+}
+
+.device-idle,
+.pair-box {
+  justify-items: stretch;
+}
+
+.code-display {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface-subtle);
+}
+
+.code-text {
+  font-family: var(--font-mono);
+  font-size: clamp(1.2rem, 6cqi, 1.5rem);
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  color: var(--ink);
+}
+
+.qr {
+  inline-size: min(9.5rem, 100%);
+  aspect-ratio: 1;
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+  border: 1px solid var(--border);
+  background: #fff;
+}
+
+.qr svg {
+  display: block;
+  inline-size: 100%;
+  block-size: 100%;
+}
+
+.connect-form {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.code-input {
+  flex: 1 1 0;
+  min-inline-size: 0;
+  font-family: var(--font-mono);
+  text-transform: uppercase;
+}
+
+.code-input::placeholder {
+  font-family: var(--font-body);
+  text-transform: none;
+}
+
+.connect-form button {
+  flex-shrink: 0;
+}
+
+.device-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+@container (inline-size < 16rem) {
+  .connect-form {
+    flex-direction: column;
+  }
+}

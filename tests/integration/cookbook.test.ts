@@ -1,9 +1,13 @@
 import 'fake-indexeddb/auto';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('$lib/db/client', async () => ({
-  database: await import('$lib/db/operations'),
-}));
+vi.mock('$lib/db/client', async () => {
+  const ops = await import('$lib/db/operations');
+  return {
+    database: { ...ops, mergeArchiveRemote: ops.mergeArchive },
+    onCookbookMutated: () => () => {},
+  };
+});
 
 import { resetDatabase } from '$lib/db/idb';
 import * as ops from '$lib/db/operations';
@@ -245,5 +249,54 @@ describe('cookbook CRUD and meal workflows (fake-indexeddb)', () => {
     await ops.deleteDraft('recipe:new');
     await refreshDraftKeys();
     expect(hasDraft('recipe:new')).toBe(false);
+  });
+
+  it('saveRecipe enforces strictly monotonic updatedAt under forward clock skew', async () => {
+    const futureTs = Date.now() + 60_000;
+    const seeded: RecipeRecord = {
+      id: crypto.randomUUID(),
+      updatedAt: futureTs,
+      name: 'Clock Skew Soup',
+      source: '',
+      yield: { min: 2, unit: 'servings' },
+      difficulty: 'easy',
+      equipment: [],
+      rating: 0,
+      favorite: false,
+      groups: [],
+    };
+    await ops.putRecipe(seeded);
+    await loadCookbook();
+
+    await saveRecipe({ ...seeded, name: 'Updated Soup' });
+    const stored = await ops.getRecipe(seeded.id);
+    expect(stored?.name).toBe('Updated Soup');
+    expect(stored!.updatedAt).toBeGreaterThan(futureTs);
+  });
+
+  it('prevents an in-flight loadCookbook() from clobbering optimistic updateRecipeMeta writes', async () => {
+    const seeded: RecipeRecord = {
+      id: crypto.randomUUID(),
+      updatedAt: Date.now() - 1000,
+      name: 'Race Pasta',
+      source: '',
+      yield: { min: 2, unit: 'servings' },
+      difficulty: 'easy',
+      equipment: [],
+      rating: 0,
+      favorite: false,
+      groups: [],
+    };
+    await ops.putRecipe(seeded);
+    await loadCookbook();
+
+    // Start background load and immediately mutate optimistically before it resolves
+    const staleLoad = loadCookbook();
+    await updateRecipeMeta(seeded.id, { favorite: true, rating: 5 });
+    await staleLoad;
+
+    const current = cookbook.recipes.find((r) => r.id === seeded.id);
+    expect(current?.favorite).toBe(true);
+    expect(current?.rating).toBe(5);
   });
 });

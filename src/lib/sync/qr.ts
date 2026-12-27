@@ -15,5 +15,5 @@ export function renderQrSvg(text: string): string {
     }
   }
 
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${size} ${size}" shape-rendering="crispEdges" role="img" aria-label="Sync QR code"><rect width="${size}" height="${size}" fill="#ffffff"/><path d="${parts.join('')}" fill="#111111"/></svg>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${size} ${size}" shape-rendering="crispEdges" role="img" aria-label="Pairing QR code"><rect width="${size}" height="${size}" fill="#ffffff"/><path d="${parts.join('')}" fill="#111111"/></svg>`;
 }

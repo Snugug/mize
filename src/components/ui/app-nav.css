@@ -116,6 +116,7 @@
 }
 
 .spine-rail .spine-btn {
+  position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -126,15 +127,66 @@
   border-radius: var(--radius-md);
   background: transparent;
   color: var(--spine-muted);
+  text-decoration: none;
   flex-shrink: 0;
   transition: background-color 120ms ease, color 120ms ease, border-color 120ms ease;
 }
 
 @media (hover: hover) {
-  .spine-rail .spine-btn:hover {
+  .spine-rail .spine-btn:hover:not([aria-current='page']) {
     background: var(--spine-surface);
     border-color: var(--spine-border);
     color: var(--spine-ink);
+  }
+}
+
+.spine-rail .spine-btn[aria-current='page'] {
+  background: var(--spine-surface);
+  border-color: var(--spine-gold-bright);
+  color: var(--spine-gold-bright);
+}
+
+.spine-rail .status-dot {
+  position: absolute;
+  inset-block-start: 0.25rem;
+  inset-inline-end: 0.25rem;
+  inline-size: 0.55rem;
+  block-size: 0.55rem;
+  border-radius: 999px;
+  pointer-events: none;
+}
+
+.spine-rail .status-dot-attention {
+  background: var(--spine-orange);
+  border: 1.5px solid var(--spine-bg);
+}
+
+.spine-rail .status-dot-syncing {
+  background: var(--spine-bg);
+  border: 2px solid var(--spine-gold-bright);
+}
+
+.spine-rail .spine-btn:hover .status-dot-attention,
+.spine-rail .spine-btn[aria-current='page'] .status-dot-attention {
+  border-color: var(--spine-surface);
+}
+
+.spine-rail .spine-btn:hover .status-dot-syncing,
+.spine-rail .spine-btn[aria-current='page'] .status-dot-syncing {
+  background: var(--spine-surface);
+}
+
+@media (forced-colors: active) {
+  .spine-rail .status-dot-attention {
+    forced-color-adjust: none;
+    background: Highlight;
+    border-color: Canvas;
+  }
+
+  .spine-rail .status-dot-syncing {
+    forced-color-adjust: none;
+    background: Canvas;
+    border-color: Highlight;
   }
 }
 

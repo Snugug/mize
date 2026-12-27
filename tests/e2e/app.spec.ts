@@ -224,7 +224,8 @@ test('adaptive mobile nav keeps full wordmark & icons inline until overflow, the
       text: el.textContent?.trim(),
       iconW: el.querySelector('.icon')!.getBoundingClientRect().width,
     }));
-    const footer = dlg.querySelector('.drawer-footer')!.getBoundingClientRect();
+    const footerEl = dlg.querySelector('.drawer-footer');
+    const footer = footerEl?.getBoundingClientRect() ?? null;
     const footerBtns = [...dlg.querySelectorAll('.drawer-footer button')].map((el) => {
       const r = el.getBoundingClientRect();
       return {
@@ -241,7 +242,7 @@ test('adaptive mobile nav keeps full wordmark & icons inline until overflow, the
       sheetRight: Math.round(sheet.right),
       viewportWidth: window.innerWidth,
       links,
-      footer: { left: footer.left, right: footer.right },
+      footer: footer ? { left: footer.left, right: footer.right } : null,
       footerBtns,
       activeLabel: document.activeElement?.getAttribute('aria-label'),
     };
@@ -249,27 +250,21 @@ test('adaptive mobile nav keeps full wordmark & icons inline until overflow, the
   expect(flyoutMetrics.open).toBe(true);
   expect(flyoutMetrics.sheetRight).toBe(393);
   expect(flyoutMetrics.activeLabel).toBe('Close menu');
-  expect(flyoutMetrics.links.map((l) => l.text)).toEqual(['Recipes', 'Meals', 'Groceries']);
+  expect(flyoutMetrics.links.map((l) => l.text)).toEqual([
+    'Recipes',
+    'Meals',
+    'Groceries',
+    'Sync & Backup',
+  ]);
   for (const link of flyoutMetrics.links) {
     expect(link.iconW).toBeGreaterThanOrEqual(18);
   }
-  // Icon-only buttons centered horizontally with equal spacing on either side and in between
-  expect(flyoutMetrics.footerBtns.length).toBeGreaterThanOrEqual(1);
+  // Icon-only wake-lock button (when supported) centered horizontally
   for (const btn of flyoutMetrics.footerBtns) {
     expect(btn.text).toBe('');
     expect(btn.height).toBeGreaterThanOrEqual(44);
   }
-  if (flyoutMetrics.footerBtns.length === 2) {
-    const [first, second] = flyoutMetrics.footerBtns;
-    expect(Math.abs(first.top - second.top)).toBeLessThanOrEqual(1);
-    const leftGap = first.left - flyoutMetrics.footer.left;
-    const betweenGap = second.left - first.right;
-    const rightGap = flyoutMetrics.footer.right - second.right;
-    expect(leftGap).toBeGreaterThan(0);
-    expect(Math.abs(leftGap - betweenGap)).toBeLessThanOrEqual(1);
-    expect(Math.abs(rightGap - betweenGap)).toBeLessThanOrEqual(1);
-    expect(Math.abs(leftGap - rightGap)).toBeLessThanOrEqual(1);
-  } else {
+  if (flyoutMetrics.footer && flyoutMetrics.footerBtns.length === 1) {
     const [only] = flyoutMetrics.footerBtns;
     const leftGap = only.left - flyoutMetrics.footer.left;
     const rightGap = flyoutMetrics.footer.right - only.right;
@@ -293,18 +288,19 @@ test('adaptive mobile nav keeps full wordmark & icons inline until overflow, the
     () => !(document.getElementById('mobile-nav-drawer') as HTMLDialogElement).open,
   );
 
-  // Open again, trigger Sync icon from bottom footer, verify drawer closes and Sync dialog opens
+  // Open again, navigate to Sync & Backup page, verify drawer closes and unconfigured Drive is hidden
   await page.getByRole('button', { name: 'Open menu' }).click();
   await page.waitForFunction(
     () => document.querySelector('.menu-trigger')?.getAttribute('aria-expanded') === 'true',
   );
-  await drawer.getByRole('button', { name: 'Sync and Backup' }).click();
+  await drawer.getByRole('link', { name: 'Sync & Backup' }).click();
+  await expect(page).toHaveURL(/\/sync$/);
+  await expect(page.getByRole('heading', { level: 1, name: 'Sync & Backup' })).toBeVisible();
   await expect(page.locator('#sync-code-input')).toBeVisible();
-  expect(
-    await page.evaluate(
-      () => (document.getElementById('mobile-nav-drawer') as HTMLDialogElement).open,
-    ),
-  ).toBe(false);
+  await expect(page.getByRole('heading', { name: 'Google Drive' })).toHaveCount(0);
+  await page.waitForFunction(
+    () => !(document.getElementById('mobile-nav-drawer') as HTMLDialogElement).open,
+  );
 
   // Exporting the cookbook via Web Share passes files-only payload (no title/text/url)
   await page.evaluate(() => {
@@ -326,7 +322,7 @@ test('adaptive mobile nav keeps full wordmark & icons inline until overflow, the
       },
     });
   });
-  await page.locator('dialog[open]').getByRole('button', { name: 'Export' }).click();
+  await page.getByRole('button', { name: /Export/ }).click();
   await page.waitForFunction(
     () => (window as unknown as { __exported: unknown }).__exported !== null,
   );
@@ -341,7 +337,8 @@ test('adaptive mobile nav keeps full wordmark & icons inline until overflow, the
   expect(exported.name).toMatch(/^mize-cookbook-\d{4}-\d{2}-\d{2}\.recipebook$/);
   expect(() => JSON.parse(exported.text)).not.toThrow();
 
-  await page.locator('dialog[open]').getByRole('button', { name: 'Close' }).click();
+  await page.getByRole('link', { name: 'Mize Recipes' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Recipes' })).toBeVisible();
 
   // Swaps ONLY when items cannot sit neatly next to each other
   const needed = compactMetrics.neededWidth;

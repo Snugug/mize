@@ -601,11 +601,14 @@ test('verifies hover states, meals list, per-meal scaling, grocery list layout, 
   expect(mobileShopMetrics.amountDisplay).toBe('inline');
   expect(mobileShopMetrics.bodyWidth / mobileShopMetrics.labelWidth).toBeGreaterThan(0.75);
 
-  // 5. Sync dialog: auto-inserts dash while typing device code and supports clean backspacing
+  // 5. Sync page: auto-inserts dash while typing device code and supports clean backspacing
   await page.getByRole('button', { name: 'Open menu' }).click();
-  const drawerSync = page.locator('#mobile-nav-drawer').getByRole('button', { name: 'Sync and Backup' });
+  const drawerSync = page.locator('#mobile-nav-drawer').getByRole('link', { name: 'Sync & Backup' });
   await expect(drawerSync).toBeVisible();
   await drawerSync.click();
+  await page.waitForFunction(
+    () => !(document.getElementById('mobile-nav-drawer') as HTMLDialogElement).open,
+  );
   const codeInput = page.locator('#sync-code-input');
   await expect(codeInput).toBeVisible();
   await codeInput.click();
@@ -616,7 +619,6 @@ test('verifies hover states, meals list, per-meal scaling, grocery list layout, 
   await page.keyboard.press('Backspace');
   await page.keyboard.press('Backspace');
   await expect(codeInput).toHaveValue('AB12');
-  await page.locator('dialog[open]').getByRole('button', { name: 'Close' }).click();
 
   expect(errors).toEqual([]);
 });

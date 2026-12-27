@@ -44,11 +44,12 @@
         <div class="doc-body">
           <header class="doc-head">
             <h1>Privacy Policy</h1>
-            <p class="updated">Last updated December 25, 2026</p>
+            <p class="updated">Last updated December 26, 2026</p>
             <p class="lede">
               Mize is a local-first cookbook web app (<a href="https://mize.place">mize.place</a>)
-              and companion Chrome extension. Mize has no user accounts,
-              analytics, tracking cookies, or cloud cookbook database.
+              and companion Chrome extension. Mize has no Mize user accounts,
+              analytics, tracking cookies, or Mize-hosted cloud cookbook
+              database.
             </p>
           </header>
 
@@ -123,6 +124,36 @@
             </p>
           </section>
 
+          <section aria-labelledby="sec-gdrive">
+            <h2 id="sec-gdrive">Google Drive Sync</h2>
+            <p>
+              If you choose to connect Google Drive on the
+              <strong>Sync &amp; Backup</strong> page, Mize requests only the
+              <code>drive.appdata</code> permission so it can read and write its
+              own hidden app-data folder in your Google Drive. Mize cannot view,
+              list, or modify any other files in your Google Drive.
+            </p>
+            <p>
+              Sign-in and synchronization happen directly between your browser
+              and Google (<code>accounts.google.com</code> and
+              <code>www.googleapis.com</code>) with no Mize backend server. Your
+              recipes, meal plans, grocery list, and dish photos are synced to
+              your Drive app data; local drafts, cook sessions, and API keys are
+              never uploaded. Short-lived OAuth access tokens (~1 hour) are
+              cached locally in your browser's encrypted IndexedDB secrets store
+              and cleared on expiry or disconnect.
+            </p>
+            <p>
+              Mize's use and transfer of information received from Google APIs
+              to any other app will adhere to
+              <a
+                href="https://developers.google.com/terms/api-services-user-data-policy"
+                rel="noopener noreferrer"
+              >Google API Services User Data Policy</a>,
+              including the Limited Use requirements.
+            </p>
+          </section>
+
           <section aria-labelledby="sec-third-party">
             <h2 id="sec-third-party">Hosting, fonts, and third parties</h2>
             <p>
@@ -156,8 +187,17 @@
               Because Mize stores no user data on our servers, you can export or
               delete recipes inside the app, clear site data in your browser
               settings to remove local IndexedDB storage, or close and uninstall
-              the Chrome extension at any time. If these practices change, this
-              page will be updated with a new revision date.
+              the Chrome extension at any time. If you connected Google Drive,
+              you can disconnect on the <strong>Sync &amp; Backup</strong> page,
+              delete Mize's hidden app data from Google Drive
+              (<strong>Settings → Manage Apps</strong>), or revoke Mize's access
+              at
+              <a
+                href="https://myaccount.google.com/permissions"
+                rel="noopener noreferrer"
+              >myaccount.google.com/permissions</a>.
+              If these practices change, this page will be updated with a new
+              revision date.
             </p>
           </section>
 

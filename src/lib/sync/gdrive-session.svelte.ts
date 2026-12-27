@@ -1,0 +1,336 @@
+/**
+ * Reactive Svelte 5 Google Drive sync store, debounced auto-sync scheduler,
+ * multi-tab BroadcastChannel coordination, and epoch-guarded lifecycle.
+ * Keeps ZERO static imports from gdrive-auth/api/catalog/sync/connect/runner
+ * so unlinked boots never bundle or parse Drive sync code.
+ */
+import { database, onCookbookMutated } from '$lib/db/client';
+import {
+  attachDriveLifecycleListeners,
+  clearDriveMeta,
+  createDriveBroadcastChannel,
+  createInitialDriveState,
+  isDriveConfigured,
+  markDriveMetaDirty,
+  readDriveMeta,
+  writeDriveMeta,
+  type DriveChannelHandle,
+} from './gdrive-meta';
+import type {
+  DriveAccountMeta,
+  DriveBroadcastMessage,
+  DriveState,
+  DriveSyncStatus,
+} from './gdrive-types';
+
+const DEBOUNCE_MS = 4_000;
+const VISIBILITY_THROTTLE_MS = 60_000;
+
+interface DriveRuntime {
+  auth: typeof import('./gdrive-auth');
+  api: typeof import('./gdrive-api');
+  connect: typeof import('./gdrive-connect');
+  runner: typeof import('./gdrive-runner');
+  lock: typeof import('./gdrive-lock');
+}
+
+export const driveState = $state<DriveState>(createInitialDriveState());
+
+let cachedToken: { accessToken: string; expiresAt: number } | null = null;
+let loadedAuth: typeof import('./gdrive-auth') | null = null;
+let runtimePromise: Promise<DriveRuntime> | null = null;
+let channel: DriveChannelHandle | null = null;
+let debounceTimer: ReturnType<typeof setTimeout> | undefined;
+let activeAbort: AbortController | null = null;
+let sessionEpoch = 0;
+let autoSyncPausedForQuota = false;
+
+function loadRuntime(): Promise<DriveRuntime> {
+  runtimePromise ??= Promise.all([
+    import('./gdrive-auth'),
+    import('./gdrive-api'),
+    import('./gdrive-connect'),
+    import('./gdrive-runner'),
+    import('./gdrive-lock'),
+  ]).then(([auth, api, connect, runner, lock]) => {
+    loadedAuth = auth;
+    return { auth, api, connect, runner, lock };
+  });
+  return runtimePromise;
+}
+
+function clearDebounce(): void {
+  if (debounceTimer !== undefined) {
+    clearTimeout(debounceTimer);
+    debounceTimer = undefined;
+  }
+}
+
+function isLocalTokenFresh(now = Date.now()): boolean {
+  return Boolean(
+    cachedToken &&
+      cachedToken.accessToken &&
+      cachedToken.expiresAt - now > 120_000,
+  );
+}
+
+function resetInMemoryDisconnected(): void {
+  sessionEpoch += 1;
+  clearDebounce();
+  activeAbort?.abort();
+  activeAbort = null;
+  cachedToken = null;
+  autoSyncPausedForQuota = false;
+  Object.assign(driveState, {
+    linked: false,
+    status: 'disconnected',
+    email: '',
+    lastSyncedAt: null,
+    hasPendingChanges: false,
+    error: '',
+    notice: '',
+    progress: null,
+    lastSummary: null,
+    lastSyncWasManual: false,
+  });
+}
+
+function scheduleDebouncedSync(): void {
+  clearDebounce();
+  if (
+    !driveState.configured ||
+    !driveState.linked ||
+    driveState.offline ||
+    autoSyncPausedForQuota ||
+    !isLocalTokenFresh()
+  ) {
+    return;
+  }
+  debounceTimer = setTimeout(() => {
+    debounceTimer = undefined;
+    void syncGoogleDriveNow({ background: true });
+  }, DEBOUNCE_MS);
+}
+
+async function handleBroadcastMessage(msg: DriveBroadcastMessage): Promise<void> {
+  if (msg.type === 'disconnected') {
+    resetInMemoryDisconnected();
+    return;
+  }
+  if (msg.type === 'dirty') {
+    if (driveState.linked) driveState.hasPendingChanges = true;
+    return;
+  }
+  const { runner } = await loadRuntime();
+  await runner.applyDriveBroadcast(msg, {
+    isLinked: () => driveState.linked,
+    getStatus: () => driveState.status,
+    resetDisconnected: resetInMemoryDisconnected,
+    setToken: (t) => {
+      cachedToken = t;
+    },
+    setQuotaPaused: (p) => {
+      autoSyncPausedForQuota = p;
+    },
+    patchState: (patch) => {
+      Object.assign(driveState, patch);
+    },
+  });
+}
+
+export async function prepareGoogleSignIn(): Promise<void> {
+  driveState.configured = isDriveConfigured();
+  if (!driveState.configured || driveState.offline) return;
+  driveState.gisError = '';
+  try {
+    const { auth } = await loadRuntime();
+    await auth.preloadGis();
+    driveState.gisReady = auth.isGisReady();
+  } catch (err) {
+    driveState.gisReady = false;
+    const { lock } = await loadRuntime();
+    driveState.gisError = lock.formatDriveError(err).message;
+  }
+}
+
+async function completeAuthFlow(
+  tokenPromise: Promise<{ accessToken: string; expiresAt: number }>,
+  mode: 'connect' | 'reconnect',
+  priorMeta: DriveAccountMeta | null,
+): Promise<void> {
+  const startEpoch = sessionEpoch;
+  const { auth, api, connect, lock } = await loadRuntime();
+  await connect.runConnectFlow({
+    tokenPromise,
+    mode,
+    priorMeta,
+    startEpoch,
+    getEpoch: () => sessionEpoch,
+    api: api.createDriveApiClient(),
+    saveToken: auth.saveCachedToken,
+    formatError: lock.formatDriveError,
+    onStatus: (patch) => {
+      Object.assign(driveState, patch);
+    },
+    onVerified: async (verified) => {
+      cachedToken = verified.token;
+      autoSyncPausedForQuota = false;
+      writeDriveMeta(verified.meta);
+      Object.assign(driveState, {
+        linked: true,
+        email: verified.meta.email ?? '',
+        hasPendingChanges: verified.meta.localDirty,
+        status: 'connected' as DriveSyncStatus,
+      });
+      if (verified.persisted) channel?.post({ type: 'token_updated' });
+      await syncGoogleDriveNow({ background: false, force: true });
+    },
+  });
+}
+
+export function connectGoogleDrive(): Promise<void> {
+  if (!loadedAuth?.isGisReady()) {
+    driveState.error = 'Could not load Google sign-in.';
+    return Promise.resolve();
+  }
+  return completeAuthFlow(
+    loadedAuth.requestDriveToken({ prompt: 'select_account' }),
+    'connect',
+    null,
+  );
+}
+
+export function reconnectGoogleDrive(): Promise<void> {
+  const priorMeta = readDriveMeta();
+  if (!loadedAuth?.isGisReady()) {
+    driveState.error = 'Could not load Google sign-in.';
+    return Promise.resolve();
+  }
+  return completeAuthFlow(
+    loadedAuth.requestDriveToken({ prompt: '', loginHint: priorMeta?.email }),
+    'reconnect',
+    priorMeta,
+  );
+}
+
+export async function syncGoogleDriveNow(options?: {
+  background?: boolean;
+  force?: boolean;
+}): Promise<void> {
+  const meta = readDriveMeta();
+  if (!driveState.configured || !meta?.linked || driveState.offline) return;
+  const { runner } = await loadRuntime();
+  await runner.executeDriveSync(
+    {
+      getEpoch: () => sessionEpoch,
+      getToken: () => cachedToken,
+      setToken: (t) => {
+        cachedToken = t;
+      },
+      setActiveAbort: (c) => {
+        activeAbort = c;
+      },
+      getChannel: () => channel,
+      isQuotaPaused: () => autoSyncPausedForQuota,
+      setQuotaPaused: (p) => {
+        autoSyncPausedForQuota = p;
+      },
+      scheduleFollowUp: scheduleDebouncedSync,
+      patchState: (patch) => {
+        Object.assign(driveState, patch);
+      },
+    },
+    {
+      background: options?.background ?? false,
+      force: options?.force ?? false,
+    },
+  );
+}
+
+export async function disconnectGoogleDrive(): Promise<void> {
+  resetInMemoryDisconnected();
+  clearDriveMeta();
+  channel?.post({ type: 'disconnected' });
+  await database.deleteSecret('gdrive-token').catch(() => {});
+}
+
+function maybeSyncOnResume(forceWhenDirty: boolean): void {
+  const current = readDriveMeta();
+  if (!driveState.configured || !current?.linked) return;
+  if (!isLocalTokenFresh()) {
+    cachedToken = null;
+    driveState.status = 'reconnect_needed';
+    return;
+  }
+  if (driveState.offline) return;
+  const stale =
+    !current.lastSyncedAt ||
+    Date.now() - current.lastSyncedAt > VISIBILITY_THROTTLE_MS;
+  if (current.localDirty || current.pendingPhotoSync || stale) {
+    void syncGoogleDriveNow({
+      background: true,
+      force: forceWhenDirty && (current.localDirty || current.pendingPhotoSync),
+    });
+  }
+}
+
+export function initDriveSync(): () => void {
+  driveState.configured = isDriveConfigured();
+  driveState.offline = typeof navigator !== 'undefined' && !navigator.onLine;
+  const meta = readDriveMeta();
+  if (driveState.configured && meta?.linked) {
+    Object.assign(driveState, {
+      linked: true,
+      email: meta.email ?? '',
+      lastSyncedAt: meta.lastSyncedAt ?? null,
+      hasPendingChanges: meta.localDirty,
+      status: 'connected' as DriveSyncStatus,
+    });
+    const bootEpoch = sessionEpoch;
+    void loadRuntime().then(async ({ auth }) => {
+      if (sessionEpoch !== bootEpoch) return;
+      cachedToken = await auth.readCachedToken();
+      if (sessionEpoch !== bootEpoch) return;
+      if (!isLocalTokenFresh()) {
+        cachedToken = null;
+        driveState.status = 'reconnect_needed';
+      } else if (!driveState.offline) {
+        void syncGoogleDriveNow({ background: true });
+      }
+    });
+  } else {
+    driveState.linked = false;
+    driveState.status = 'disconnected';
+  }
+
+  channel = createDriveBroadcastChannel((msg) => void handleBroadcastMessage(msg));
+  const unsubDb = onCookbookMutated(() => {
+    if (!driveState.configured || !driveState.linked) return;
+    const updated = markDriveMetaDirty();
+    if (!updated) return;
+    driveState.hasPendingChanges = true;
+    channel?.post({ type: 'dirty', mutationSeq: updated.mutationSeq });
+    scheduleDebouncedSync();
+  });
+  const unsubLifecycle = attachDriveLifecycleListeners({
+    onOnline: () => {
+      driveState.offline = false;
+      maybeSyncOnResume(true);
+    },
+    onOffline: () => {
+      driveState.offline = true;
+      clearDebounce();
+    },
+    onVisible: () => maybeSyncOnResume(false),
+  });
+
+  return () => {
+    clearDebounce();
+    activeAbort?.abort();
+    activeAbort = null;
+    unsubDb();
+    unsubLifecycle();
+    channel?.close();
+    channel = null;
+  };
+}

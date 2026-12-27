@@ -21,7 +21,9 @@
     isRecipes: boolean;
     isMeals: boolean;
     isGrocery: boolean;
-    onOpenSync: () => void;
+    isSync: boolean;
+    driveBadge: 'attention' | 'syncing' | null;
+    syncLabel: string;
     onExpandedChange: (expanded: boolean) => void;
   }
 
@@ -30,7 +32,9 @@
     isRecipes,
     isMeals,
     isGrocery,
-    onOpenSync,
+    isSync,
+    driveBadge,
+    syncLabel,
     onExpandedChange,
   }: Props = $props();
 
@@ -77,11 +81,6 @@
   function handleNavClick(): void {
     // Defer smooth slide-out one frame so Navigation API commit doesn't cancel the scroll
     requestAnimationFrame(() => close());
-  }
-
-  function handleSync(): void {
-    close(true);
-    onOpenSync();
   }
 
   function handleDialogClick(event: MouseEvent): void {
@@ -225,10 +224,27 @@
             <Icon name="cart" size={20} />
             <span class="drawer-label">Groceries</span>
           </a>
+
+          <a
+            href={href('/sync')}
+            class="drawer-link"
+            aria-current={isSync ? 'page' : undefined}
+            aria-label={syncLabel}
+            onclick={handleNavClick}
+          >
+            <Icon name="sync" size={20} />
+            <span class="drawer-label">Sync &amp; Backup</span>
+            {#if driveBadge}
+              <span
+                class={['drawer-status-dot', `drawer-status-dot-${driveBadge}`]}
+                aria-hidden="true"
+              ></span>
+            {/if}
+          </a>
         </nav>
 
-        <div class="drawer-footer">
-          {#if wakeLock.supported}
+        {#if wakeLock.supported}
+          <div class="drawer-footer">
             <button
               type="button"
               class="drawer-icon-btn wake-btn"
@@ -242,18 +258,8 @@
                 size={21}
               />
             </button>
-          {/if}
-
-          <button
-            type="button"
-            class="drawer-icon-btn"
-            title="Sync & Backup"
-            aria-label="Sync and Backup"
-            onclick={handleSync}
-          >
-            <Icon name="sync" size={20} />
-          </button>
-        </div>
+          </div>
+        {/if}
       </div>
     </div>
   </div>

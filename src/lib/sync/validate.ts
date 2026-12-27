@@ -20,6 +20,23 @@ const MAX_SCALE = 20;
 const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+export const SAFE_IMAGE_HASH_RE = /^[a-z0-9_-]{8,128}$/i;
+
+export const ALLOWED_IMAGE_MIME_TYPES: ReadonlySet<string> = new Set([
+  'image/webp',
+  'image/jpeg',
+  'image/png',
+  'image/avif',
+  'image/gif',
+]);
+
+export function isAllowedImageMimeType(mimeType: unknown): mimeType is string {
+  return (
+    typeof mimeType === 'string' &&
+    ALLOWED_IMAGE_MIME_TYPES.has(mimeType.split(';')[0].trim().toLowerCase())
+  );
+}
+
 export function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
@@ -89,6 +106,13 @@ export function sanitizeMeal(value: unknown): MealRecord | undefined {
   }
 
   const copy = { ...(value as unknown as MealRecord) };
+  if ('deletedAt' in copy) {
+    if (typeof value.deletedAt === 'number' && Number.isFinite(value.deletedAt)) {
+      copy.deletedAt = value.deletedAt;
+    } else {
+      delete copy.deletedAt;
+    }
+  }
   copy.checkedShopKeys = sanitizeStringList(value.checkedShopKeys);
 
   if (
@@ -247,9 +271,9 @@ export function isValidSerializedImage(
   if (!isRecord(value)) return false;
   return (
     typeof value.hash === 'string' &&
-    value.hash.length > 0 &&
+    SAFE_IMAGE_HASH_RE.test(value.hash) &&
     typeof value.base64 === 'string' &&
-    typeof value.mimeType === 'string' &&
+    isAllowedImageMimeType(value.mimeType) &&
     typeof value.width === 'number' &&
     typeof value.height === 'number'
   );

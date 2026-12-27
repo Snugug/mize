@@ -2,15 +2,10 @@
   import { onMount } from 'svelte';
   import { setWakeLock, wakeLock } from '$lib/pwa/wakelock.svelte';
   import { href, router } from '$lib/state/router.svelte';
+  import { driveState } from '$lib/sync/gdrive-session.svelte';
   import Icon from './Icon.svelte';
   import NavDrawer from './NavDrawer.svelte';
   import './app-nav.css';
-
-  interface Props {
-    onOpenSync: () => void;
-  }
-
-  const { onOpenSync }: Props = $props();
 
   const drawerId = 'mobile-nav-drawer';
 
@@ -32,6 +27,39 @@
   );
 
   const isGrocery = $derived(router.route.name === 'grocery');
+  const isSync = $derived(router.route.name === 'sync');
+
+  const driveBadge = $derived<'attention' | 'syncing' | null>(
+    !driveState.configured || !driveState.linked
+      ? null
+      : driveState.status === 'reconnect_needed' || driveState.status === 'error'
+        ? 'attention'
+        : driveState.status === 'syncing'
+          ? 'syncing'
+          : null,
+  );
+
+  const syncLabel = $derived.by(() => {
+    if (driveBadge === 'syncing') return 'Sync & Backup (Syncing)';
+    if (driveState.status === 'reconnect_needed') {
+      return 'Sync & Backup (Google Drive session expired)';
+    }
+    if (driveState.status === 'error') {
+      return 'Sync & Backup (Google Drive sync error)';
+    }
+    return 'Sync & Backup';
+  });
+
+  const showMenuBadge = $derived(isCompact && !drawerExpanded && Boolean(driveBadge));
+
+  const menuLabel = $derived.by(() => {
+    if (!showMenuBadge) return 'Open menu';
+    if (driveBadge === 'syncing') return 'Open menu — Syncing with Google Drive';
+    if (driveState.status === 'reconnect_needed') {
+      return 'Open menu — Google Drive session expired';
+    }
+    return 'Open menu — Google Drive sync error';
+  });
 
   function updateFit(): void {
     if (!headerEl || !fitProbeEl) return;
@@ -112,27 +140,39 @@
         </button>
       {/if}
 
-      <button
-        type="button"
-        class="spine-btn"
-        title="Sync & Backup"
-        aria-label="Sync and Backup"
-        onclick={onOpenSync}
+      <a
+        href={href('/sync')}
+        class="spine-btn sync-link"
+        aria-current={isSync ? 'page' : undefined}
+        title={syncLabel}
+        aria-label={syncLabel}
       >
         <Icon name="sync" size={19} />
-      </button>
+        {#if driveBadge}
+          <span
+            class={['status-dot', `status-dot-${driveBadge}`]}
+            aria-hidden="true"
+          ></span>
+        {/if}
+      </a>
     </div>
 
     <button
       type="button"
       class="spine-btn menu-trigger"
-      aria-label="Open menu"
+      aria-label={menuLabel}
       aria-expanded={drawerExpanded}
       aria-controls={drawerId}
-      title="Menu"
+      title={menuLabel}
       onclick={() => drawerRef?.open()}
     >
       <Icon name="menu" size={24} />
+      {#if showMenuBadge && driveBadge}
+        <span
+          class={['status-dot', `status-dot-${driveBadge}`]}
+          aria-hidden="true"
+        ></span>
+      {/if}
     </button>
   </div>
 
@@ -154,7 +194,7 @@
         {#if wakeLock.supported}
           <span class="spine-btn"><Icon name="coffee" size={20} /></span>
         {/if}
-        <span class="spine-btn"><Icon name="sync" size={19} /></span>
+        <span class="spine-btn sync-link"><Icon name="sync" size={19} /></span>
       </span>
     </div>
   </div>
@@ -166,6 +206,8 @@
   {isRecipes}
   {isMeals}
   {isGrocery}
-  {onOpenSync}
+  {isSync}
+  {driveBadge}
+  {syncLabel}
   onExpandedChange={(next) => (drawerExpanded = next)}
 />

@@ -62,13 +62,14 @@ input[type='checkbox']:not(.sr-only):indeterminate::before {
   transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
 }
 
-.btn:hover:not(:disabled):not(:has(:disabled)) {
+.btn:hover:not(:disabled):not([aria-disabled='true']):not(:has(:disabled)) {
   background: var(--surface-bright);
   border-color: var(--accent);
   color: var(--accent);
 }
 
 .btn:disabled,
+.btn[aria-disabled='true'],
 label.btn:has(:disabled) {
   opacity: 0.45;
   cursor: not-allowed;
@@ -90,7 +91,7 @@ label.btn:has(:focus-visible) {
   border-color: var(--accent);
 }
 
-.btn-primary:hover:not(:disabled) {
+.btn-primary:hover:not(:disabled):not([aria-disabled='true']) {
   background: var(--accent-hover);
   border-color: var(--accent-hover);
   color: var(--accent-ink);
@@ -102,7 +103,7 @@ label.btn:has(:focus-visible) {
   border-color: var(--accent);
 }
 
-.btn-accent-soft:hover:not(:disabled) {
+.btn-accent-soft:hover:not(:disabled):not([aria-disabled='true']) {
   background: var(--accent);
   border-color: var(--accent);
   color: var(--accent-ink);
@@ -114,7 +115,7 @@ label.btn:has(:focus-visible) {
   border-color: var(--danger);
 }
 
-.btn-danger:hover:not(:disabled) {
+.btn-danger:hover:not(:disabled):not([aria-disabled='true']) {
   background: var(--danger);
   border-color: var(--danger);
   color: var(--accent-ink);
@@ -125,7 +126,7 @@ label.btn:has(:focus-visible) {
   border-color: transparent;
 }
 
-.btn-ghost:hover:not(:disabled) {
+.btn-ghost:hover:not(:disabled):not([aria-disabled='true']) {
   background: transparent;
   border-color: var(--accent);
   color: var(--accent);

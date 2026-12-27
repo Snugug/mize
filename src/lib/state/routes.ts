@@ -15,7 +15,7 @@ export type Route =
       mode: 'cook' | 'shop' | 'plan';
       recipeId?: string;
     }
-  | { name: 'sync'; code: string };
+  | { name: 'sync'; code?: string };
 
 const BASE = (import.meta.env.BASE_URL || '/').replace(/\/+$/, '');
 
@@ -37,8 +37,10 @@ export function parseLocation(pathname: string, search = ''): Route {
   const segments = rel.split('/').filter(Boolean);
   const params = new URLSearchParams(search);
 
-  if (segments[0] === 'sync' && segments[1]) {
-    return { name: 'sync', code: decodeURIComponent(segments[1]) };
+  if (segments[0] === 'sync') {
+    return segments[1]
+      ? { name: 'sync', code: decodeURIComponent(segments[1]) }
+      : { name: 'sync' };
   }
   if (segments[0] === 'recipe') {
     if (segments[1] === 'new') return { name: 'recipe-new' };

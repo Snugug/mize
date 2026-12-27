@@ -132,7 +132,7 @@ test.describe('Modal & mobile menu focus visibility', () => {
       .tap();
     await expect(page.locator('dialog[open]')).toHaveCount(0);
 
-    // Open Sync & Backup via mobile drawer tap: Close button gets focus with no visible ring
+    // Navigate to Sync & Backup page via mobile drawer tap: H1 receives focus with no visible ring
     await page.getByRole('button', { name: 'Open menu' }).tap();
     await page.waitForFunction(
       () =>
@@ -142,17 +142,26 @@ test.describe('Modal & mobile menu focus visibility', () => {
     );
     await page
       .locator('#mobile-nav-drawer')
-      .getByRole('button', { name: 'Sync and Backup' })
+      .getByRole('link', { name: 'Sync & Backup' })
       .tap();
-    const syncDialog = page.locator('dialog[open]');
-    await expect(syncDialog).toBeVisible();
+    await expect(
+      page.getByRole('heading', { level: 1, name: 'Sync & Backup' }),
+    ).toBeVisible();
+    await page.waitForFunction(
+      () =>
+        !(document.getElementById('mobile-nav-drawer') as HTMLDialogElement)
+          .open,
+    );
+    await page.waitForFunction(
+      () => document.activeElement?.id === 'sync-page-title',
+    );
     const syncTapFocus = await readActiveFocusStyle(page);
-    expect(syncTapFocus.ariaLabel).toBe('Close');
+    expect(syncTapFocus.id).toBe('sync-page-title');
     expect(syncTapFocus.pointerFocus).toBe(true);
     expect(syncTapFocus.outlineStyle).toBe('none');
     expect(syncTapFocus.boxShadow).toBe('none');
 
-    // Pressing Tab immediately restores keyboard focus ring
+    // Pressing Tab immediately restores keyboard focus ring on next control
     await page.keyboard.press('Tab');
     const syncAfterTab = await readActiveFocusStyle(page);
     expect(syncAfterTab.pointerFocus).toBe(false);

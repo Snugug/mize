@@ -17,6 +17,7 @@ import type {
 
 const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const SAFE_IMAGE_HASH_RE = /^[a-z0-9_-]{8,128}$/i;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -164,6 +165,14 @@ export function sanitizeRecipe(value: unknown): RecipeRecord | undefined {
       copy.deletedAt = value.deletedAt;
     } else {
       delete copy.deletedAt;
+    }
+  }
+
+  if ('imageHash' in copy) {
+    if (typeof value.imageHash === 'string' && SAFE_IMAGE_HASH_RE.test(value.imageHash)) {
+      copy.imageHash = value.imageHash;
+    } else {
+      delete copy.imageHash;
     }
   }
 

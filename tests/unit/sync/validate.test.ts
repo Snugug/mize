@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
+  isAllowedImageMimeType,
+  isValidSerializedImage,
   sanitizeGroceryList,
   sanitizeMeal,
   sanitizeRecipe,
@@ -170,6 +172,71 @@ describe('sanitizeRecipe', () => {
     );
     expect(clean).toBeDefined();
     expect('variants' in clean!).toBe(false);
+  });
+
+  it('validates imageHash format and rejects path-traversal or short hashes', () => {
+    const good = sanitizeRecipe(
+      makeRawRecipe({ imageHash: 'a1b2c3d4e5f60718' }),
+    );
+    expect(good?.imageHash).toBe('a1b2c3d4e5f60718');
+
+    const bad = sanitizeRecipe(
+      makeRawRecipe({ imageHash: '../../../etc/passwd' }),
+    );
+    expect(bad?.imageHash).toBeUndefined();
+  });
+});
+
+describe('image MIME allowlist and meal deletedAt sanitization', () => {
+  it('rejects image/svg+xml and accepts allowlisted raster MIME types', () => {
+    expect(isAllowedImageMimeType('image/webp')).toBe(true);
+    expect(isAllowedImageMimeType('image/jpeg; charset=binary')).toBe(true);
+    expect(isAllowedImageMimeType('image/png')).toBe(true);
+    expect(isAllowedImageMimeType('image/avif')).toBe(true);
+    expect(isAllowedImageMimeType('image/gif')).toBe(true);
+    expect(isAllowedImageMimeType('image/svg+xml')).toBe(false);
+    expect(
+      isValidSerializedImage({
+        hash: 'a1b2c3d4e5f60718',
+        base64: 'PHN2Zz48L3N2Zz4=',
+        mimeType: 'image/svg+xml',
+        width: 100,
+        height: 100,
+        byteLength: 11,
+      }),
+    ).toBe(false);
+    expect(
+      isValidSerializedImage({
+        hash: 'short',
+        base64: 'AAAA',
+        mimeType: 'image/webp',
+        width: 10,
+        height: 10,
+        byteLength: 3,
+      }),
+    ).toBe(false);
+  });
+
+  it('preserves finite numeric deletedAt on meals and strips malformed values', () => {
+    const kept = sanitizeMeal({
+      id: VALID_MEAL_ID,
+      updatedAt: 2000,
+      deletedAt: 2001,
+      name: 'Deleted Dinner',
+      items: [],
+      checkedShopKeys: [],
+    });
+    expect(kept?.deletedAt).toBe(2001);
+
+    const stripped = sanitizeMeal({
+      id: VALID_MEAL_ID,
+      updatedAt: 2000,
+      deletedAt: 'yesterday',
+      name: 'Live Dinner',
+      items: [],
+      checkedShopKeys: [],
+    });
+    expect(stripped?.deletedAt).toBeUndefined();
   });
 });
 

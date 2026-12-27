@@ -1,6 +1,6 @@
 /**
  * Lazy-connected RPC client for the IndexedDB Worker with persistent storage
- * requests and QuotaExceededError recovery.
+ * requests, QuotaExceededError recovery, and syncable mutation notifications.
  */
 import {
   ensurePersistentStorage,
@@ -9,8 +9,13 @@ import {
   refreshStorageEstimate,
   storageState,
 } from '$lib/pwa/storage.svelte';
+import type { MergeSummary } from '$lib/types';
 import type { WorkerAPI } from './worker';
 import { channel, type Post } from './rpc';
+
+export type DatabaseClient = WorkerAPI & {
+  mergeArchiveRemote: WorkerAPI['mergeArchive'];
+};
 
 type Method = keyof WorkerAPI;
 type Args = { [M in Method]: Parameters<WorkerAPI[M]> };
@@ -18,6 +23,35 @@ type Value = { [M in Method]: Awaited<ReturnType<WorkerAPI[M]>> }[Method];
 type Poster = Post<Method, Args[Method], Value>;
 
 let poster: Poster | undefined;
+const mutationListeners = new Set<() => void>();
+
+export function onCookbookMutated(listener: () => void): () => void {
+  mutationListeners.add(listener);
+  return () => {
+    mutationListeners.delete(listener);
+  };
+}
+
+function notifyCookbookMutated(): void {
+  for (const listener of mutationListeners) {
+    try {
+      listener();
+    } catch {
+      // Isolate subscriber errors from IndexedDB writes
+    }
+  }
+}
+
+function hasMergedChanges(res: unknown): boolean {
+  if (!res || typeof res !== 'object') return false;
+  const s = res as Partial<MergeSummary>;
+  return (
+    (s.recipesMerged ?? 0) > 0 ||
+    (s.mealsMerged ?? 0) > 0 ||
+    (s.imagesMerged ?? 0) > 0 ||
+    Boolean(s.groceryMerged)
+  );
+}
 
 function open(): Poster {
   poster ??= channel<Method, Args[Method], Value>(
@@ -26,21 +60,34 @@ function open(): Poster {
   return poster;
 }
 
-function bind<M extends Method>(method: M, isWrite = false): WorkerAPI[M] {
+function bind<M extends Method>(
+  method: M,
+  isWrite = false,
+  notifyMutation = false,
+): WorkerAPI[M] {
   return (async (...args: Args[M]) => {
     if (isWrite) {
       void ensurePersistentStorage();
     }
 
-    try {
-      const res = await open()(method, args);
+    const finalize = (res: Value): Value => {
       if (isWrite) {
         storageState.quotaError = false;
         if (method === 'putImage' || method === 'mergeArchive') {
           void refreshStorageEstimate();
         }
       }
+      if (
+        notifyMutation &&
+        (method !== 'mergeArchive' || hasMergedChanges(res))
+      ) {
+        notifyCookbookMutated();
+      }
       return res;
+    };
+
+    try {
+      return finalize(await open()(method, args));
     } catch (err) {
       if (!isWrite || !isQuotaExceededError(err)) throw err;
 
@@ -48,10 +95,7 @@ function bind<M extends Method>(method: M, isWrite = false): WorkerAPI[M] {
         () => open()('pruneOrphanImages', []) as Promise<number>,
       );
       try {
-        const retryRes = await open()(method, args);
-        storageState.quotaError = false;
-        void refreshStorageEstimate();
-        return retryRes;
+        return finalize(await open()(method, args));
       } catch (retryErr) {
         if (isQuotaExceededError(retryErr)) {
           storageState.quotaError = true;
@@ -62,15 +106,15 @@ function bind<M extends Method>(method: M, isWrite = false): WorkerAPI[M] {
   }) as WorkerAPI[M];
 }
 
-export const database: WorkerAPI = {
+export const database: DatabaseClient = {
   allRecipes: bind('allRecipes'),
   getRecipe: bind('getRecipe'),
-  putRecipe: bind('putRecipe', true),
-  deleteRecipe: bind('deleteRecipe', true),
+  putRecipe: bind('putRecipe', true, true),
+  deleteRecipe: bind('deleteRecipe', true, true),
   allMeals: bind('allMeals'),
   getMeal: bind('getMeal'),
-  putMeal: bind('putMeal', true),
-  deleteMeal: bind('deleteMeal', true),
+  putMeal: bind('putMeal', true, true),
+  deleteMeal: bind('deleteMeal', true, true),
   getSession: bind('getSession'),
   putSession: bind('putSession', true),
   deleteSession: bind('deleteSession', true),
@@ -83,8 +127,9 @@ export const database: WorkerAPI = {
   allImageHashes: bind('allImageHashes'),
   getImagesByHashes: bind('getImagesByHashes'),
   getGroceryList: bind('getGroceryList'),
-  putGroceryList: bind('putGroceryList', true),
-  mergeArchive: bind('mergeArchive', true),
+  putGroceryList: bind('putGroceryList', true, true),
+  mergeArchive: bind('mergeArchive', true, true),
+  mergeArchiveRemote: bind('mergeArchive', true, false),
   pruneOrphanImages: bind('pruneOrphanImages'),
   hasSecret: bind('hasSecret'),
   putSecret: bind('putSecret', true),

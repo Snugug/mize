@@ -5,18 +5,12 @@
   } from '$lib/recipe/sub-recipes';
   import { matchesVariantQuery } from '$lib/recipe/variants';
   import { cookbook, hasDraft } from '$lib/state/cookbook.svelte';
-  import { navigate } from '$lib/state/router.svelte';
+  import { href, navigate } from '$lib/state/router.svelte';
   import type { Difficulty, RecipeRecord } from '$lib/types';
   import Icon from '$components/ui/Icon.svelte';
   import RecipeFilterBar from '$components/listing/RecipeFilterBar.svelte';
   import type { SortDim, SortDir } from '$components/listing/SortControl.svelte';
   import RecipeCard from '$components/recipe/RecipeCard.svelte';
-
-  interface Props {
-    onOpenSync: () => void;
-  }
-
-  const { onOpenSync }: Props = $props();
 
   let query = $state('');
   let onlyFavorites = $state(false);
@@ -187,10 +181,10 @@
           <Icon name="plus" size={17} />
           <span>New Recipe</span>
         </button>
-        <button type="button" class="btn" onclick={onOpenSync}>
+        <a href={href('/sync')} class="btn">
           <Icon name="sync" size={17} />
           <span>Sync / Import</span>
-        </button>
+        </a>
       </div>
     </div>
   {/if}
