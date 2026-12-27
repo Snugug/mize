@@ -5,6 +5,7 @@
    * progressive enhancement for Scan and Text.
    */
   import { onDestroy, untrack } from 'svelte';
+  import '$components/ui/modal-shell.css';
   import Dialog from '$components/ui/Dialog.svelte';
   import {
     ImportDialogController,
@@ -74,24 +75,24 @@
 <Dialog {open} title="Import Recipe" onClose={handleDialogClose} wide>
   {#snippet body()}
     <!-- svelte-ignore a11y_no_static_element_interactions -->
-    <div class="import-shell" onpaste={handleDialogPaste}>
+    <div class="modal-rail-shell" onpaste={handleDialogPaste}>
       <ImportModeRail
         mode={ctrl.mode}
         busy={ctrl.busy}
         onSelect={(m) => ctrl.setMode(m)}
       />
 
-      <div class="import-main">
+      <div class="modal-rail-main">
         <p class="sr-only" role="status" aria-live="polite">
           {ctrl.model.statusAnnouncement}
         </p>
 
         {#if !ctrl.ready}
-          <div class="pane-scroll pane-center">
+          <div class="modal-pane-scroll modal-pane-center">
             <p class="muted" role="status">Loading…</p>
           </div>
         {:else if ctrl.mode === 'key'}
-          <div class="pane-scroll">
+          <div class="modal-pane-scroll">
             <GeminiKeyStep
               keyStatus={ctrl.keys.status}
               notice={ctrl.keys.notice}
@@ -116,7 +117,7 @@
         {:else}
           <form
             id="import-active-form"
-            class="pane-scroll"
+            class="modal-pane-scroll"
             onsubmit={handleMainSubmit}
             novalidate
           >
@@ -168,7 +169,7 @@
             onManageKey={() => ctrl.setMode('key')}
           />
 
-          <div class="footer-actions">
+          <div class="modal-footer-actions">
             <button
               type="button"
               class="btn btn-ghost btn-foot"
@@ -204,94 +205,11 @@
 </Dialog>
 
 <style>
-  .import-shell {
-    --import-foot-pad-y: 0.45rem;
-    --import-foot-btn-h: 2.1rem;
-
-    margin: calc(var(--space-4) * -1);
-    block-size: min(25.5rem, 72dvh);
-    display: grid;
-    grid-template-columns: 8.5rem minmax(0, 1fr);
-    overflow: hidden;
-  }
-
-  .import-main {
-    min-block-size: 0;
-    display: flex;
-    flex-direction: column;
-    background: var(--surface);
-  }
-
-  .pane-scroll {
-    flex: 1 1 auto;
-    min-block-size: 0;
-    padding: var(--space-3) var(--space-4);
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-3);
-    overflow-y: auto;
-  }
-
-  .pane-center {
-    align-items: center;
-    justify-content: center;
-    text-align: center;
-    gap: 0.65rem;
-    color: var(--ink-muted);
-  }
-
   .muted {
     color: var(--ink-muted);
   }
 
-  .modal-footer {
-    position: relative;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--space-2);
-    padding: var(--import-foot-pad-y) var(--space-4);
-    border-block-start: 1px solid var(--border);
-    flex-shrink: 0;
-  }
-
-  .footer-actions {
-    display: flex;
-    align-items: center;
-    gap: var(--space-2);
-    flex-shrink: 0;
-  }
-
-  .btn-foot {
-    min-block-size: var(--import-foot-btn-h);
-    block-size: var(--import-foot-btn-h);
-    padding: 0 0.75rem;
-    font-size: 0.83rem;
-  }
-
   .btn-submit {
     min-inline-size: 5.5rem;
-  }
-
-  @media (max-width: 719px), (pointer: coarse) {
-    .import-shell {
-      --import-foot-btn-h: 2.75rem;
-    }
-  }
-
-  @media (max-width: 600px) {
-    .import-shell {
-      block-size: min(21.5rem, 76dvh);
-      grid-template-columns: minmax(0, 1fr);
-      grid-template-rows: auto minmax(0, 1fr);
-    }
-
-    .pane-scroll {
-      padding: var(--space-3);
-    }
-
-    .modal-footer {
-      padding: var(--import-foot-pad-y) var(--space-3);
-    }
   }
 </style>

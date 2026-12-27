@@ -603,7 +603,7 @@ test('verifies hover states, meals list, per-meal scaling, grocery list layout, 
 
   // 5. Sync dialog: auto-inserts dash while typing device code and supports clean backspacing
   await page.getByRole('button', { name: 'Open menu' }).click();
-  const drawerSync = page.locator('#mobile-nav-drawer').getByRole('button', { name: 'Sync and Backup' });
+  const drawerSync = page.locator('#mobile-nav-drawer').getByRole('button', { name: 'Sync & Backup' });
   await expect(drawerSync).toBeVisible();
   await drawerSync.click();
   const codeInput = page.locator('#sync-code-input');
@@ -616,7 +616,7 @@ test('verifies hover states, meals list, per-meal scaling, grocery list layout, 
   await page.keyboard.press('Backspace');
   await page.keyboard.press('Backspace');
   await expect(codeInput).toHaveValue('AB12');
-  await page.locator('dialog[open]').getByRole('button', { name: 'Close' }).click();
+  await page.locator('dialog[open]').getByRole('button', { name: 'Close' }).first().click();
 
   expect(errors).toEqual([]);
 });

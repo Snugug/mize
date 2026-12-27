@@ -21,6 +21,8 @@
     isRecipes: boolean;
     isMeals: boolean;
     isGrocery: boolean;
+    driveSyncing: boolean;
+    syncLabel: string;
     onOpenSync: () => void;
     onExpandedChange: (expanded: boolean) => void;
   }
@@ -30,6 +32,8 @@
     isRecipes,
     isMeals,
     isGrocery,
+    driveSyncing,
+    syncLabel,
     onOpenSync,
     onExpandedChange,
   }: Props = $props();
@@ -246,9 +250,9 @@
 
           <button
             type="button"
-            class="drawer-icon-btn"
-            title="Sync & Backup"
-            aria-label="Sync and Backup"
+            class={['drawer-icon-btn sync-btn', driveSyncing && 'is-syncing']}
+            title={syncLabel}
+            aria-label={syncLabel}
             onclick={handleSync}
           >
             <Icon name="sync" size={20} />

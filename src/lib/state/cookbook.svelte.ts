@@ -42,9 +42,23 @@ const pendingImages = new Set<string>();
 let inFlightLoad: Promise<void> | undefined;
 let loadSeq = 0;
 
+function bumpLoadEpoch(): boolean {
+  const hadInFlight = Boolean(inFlightLoad);
+  loadSeq += 1;
+  inFlightLoad = undefined;
+  return hadInFlight;
+}
+
+export function getRecipeEditedAt(
+  recipe: Pick<RecipeRecord, 'updatedAt' | 'editedAt'>,
+): number {
+  return recipe.editedAt ?? recipe.updatedAt;
+}
+
 export function loadCookbook(): Promise<void> {
   const seq = ++loadSeq;
-  const current = (async () => {
+  let current!: Promise<void>;
+  current = (async () => {
     try {
       const [recipes, meals, draftKeys, grocery] = await Promise.all([
         database.allRecipes(),
@@ -52,7 +66,10 @@ export function loadCookbook(): Promise<void> {
         database.allDraftKeys(),
         database.getGroceryList(),
       ]);
-      cookbook.recipes = recipes.sort((a, b) => b.updatedAt - a.updatedAt);
+      if (loadSeq !== seq) return;
+      cookbook.recipes = recipes.sort(
+        (a, b) => getRecipeEditedAt(b) - getRecipeEditedAt(a),
+      );
       cookbook.meals = meals.sort(
         (a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id),
       );
@@ -64,9 +81,10 @@ export function loadCookbook(): Promise<void> {
         if (r.imageHash) void ensureImageUrl(r.imageHash);
       }
     } catch {
+      if (loadSeq !== seq) return;
       cookbook.ready = true;
     } finally {
-      if (loadSeq === seq) {
+      if (inFlightLoad === current) {
         inFlightLoad = undefined;
       }
     }
@@ -126,7 +144,16 @@ export function getMealIdsForRecipe(
 
 export async function saveRecipe(recipe: RecipeRecord): Promise<void> {
   const plain: RecipeRecord = structuredClone($state.snapshot(recipe));
-  plain.updatedAt = Date.now();
+  const existing = cookbook.recipes.find((r) => r.id === plain.id);
+  const floor = Math.max(
+    existing?.updatedAt ?? 0,
+    existing?.editedAt ?? 0,
+    plain.updatedAt || 0,
+    plain.editedAt || 0,
+  );
+  const nextTs = Math.max(Date.now(), floor + 1);
+  plain.updatedAt = nextTs;
+  plain.editedAt = nextTs;
   await database.putRecipe(plain);
   await loadCookbook();
 
@@ -156,13 +183,16 @@ export async function updateRecipeMeta(
 ): Promise<void> {
   const existing = cookbook.recipes.find((r) => r.id === id);
   if (!existing) return;
+  const hadInFlight = bumpLoadEpoch();
   const updated: RecipeRecord = {
     ...structuredClone($state.snapshot(existing)),
     ...patch,
+    editedAt: getRecipeEditedAt(existing),
     updatedAt: Math.max(Date.now(), existing.updatedAt + 1),
   };
-  await database.putRecipe(updated);
   cookbook.recipes = cookbook.recipes.map((r) => (r.id === id ? updated : r));
+  await database.putRecipe(updated);
+  if (hadInFlight) void loadCookbook();
 }
 
 export async function createMeal(
@@ -185,6 +215,7 @@ export async function createMeal(
 export async function saveMeal(meal: MealRecord): Promise<void> {
   const plain: MealRecord = structuredClone($state.snapshot(meal));
   const existing = cookbook.meals.find((m) => m.id === plain.id);
+  const hadInFlight = bumpLoadEpoch();
   const floor = Math.max(existing?.updatedAt ?? 0, plain.updatedAt || 0);
   plain.updatedAt = Math.max(Date.now(), floor + 1);
   const exists = Boolean(existing);
@@ -194,10 +225,12 @@ export async function saveMeal(meal: MealRecord): Promise<void> {
       : [...cookbook.meals, plain]
   ).sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
   await database.putMeal(plain);
+  if (hadInFlight) void loadCookbook();
 }
 
 export async function saveGrocery(next: GroceryListRecord): Promise<void> {
   const plain: GroceryListRecord = structuredClone($state.snapshot(next));
+  const hadInFlight = bumpLoadEpoch();
   if (cookbook.ready) {
     const recipeMap = new Map(cookbook.recipes.map((r) => [r.id, r]));
     plain.recipes = plain.recipes.filter((entry) => {
@@ -213,6 +246,7 @@ export async function saveGrocery(next: GroceryListRecord): Promise<void> {
   plain.updatedAt = Math.max(Date.now(), floor + 1);
   cookbook.grocery = plain;
   await database.putGroceryList(plain);
+  if (hadInFlight) void loadCookbook();
 }
 
 export async function removeMeal(id: string): Promise<void> {

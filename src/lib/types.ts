@@ -99,6 +99,8 @@ export interface RecipeVariant {
 export interface RecipeRecord {
   id: string;
   updatedAt: number;
+  /** Last content edit timestamp used for "Recent" sort (excludes favorite/rating toggles). */
+  editedAt?: number;
   deletedAt?: number;
   name: string;
   source: string;

@@ -20,7 +20,7 @@ const recipeA: RecipeRecord = {
   yield: { min: 4, unit: 'portions' },
   difficulty: 'medium',
   equipment: ['Large pot', 'Baking dishes'],
-  imageHash: 'hash1',
+  imageHash: 'a1b2c3d4e5f60718',
   rating: 5,
   favorite: true,
   groups: [],
@@ -35,7 +35,7 @@ const mealA: MealRecord = {
 };
 
 const imgA: ImageRecord = {
-  hash: 'hash1',
+  hash: 'a1b2c3d4e5f60718',
   blob: new Blob([new Uint8Array([10, 20, 30, 40])], { type: 'image/webp' }),
   mimeType: 'image/webp',
   width: 640,
@@ -48,9 +48,9 @@ describe('sync index, delta filtering, and archive round-trip', () => {
     const peerIndex = buildIndex(
       [{ ...recipeA, updatedAt: 2000 }],
       [{ ...mealA, updatedAt: 1000 }],
-      ['hash1'],
+      ['a1b2c3d4e5f60718'],
     );
-    const delta = computeDelta([recipeA], [mealA], ['hash1'], peerIndex);
+    const delta = computeDelta([recipeA], [mealA], ['a1b2c3d4e5f60718'], peerIndex);
     expect(delta.recipes).toHaveLength(0);
     expect(delta.meals).toHaveLength(1);
     expect(delta.missingImageHashes).toEqual([]);
@@ -67,7 +67,7 @@ describe('sync index, delta filtering, and archive round-trip', () => {
     expect(parsed.recipes[0].name).toBe('Lobster Mac & Cheese');
     expect(parsed.meals).toHaveLength(1);
     expect(parsed.images).toHaveLength(1);
-    expect(parsed.images[0].hash).toBe('hash1');
+    expect(parsed.images[0].hash).toBe('a1b2c3d4e5f60718');
     const bytes = new Uint8Array(await parsed.images[0].blob.arrayBuffer());
     expect([...bytes]).toEqual([10, 20, 30, 40]);
   });
@@ -130,11 +130,11 @@ describe('sync index, delta filtering, and archive round-trip', () => {
     };
 
     // Untouched updatedAt: 0 grocery is never emitted in delta or index
-    const legacyPeerIndex = buildIndex([recipeA], [mealWithInclude], ['hash1']);
+    const legacyPeerIndex = buildIndex([recipeA], [mealWithInclude], ['a1b2c3d4e5f60718']);
     const zeroDelta = computeDelta(
       [recipeA],
       [mealWithInclude],
-      ['hash1'],
+      ['a1b2c3d4e5f60718'],
       legacyPeerIndex,
       { id: 'global', updatedAt: 0, recipes: [], manualItems: [] },
     );
@@ -144,7 +144,7 @@ describe('sync index, delta filtering, and archive round-trip', () => {
     const toLegacyDelta = computeDelta(
       [recipeA],
       [mealWithInclude],
-      ['hash1'],
+      ['a1b2c3d4e5f60718'],
       legacyPeerIndex,
       grocery,
     );
@@ -153,13 +153,13 @@ describe('sync index, delta filtering, and archive round-trip', () => {
     const samePeerIndex = buildIndex(
       [recipeA],
       [mealWithInclude],
-      ['hash1'],
+      ['a1b2c3d4e5f60718'],
       grocery,
     );
     const noDelta = computeDelta(
       [recipeA],
       [mealWithInclude],
-      ['hash1'],
+      ['a1b2c3d4e5f60718'],
       samePeerIndex,
       grocery,
     );
@@ -276,7 +276,7 @@ describe('sync index, delta filtering, and archive round-trip', () => {
     const delta = computeDelta(
       [recipeA],
       [mealA],
-      ['hash1'],
+      ['a1b2c3d4e5f60718'],
       pushIndex,
       grocery,
     );

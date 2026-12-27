@@ -16,6 +16,15 @@
     ],
     "headers": [
       {
+        "regex": "^(?!/assets/|/icons/|/splash/).*",
+        "headers": [
+          {
+            "key": "Cross-Origin-Opener-Policy",
+            "value": "same-origin-allow-popups"
+          }
+        ]
+      },
+      {
         "source": "/@(sw.js|manifest.webmanifest)",
         "headers": [
           {

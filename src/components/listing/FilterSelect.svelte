@@ -1,9 +1,11 @@
 <script lang="ts">
   /**
    * Compact single-select dropdown filter using native popover="auto",
-   * CSS Anchor Positioning (viewport-aware-dropdowns), and WAI-ARIA listbox keyboard semantics.
+   * CSS Anchor Positioning (viewport-aware-dropdowns), WAI-ARIA listbox keyboard
+   * semantics, and intrinsic CSS Grid width reservation for zero layout shift.
    */
   import Icon, { type IconName } from '$components/ui/Icon.svelte';
+  import './filter-select.css';
 
   export interface FilterSelectOption {
     value: string;
@@ -54,9 +56,9 @@
 
   function getEnabledOptions(): HTMLButtonElement[] {
     if (!listboxEl) return [];
-    return [...listboxEl.querySelectorAll<HTMLButtonElement>('[role="option"]')].filter(
-      (btn) => !btn.disabled,
-    );
+    return [
+      ...listboxEl.querySelectorAll<HTMLButtonElement>('[role="option"]'),
+    ].filter((btn) => !btn.disabled);
   }
 
   function focusOption(target: 'selected' | 'first' | 'last'): void {
@@ -70,7 +72,9 @@
       items[items.length - 1].focus();
       return;
     }
-    const active = items.find((el) => el.getAttribute('aria-selected') === 'true');
+    const active = items.find(
+      (el) => el.getAttribute('aria-selected') === 'true',
+    );
     (active ?? items[0]).focus();
   }
 
@@ -141,10 +145,28 @@
     aria-label={triggerAriaLabel}
     onkeydown={handleTriggerKeydown}
   >
-    {#if selectedOption?.icon}
-      <Icon name={selectedOption.icon} size={14} />
-    {/if}
-    <span>{buttonLabel}</span>
+    <span class="fs-label-stack">
+      <span class="fs-label-current">
+        {#if selectedOption?.icon}
+          <Icon name={selectedOption.icon} size={14} />
+        {/if}
+        <span>{buttonLabel}</span>
+      </span>
+
+      <span class="fs-label-sizer" aria-hidden="true">
+        <span>{label}</span>
+      </span>
+
+      {#each options as opt (opt.value)}
+        <span class="fs-label-sizer" aria-hidden="true">
+          {#if opt.icon}
+            <Icon name={opt.icon} size={14} />
+          {/if}
+          <span>{opt.label}</span>
+        </span>
+      {/each}
+    </span>
+
     <span class="caret" aria-hidden="true"></span>
   </button>
 
@@ -196,142 +218,3 @@
     </div>
   </div>
 </div>
-
-<style>
-  .fs {
-    position: relative;
-  }
-
-  .fs-btn {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.35rem;
-    block-size: var(--tb-height, 2.15rem);
-    padding: 0 0.65rem;
-    border: 1px solid var(--border-strong);
-    border-radius: var(--radius-md);
-    background: var(--surface);
-    color: var(--ink);
-    font-size: 0.84rem;
-    font-weight: var(--font-body-bold-weight);
-    line-height: 1;
-    white-space: nowrap;
-    transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
-  }
-
-  @container filter-bar (inline-size < 25rem) {
-    .fs-btn {
-      gap: 0.25rem;
-      padding: 0 0.45rem;
-      font-size: 0.8rem;
-    }
-  }
-
-  .fs-btn.joined-end {
-    border-start-end-radius: 0;
-    border-end-end-radius: 0;
-    border-inline-end-color: var(--border);
-  }
-
-  .fs-btn:hover {
-    background: var(--surface-bright);
-    border-color: var(--accent);
-    color: var(--accent);
-  }
-
-  .fs-btn.active,
-  .fs:has(.fs-panel:popover-open) .fs-btn {
-    background: var(--spine-bg);
-    border-color: var(--spine-bg);
-    color: var(--spine-ink);
-  }
-
-  .caret {
-    inline-size: 0;
-    block-size: 0;
-    border-inline: 3.5px solid transparent;
-    border-block-start: 4.5px solid currentColor;
-    transition: transform 150ms ease;
-  }
-
-  .fs:has(.fs-panel:popover-open) .caret {
-    transform: rotate(180deg);
-  }
-
-  .fs-panel {
-    position: fixed;
-    inset: auto;
-    margin: 0.35rem 0 0;
-    position-area: block-end span-inline-end;
-    position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline;
-    inline-size: max-content;
-    min-inline-size: 9.5rem;
-    max-inline-size: min(16rem, calc(100dvw - 1.5rem));
-    padding: 0.45rem;
-    border: 1.5px solid var(--border-strong);
-    border-radius: var(--radius-md);
-    background: var(--surface);
-    color: var(--ink);
-    box-shadow: var(--shadow-md);
-  }
-
-  .panel-head {
-    display: block;
-    padding: 0.2rem 0.5rem 0.4rem;
-    border-block-end: 1px solid var(--border);
-    margin-block-end: 0.25rem;
-    font-size: 0.7rem;
-    font-weight: var(--font-body-bold-weight);
-    text-transform: uppercase;
-    letter-spacing: 0.06em;
-    color: var(--ink-muted);
-  }
-
-  .fs-list {
-    display: grid;
-    gap: 0.1rem;
-  }
-
-  .fs-opt {
-    display: flex;
-    align-items: center;
-    gap: 0.4rem;
-    inline-size: 100%;
-    min-block-size: 2.25rem;
-    padding: 0.35rem 0.55rem;
-    border: 0;
-    border-radius: var(--radius-md);
-    background: transparent;
-    color: var(--ink);
-    font-size: 0.86rem;
-    font-weight: var(--font-body-bold-weight);
-    text-align: left;
-    transition: background-color 120ms ease, color 120ms ease;
-  }
-
-  .fs-opt::after {
-    content: '';
-    margin-inline-start: auto;
-    min-inline-size: 0.9rem;
-    text-align: right;
-    color: var(--accent);
-  }
-
-  .fs-opt[aria-selected='true'] {
-    color: var(--accent);
-  }
-
-  .fs-opt[aria-selected='true']::after {
-    content: '✓' / '';
-  }
-
-  .fs-opt:hover:not(:disabled) {
-    background: var(--surface-bright);
-    color: var(--accent);
-  }
-
-  .fs-opt:disabled {
-    opacity: 0.35;
-    cursor: not-allowed;
-  }
-</style>

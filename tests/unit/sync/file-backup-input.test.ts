@@ -17,7 +17,7 @@ vi.mock('$lib/state/cookbook.svelte', () => ({
 }));
 
 import ImportFileStep from '$components/import/ImportFileStep.svelte';
-import FileBackupSection from '$components/sync/FileBackupSection.svelte';
+import SyncFilePane, { type FilePaneState } from '$components/sync/SyncFilePane.svelte';
 
 let mounted: Record<string, unknown> | null = null;
 
@@ -39,12 +39,12 @@ function selectFile(input: HTMLInputElement, file: File): void {
 }
 
 describe('custom archive file pickers (iOS Files compatibility)', () => {
-  it('omits accept on FileBackupSection input so iOS Files does not grey out .recipebook backups', () => {
+  it('omits accept on SyncFilePane input so iOS Files does not grey out .recipebook backups', () => {
     const target = document.createElement('div');
     document.body.appendChild(target);
-    mounted = mount(FileBackupSection, {
+    mounted = mount(SyncFilePane, {
       target,
-      props: { onImported: vi.fn() },
+      props: { onStateChange: vi.fn() },
     });
 
     const input = target.querySelector<HTMLInputElement>('input[type="file"]');
@@ -65,19 +65,19 @@ describe('custom archive file pickers (iOS Files compatibility)', () => {
     expect(input?.hasAttribute('accept')).toBe(false);
   });
 
-  it('imports a valid .recipebook file and calls onImported in FileBackupSection', async () => {
+  it('imports a valid .recipebook file and updates status in SyncFilePane', async () => {
     importRecipeBookMock.mockResolvedValueOnce({
       recipesMerged: 1,
       mealsMerged: 0,
       imagesMerged: 0,
       groceryMerged: false,
     });
-    const onImported = vi.fn();
+    const states: FilePaneState[] = [];
     const target = document.createElement('div');
     document.body.appendChild(target);
-    mounted = mount(FileBackupSection, {
+    mounted = mount(SyncFilePane, {
       target,
-      props: { onImported },
+      props: { onStateChange: (state) => states.push(state) },
     });
 
     const input = target.querySelector<HTMLInputElement>('input[type="file"]')!;
@@ -88,20 +88,22 @@ describe('custom archive file pickers (iOS Files compatibility)', () => {
     );
     selectFile(input, file);
 
-    await vi.waitFor(() => expect(onImported).toHaveBeenCalledTimes(1));
+    await vi.waitFor(() => {
+      expect(target.querySelector('[role="status"]')?.textContent?.trim()).toMatch(/Imported/);
+    });
     expect(importRecipeBookMock).toHaveBeenCalledWith(file);
     expect(loadCookbookMock).toHaveBeenCalledTimes(1);
-    expect(target.querySelector('[role="alert"]')).toBeNull();
+    expect(states.at(-1)).toEqual({ busy: false, error: '' });
   });
 
-  it('shows an alert error when a non-archive file is chosen in FileBackupSection', async () => {
+  it('reports an error state when a non-archive file is chosen in SyncFilePane', async () => {
     importRecipeBookMock.mockRejectedValueOnce(new TypeError('Invalid archive'));
-    const onImported = vi.fn();
+    const states: FilePaneState[] = [];
     const target = document.createElement('div');
     document.body.appendChild(target);
-    mounted = mount(FileBackupSection, {
+    mounted = mount(SyncFilePane, {
       target,
-      props: { onImported },
+      props: { onStateChange: (state) => states.push(state) },
     });
 
     const input = target.querySelector<HTMLInputElement>('input[type="file"]')!;
@@ -111,11 +113,11 @@ describe('custom archive file pickers (iOS Files compatibility)', () => {
     selectFile(input, file);
 
     await vi.waitFor(() => {
-      expect(target.querySelector('[role="alert"]')?.textContent).toBe(
-        'Invalid .recipebook file.',
-      );
+      expect(states.at(-1)).toEqual({
+        busy: false,
+        error: 'Invalid backup or recipe file.',
+      });
     });
-    expect(onImported).not.toHaveBeenCalled();
   });
 
   it('forwards selected file to onSelectFile in ImportFileStep', () => {

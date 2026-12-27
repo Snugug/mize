@@ -1,0 +1,204 @@
+/* Shared fixed-size left-rail tabbed modal shell & zero-shift footer bar */
+
+.modal-rail-shell {
+  --modal-foot-pad-y: 0.45rem;
+  --modal-foot-btn-h: 2.1rem;
+
+  margin: calc(var(--space-4) * -1);
+  block-size: min(25.5rem, 72dvh);
+  display: grid;
+  grid-template-columns: 8.5rem minmax(0, 1fr);
+  overflow: hidden;
+}
+
+.modal-rail-main {
+  position: relative;
+  min-block-size: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--surface);
+}
+
+.modal-pane-scroll {
+  flex: 1 1 auto;
+  min-block-size: 0;
+  padding: var(--space-3) var(--space-4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  overflow-y: auto;
+}
+
+.modal-pane-center {
+  align-items: center;
+  justify-content: safe center;
+  text-align: center;
+}
+
+.modal-footer {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--modal-foot-pad-y) var(--space-4);
+  border-block-start: 1px solid var(--border);
+  flex-shrink: 0;
+}
+
+.modal-footer-status {
+  flex: 1 1 auto;
+  min-inline-size: 0;
+}
+
+.modal-status-inline {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-inline-size: 0;
+  min-block-size: 1.25rem;
+  font-size: 0.8rem;
+  color: var(--ink-muted);
+}
+
+.modal-status-inline.is-busy {
+  color: var(--ink);
+  font-weight: var(--font-body-bold-weight);
+}
+
+.modal-status-inline.is-ok {
+  color: var(--accent);
+  font-weight: var(--font-body-bold-weight);
+}
+
+.modal-status-inline.is-warn {
+  color: var(--danger);
+  font-weight: var(--font-body-bold-weight);
+}
+
+.modal-status-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.modal-footer-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-shrink: 0;
+}
+
+.btn-foot {
+  min-block-size: var(--modal-foot-btn-h);
+  block-size: var(--modal-foot-btn-h);
+  padding: 0 0.75rem;
+  font-size: 0.83rem;
+}
+
+.modal-error-toast {
+  position: absolute;
+  inset-block-end: calc(100% + 0.5rem);
+  inset-inline: var(--space-3);
+  z-index: 2;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.45rem 0.65rem;
+  border: 1px solid var(--danger);
+  border-radius: var(--radius-md);
+  background: var(--danger-soft);
+  color: var(--danger);
+  font-size: 0.82rem;
+  font-weight: var(--font-body-bold-weight);
+  box-shadow: var(--shadow-sm);
+}
+
+.modal-error-text {
+  flex: 1 1 auto;
+  min-inline-size: 0;
+}
+
+.modal-error-toast.is-bottom {
+  inset-block-end: var(--space-3);
+}
+
+.modal-progress-track {
+  position: absolute;
+  inset-block-start: -1px;
+  inset-inline: 0;
+  block-size: 2.5px;
+  background: transparent;
+  overflow: hidden;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 150ms ease;
+}
+
+.modal-progress-track.is-top {
+  inset-block-start: 0;
+}
+
+.modal-progress-track.is-active {
+  opacity: 1;
+}
+
+.modal-progress-bar {
+  position: absolute;
+  inset-block: 0;
+  inline-size: 38%;
+  background: var(--accent);
+  transform: translateX(-100%);
+}
+
+.modal-progress-track.is-active:not(.is-determinate) .modal-progress-bar {
+  animation: mize-modal-sweep 1.25s ease-in-out infinite;
+}
+
+.modal-progress-track.is-determinate .modal-progress-bar {
+  inset-inline-start: 0;
+  inline-size: 100%;
+  transform-origin: left center;
+  transform: scaleX(var(--progress-ratio, 0));
+  transition: transform 120ms linear;
+}
+
+@keyframes mize-modal-sweep {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(280%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .modal-progress-track.is-active:not(.is-determinate) .modal-progress-bar {
+    animation: none;
+    inline-size: 100%;
+    transform: none;
+  }
+}
+
+@media (max-width: 719px), (pointer: coarse) {
+  .modal-rail-shell {
+    --modal-foot-btn-h: 2.75rem;
+  }
+}
+
+@media (max-width: 600px) {
+  .modal-rail-shell {
+    block-size: min(21.5rem, 76dvh);
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+
+  .modal-pane-scroll {
+    padding: var(--space-3);
+  }
+
+  .modal-footer {
+    padding: var(--modal-foot-pad-y) var(--space-3);
+  }
+}

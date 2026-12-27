@@ -27,6 +27,7 @@ export default defineConfig({
     format: 'es',
   },
   build: {
+    outDir: process.env.MIZE_OUT_DIR || 'dist',
     rollupOptions: {
       input: {
         main: path.resolve('index.html'),

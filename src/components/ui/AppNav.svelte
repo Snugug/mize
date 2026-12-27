@@ -2,6 +2,7 @@
   import { onMount } from 'svelte';
   import { setWakeLock, wakeLock } from '$lib/pwa/wakelock.svelte';
   import { href, router } from '$lib/state/router.svelte';
+  import { driveState } from '$lib/sync/gdrive-session.svelte';
   import Icon from './Icon.svelte';
   import NavDrawer from './NavDrawer.svelte';
   import './app-nav.css';
@@ -32,6 +33,23 @@
   );
 
   const isGrocery = $derived(router.route.name === 'grocery');
+
+  const driveSyncing = $derived(
+    driveState.configured &&
+      driveState.linked &&
+      driveState.status === 'syncing',
+  );
+
+  const syncLabel = $derived.by(() => {
+    if (driveSyncing) return 'Sync & Backup (Syncing)';
+    if (driveState.status === 'reconnect_needed') {
+      return 'Sync & Backup (Google Drive session expired)';
+    }
+    if (driveState.status === 'error') {
+      return 'Sync & Backup (Google Drive sync error)';
+    }
+    return 'Sync & Backup';
+  });
 
   function updateFit(): void {
     if (!headerEl || !fitProbeEl) return;
@@ -114,9 +132,9 @@
 
       <button
         type="button"
-        class="spine-btn"
-        title="Sync & Backup"
-        aria-label="Sync and Backup"
+        class={['spine-btn sync-btn', driveSyncing && 'is-syncing']}
+        title={syncLabel}
+        aria-label={syncLabel}
         onclick={onOpenSync}
       >
         <Icon name="sync" size={19} />
@@ -166,6 +184,8 @@
   {isRecipes}
   {isMeals}
   {isGrocery}
+  {driveSyncing}
+  {syncLabel}
   {onOpenSync}
   onExpandedChange={(next) => (drawerExpanded = next)}
 />

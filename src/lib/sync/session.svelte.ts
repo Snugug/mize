@@ -36,6 +36,7 @@ const REALM = 'recipes:';
 const EXPIRY = 600000;
 
 export type SyncPhase =
+  | 'idle'
   | 'waiting'
   | 'finding'
   | 'connecting'
@@ -49,7 +50,7 @@ export const syncState = $state<{
   error: string;
   summary: MergeSummary | null;
 }>({
-  phase: 'waiting',
+  phase: 'idle',
   code: '',
   error: '',
   summary: null,
@@ -60,7 +61,7 @@ let connection: RTCPeerConnection | undefined;
 let timer: ReturnType<typeof setTimeout> | undefined;
 let generation = 0;
 
-export function stop(): void {
+function teardown(): void {
   generation += 1;
   clearTimeout(timer);
   signal?.close();
@@ -69,8 +70,18 @@ export function stop(): void {
   connection = undefined;
 }
 
+export function stop(): void {
+  teardown();
+  Object.assign(syncState, {
+    phase: 'idle',
+    code: '',
+    error: '',
+    summary: null,
+  });
+}
+
 function fail(error: string): void {
-  stop();
+  teardown();
   syncState.phase = 'failed';
   syncState.error = error;
 }
@@ -146,7 +157,7 @@ function run(
       });
 
       if (session !== generation) return;
-      stop();
+      teardown();
       syncState.summary = mergedSummary;
       syncState.phase = 'done';
       onSynced?.();

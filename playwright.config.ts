@@ -9,16 +9,39 @@ export default defineConfig({
     baseURL: 'http://127.0.0.1:4173',
     trace: 'on-first-retry',
   },
-  webServer: {
-    command: 'pnpm preview --host 127.0.0.1 --port 4173',
-    url: 'http://127.0.0.1:4173',
-    reuseExistingServer: !process.env.CI,
-    timeout: 30000,
-  },
+  webServer: [
+    {
+      command: 'pnpm exec vite preview --host 127.0.0.1 --port 4173 --strictPort',
+      url: 'http://127.0.0.1:4173',
+      reuseExistingServer: false,
+      timeout: 30000,
+    },
+    {
+      command:
+        'VITE_GOOGLE_CLIENT_ID=test-client-id.apps.googleusercontent.com MIZE_OUT_DIR=dist-e2e pnpm build && MIZE_OUT_DIR=dist-e2e pnpm exec vite preview --host 127.0.0.1 --port 4174 --strictPort',
+      url: 'http://127.0.0.1:4174',
+      reuseExistingServer: false,
+      timeout: 60000,
+    },
+  ],
   projects: [
     {
       name: 'desktop-chrome',
-      use: { ...devices['Desktop Chrome'], channel: 'chrome' },
+      testIgnore: [/extension-sidepanel\.spec\.ts/, /sync-page\.spec\.ts/],
+      use: {
+        ...devices['Desktop Chrome'],
+        channel: 'chrome',
+        baseURL: 'http://127.0.0.1:4173',
+      },
+    },
+    {
+      name: 'sync-gdrive',
+      testMatch: /sync-page\.spec\.ts/,
+      use: {
+        ...devices['Desktop Chrome'],
+        channel: 'chrome',
+        baseURL: 'http://127.0.0.1:4174',
+      },
     },
   ],
 });

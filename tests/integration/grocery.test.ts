@@ -1,9 +1,13 @@
 import 'fake-indexeddb/auto';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('$lib/db/client', async () => ({
-  database: await import('$lib/db/operations'),
-}));
+vi.mock('$lib/db/client', async () => {
+  const ops = await import('$lib/db/operations');
+  return {
+    database: { ...ops, mergeArchiveRemote: ops.mergeArchive },
+    onCookbookMutated: () => () => {},
+  };
+});
 
 import { resetDatabase } from '$lib/db/idb';
 import * as ops from '$lib/db/operations';

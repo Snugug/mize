@@ -4,7 +4,7 @@
     resolveRecipeWithSubRecipes,
   } from '$lib/recipe/sub-recipes';
   import { matchesVariantQuery } from '$lib/recipe/variants';
-  import { cookbook, hasDraft } from '$lib/state/cookbook.svelte';
+  import { cookbook, getRecipeEditedAt, hasDraft } from '$lib/state/cookbook.svelte';
   import { navigate } from '$lib/state/router.svelte';
   import type { Difficulty, RecipeRecord } from '$lib/types';
   import Icon from '$components/ui/Icon.svelte';
@@ -101,9 +101,12 @@
     return list.toSorted((a, b) => {
       if (sortDim === 'name') return a.name.localeCompare(b.name) * dir;
       if (sortDim === 'rating') {
-        return (a.rating - b.rating) * dir || (b.updatedAt - a.updatedAt);
+        return (
+          (a.rating - b.rating) * dir ||
+          (getRecipeEditedAt(b) - getRecipeEditedAt(a))
+        );
       }
-      return (a.updatedAt - b.updatedAt) * dir;
+      return (getRecipeEditedAt(a) - getRecipeEditedAt(b)) * dir;
     });
   });
 
@@ -189,7 +192,7 @@
         </button>
         <button type="button" class="btn" onclick={onOpenSync}>
           <Icon name="sync" size={17} />
-          <span>Sync / Import</span>
+          <span>Sync &amp; Backup</span>
         </button>
       </div>
     </div>

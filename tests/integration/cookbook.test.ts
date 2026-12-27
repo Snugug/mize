@@ -1,9 +1,13 @@
 import 'fake-indexeddb/auto';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('$lib/db/client', async () => ({
-  database: await import('$lib/db/operations'),
-}));
+vi.mock('$lib/db/client', async () => {
+  const ops = await import('$lib/db/operations');
+  return {
+    database: { ...ops, mergeArchiveRemote: ops.mergeArchive },
+    onCookbookMutated: () => () => {},
+  };
+});
 
 import { resetDatabase } from '$lib/db/idb';
 import * as ops from '$lib/db/operations';
@@ -245,5 +249,116 @@ describe('cookbook CRUD and meal workflows (fake-indexeddb)', () => {
     await ops.deleteDraft('recipe:new');
     await refreshDraftKeys();
     expect(hasDraft('recipe:new')).toBe(false);
+  });
+
+  it('saveRecipe enforces strictly monotonic updatedAt under forward clock skew', async () => {
+    const futureTs = Date.now() + 60_000;
+    const seeded: RecipeRecord = {
+      id: crypto.randomUUID(),
+      updatedAt: futureTs,
+      name: 'Clock Skew Soup',
+      source: '',
+      yield: { min: 2, unit: 'servings' },
+      difficulty: 'easy',
+      equipment: [],
+      rating: 0,
+      favorite: false,
+      groups: [],
+    };
+    await ops.putRecipe(seeded);
+    await loadCookbook();
+
+    await saveRecipe({ ...seeded, name: 'Updated Soup' });
+    const stored = await ops.getRecipe(seeded.id);
+    expect(stored?.name).toBe('Updated Soup');
+    expect(stored!.updatedAt).toBeGreaterThan(futureTs);
+  });
+
+  it('prevents an in-flight loadCookbook() from clobbering optimistic updateRecipeMeta writes', async () => {
+    const seeded: RecipeRecord = {
+      id: crypto.randomUUID(),
+      updatedAt: Date.now() - 1000,
+      name: 'Race Pasta',
+      source: '',
+      yield: { min: 2, unit: 'servings' },
+      difficulty: 'easy',
+      equipment: [],
+      rating: 0,
+      favorite: false,
+      groups: [],
+    };
+    await ops.putRecipe(seeded);
+    await loadCookbook();
+
+    // Start background load and immediately mutate optimistically before it resolves
+    const staleLoad = loadCookbook();
+    await updateRecipeMeta(seeded.id, { favorite: true, rating: 5 });
+    await staleLoad;
+
+    const current = cookbook.recipes.find((r) => r.id === seeded.id);
+    expect(current?.favorite).toBe(true);
+    expect(current?.rating).toBe(5);
+  });
+
+  it('keeps Recent sort (editedAt) unchanged when favoriting/unfavoriting while advancing updatedAt for sync', async () => {
+    const older: RecipeRecord = {
+      id: crypto.randomUUID(),
+      updatedAt: 1000,
+      name: 'Older Soup',
+      source: '',
+      yield: { min: 2, unit: 'servings' },
+      difficulty: 'easy',
+      equipment: [],
+      rating: 0,
+      favorite: false,
+      groups: [],
+    };
+    const newer: RecipeRecord = {
+      id: crypto.randomUUID(),
+      updatedAt: 2000,
+      editedAt: 2000,
+      name: 'Newer Pasta',
+      source: '',
+      yield: { min: 2, unit: 'servings' },
+      difficulty: 'medium',
+      equipment: [],
+      rating: 0,
+      favorite: false,
+      groups: [],
+    };
+    await ops.putRecipe(older);
+    await ops.putRecipe(newer);
+    await loadCookbook();
+    expect(cookbook.recipes.map((r) => r.name)).toEqual([
+      'Newer Pasta',
+      'Older Soup',
+    ]);
+
+    // Favoriting legacy recipe preserves editedAt=1000 while advancing updatedAt for LWW sync
+    await updateRecipeMeta(older.id, { favorite: true });
+    await loadCookbook();
+    const afterFav = cookbook.recipes.find((r) => r.id === older.id)!;
+    expect(afterFav.favorite).toBe(true);
+    expect(afterFav.editedAt).toBe(1000);
+    expect(afterFav.updatedAt).toBeGreaterThan(2000);
+    expect(cookbook.recipes.map((r) => r.name)).toEqual([
+      'Newer Pasta',
+      'Older Soup',
+    ]);
+
+    // Unfavoriting also keeps editedAt unchanged
+    await updateRecipeMeta(older.id, { favorite: false });
+    await loadCookbook();
+    expect(cookbook.recipes.map((r) => r.name)).toEqual([
+      'Newer Pasta',
+      'Older Soup',
+    ]);
+
+    // Real content edit via saveRecipe advances editedAt and moves it to the top of Recent
+    await saveRecipe({ ...afterFav, name: 'Older Soup v2' });
+    expect(cookbook.recipes.map((r) => r.name)).toEqual([
+      'Older Soup v2',
+      'Newer Pasta',
+    ]);
   });
 });

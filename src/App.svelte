@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onDestroy, onMount } from 'svelte';
+  import { onDestroy, onMount, type Component } from 'svelte';
   import {
     applyUpdate,
     dismissUpdate,
@@ -10,9 +10,17 @@
   import { attachWakeLockVisibility } from '$lib/pwa/wakelock.svelte';
   import { loadCookbook } from '$lib/state/cookbook.svelte';
   import { initRouter, navigate, router } from '$lib/state/router.svelte';
+  import { href } from '$lib/state/routes';
+  import {
+    driveState,
+    initDriveSync,
+    prepareGoogleSignIn,
+    reconnectGoogleDrive,
+  } from '$lib/sync/gdrive-session.svelte';
   import AppNav from '$components/ui/AppNav.svelte';
-  import UpdatePrompt from '$components/ui/UpdatePrompt.svelte';
-  import SyncDialog from '$components/sync/SyncDialog.svelte';
+  import UpdatePrompt, {
+    type ActionToastItem,
+  } from '$components/ui/UpdatePrompt.svelte';
   import LibraryView from '$views/LibraryView.svelte';
   import RecipeView from '$views/RecipeView.svelte';
   import RecipeEditorView from '$views/RecipeEditorView.svelte';
@@ -20,18 +28,41 @@
   import MealDetailView from '$views/MealDetailView.svelte';
   import GroceryView from '$views/GroceryView.svelte';
 
+  interface SyncDialogProps {
+    open: boolean;
+    initialCode?: string;
+    onClose: () => void;
+  }
+
   let syncOpen = $state(false);
   let deepLinkCode = $state<string | undefined>(undefined);
+  let drivePromptDismissed = $state(false);
+  let SyncDialogComponent = $state<Component<SyncDialogProps> | null>(null);
+  let syncDialogLoading: Promise<void> | undefined;
+
   let cleanupRouter: (() => void) | undefined;
   let cleanupWakeLock: (() => void) | undefined;
   let cleanupStorage: (() => void) | undefined;
   let cleanupSw: (() => void) | undefined;
+  let cleanupDrive: (() => void) | undefined;
+
+  function ensureSyncDialogLoaded(): void {
+    if (SyncDialogComponent || syncDialogLoading) return;
+    syncDialogLoading = import('$components/sync/SyncDialog.svelte')
+      .then((mod) => {
+        SyncDialogComponent = mod.default;
+      })
+      .finally(() => {
+        syncDialogLoading = undefined;
+      });
+  }
 
   onMount(() => {
     cleanupRouter = initRouter();
     cleanupWakeLock = attachWakeLockVisibility();
     cleanupStorage = initStorageProtection();
     cleanupSw = initServiceWorker();
+    cleanupDrive = initDriveSync();
     void loadCookbook();
   });
 
@@ -40,12 +71,19 @@
     cleanupWakeLock?.();
     cleanupStorage?.();
     cleanupSw?.();
+    cleanupDrive?.();
   });
 
   $effect(() => {
     if (router.route.name === 'sync') {
       deepLinkCode = router.route.code;
       syncOpen = true;
+    }
+  });
+
+  $effect(() => {
+    if (syncOpen) {
+      ensureSyncDialogLoaded();
     }
   });
 
@@ -61,6 +99,77 @@
       navigate('/');
     }
   }
+
+  const showUpdatePrompt = $derived(
+    swState.needRefresh && !syncOpen && driveState.status !== 'syncing',
+  );
+
+  const showDriveReconnectPrompt = $derived(
+    !syncOpen &&
+      !drivePromptDismissed &&
+      driveState.configured &&
+      driveState.linked &&
+      !driveState.offline &&
+      driveState.status === 'reconnect_needed',
+  );
+
+  const actionToasts = $derived.by<ActionToastItem[]>(() => {
+    const list: ActionToastItem[] = [];
+    if (showUpdatePrompt) {
+      list.push({
+        id: 'app-update',
+        message: 'Update ready',
+        actionLabel: 'Reload',
+        actionIcon: 'refresh',
+        regionLabel: 'App update',
+        dismissLabel: 'Dismiss update notification',
+        announcement: 'Update ready. Actions available.',
+        onAction: applyUpdate,
+        onDismiss: dismissUpdate,
+      });
+    }
+    if (showDriveReconnectPrompt) {
+      list.push({
+        id: 'drive-reconnect',
+        message: 'Drive session expired',
+        actionLabel: driveState.gisError ? 'Retry' : 'Reconnect',
+        actionIcon: 'sync',
+        actionDisabled: !driveState.gisReady && !driveState.gisError,
+        regionLabel: 'Google Drive',
+        dismissLabel: 'Dismiss Google Drive reconnect notification',
+        announcement: 'Google Drive session expired. Reconnect available.',
+        onAction: handleDriveToastReconnect,
+        onDismiss: () => (drivePromptDismissed = true),
+      });
+    }
+    return list;
+  });
+
+  // Reset toast dismissal when Drive leaves reconnect_needed
+  $effect(() => {
+    if (driveState.status !== 'reconnect_needed') {
+      drivePromptDismissed = false;
+    }
+  });
+
+  // Preload GIS while reconnect toast is visible so clicking Reconnect preserves user gesture
+  $effect(() => {
+    if (
+      showDriveReconnectPrompt &&
+      !driveState.gisReady &&
+      !driveState.gisError
+    ) {
+      void prepareGoogleSignIn();
+    }
+  });
+
+  function handleDriveToastReconnect(): void {
+    if (driveState.gisError) {
+      void prepareGoogleSignIn();
+      return;
+    }
+    void reconnectGoogleDrive();
+  }
 </script>
 
 <a href="#main-content" class="skip-link">Skip to content</a>
@@ -68,11 +177,7 @@
 <div class="app-shell">
   <AppNav onOpenSync={openSync} />
 
-  <UpdatePrompt
-    open={swState.needRefresh && !syncOpen}
-    onReload={applyUpdate}
-    onDismiss={dismissUpdate}
-  />
+  <UpdatePrompt items={actionToasts} />
 
   <main id="main-content" class="main-shell">
     {#if router.route.name === 'library' || router.route.name === 'sync'}
@@ -105,13 +210,19 @@
 
   <footer class="site-footer">
     <nav class="footer-nav" aria-label="About and legal">
-      <a href="/about">About Mize</a>
-      <a href="/privacy">Privacy Policy</a>
+      <a href={href('/about')}>About Mize</a>
+      <a href={href('/privacy')}>Privacy Policy</a>
     </nav>
   </footer>
 </div>
 
-<SyncDialog open={syncOpen} initialCode={deepLinkCode} onClose={closeSync} />
+{#if SyncDialogComponent}
+  <SyncDialogComponent
+    open={syncOpen}
+    initialCode={deepLinkCode}
+    onClose={closeSync}
+  />
+{/if}
 
 <style>
   .skip-link {
@@ -175,6 +286,14 @@
     text-decoration: underline;
   }
 
+  @media (max-width: 719px), (pointer: coarse) {
+    .footer-nav a {
+      display: inline-flex;
+      align-items: center;
+      min-block-size: 2.75rem;
+    }
+  }
+
   @media (max-width: 820px) {
     .app-shell {
       padding-inline-start: 0;
@@ -190,9 +309,15 @@
       padding: 0 var(--space-3) var(--space-5);
     }
 
-    .app-shell:has(:global(.update-prompt:popover-open)) .main-shell {
+    .app-shell:has(:global(.toast-stack[data-count='1']:popover-open)) .main-shell {
       padding-block-start: calc(
         var(--mobile-nav-height) + var(--update-strip-height) + var(--space-4)
+      );
+    }
+
+    .app-shell:has(:global(.toast-stack[data-count='2']:popover-open)) .main-shell {
+      padding-block-start: calc(
+        var(--mobile-nav-height) + var(--update-strip-height) * 2 + var(--space-4)
       );
     }
   }

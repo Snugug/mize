@@ -1,17 +1,27 @@
 <script lang="ts">
-  import { onDestroy } from 'svelte';
-  import { loadCookbook } from '$lib/state/cookbook.svelte';
-  import { href } from '$lib/state/router.svelte';
-  import { formatCode, formatCodeInput, normalizeCode } from '$lib/sync/code';
-  import { renderQrSvg } from '$lib/sync/qr';
-  import {
-    connect,
-    host,
-    stop,
-    syncState,
-  } from '$lib/sync/session.svelte';
+  /**
+   * Compact tabbed Sync & Backup modal reusing Mize's left espresso mode rail.
+   * Tab order: Device (default), Drive (when configured), File.
+   * Uses the dialog header's Close button with no redundant footer bar.
+   */
+  import { onDestroy, onMount } from 'svelte';
+  import '$components/ui/modal-shell.css';
   import Dialog from '$components/ui/Dialog.svelte';
-  import FileBackupSection from './FileBackupSection.svelte';
+  import Icon from '$components/ui/Icon.svelte';
+  import ModalModeRail, {
+    type ModalRailItem,
+  } from '$components/ui/ModalModeRail.svelte';
+  import { formatMergeSummary } from '$lib/sync/format-summary';
+  import {
+    driveState,
+    prepareGoogleSignIn,
+  } from '$lib/sync/gdrive-session.svelte';
+  import { syncState } from '$lib/sync/session.svelte';
+  import SyncDevicePane from './SyncDevicePane.svelte';
+  import SyncDrivePane from './SyncDrivePane.svelte';
+  import SyncFilePane, { type FilePaneState } from './SyncFilePane.svelte';
+
+  type SyncTab = 'device' | 'drive' | 'file';
 
   interface Props {
     open: boolean;
@@ -21,8 +31,11 @@
 
   const { open, initialCode, onClose }: Props = $props();
 
-  let peerCode = $state('');
+  let activeTab = $state<SyncTab>('device');
   let offline = $state(typeof navigator !== 'undefined' && !navigator.onLine);
+  let fileState = $state<FilePaneState>({ busy: false, error: '' });
+  let politeAnnouncement = $state('');
+  let prevDriveStatus = driveState.status;
 
   const onOnline = (): void => {
     offline = false;
@@ -31,250 +44,180 @@
     offline = true;
   };
 
-  if (typeof window !== 'undefined') {
-    window.addEventListener('online', onOnline);
-    window.addEventListener('offline', onOffline);
-  }
+  onMount(() => {
+    if (typeof window !== 'undefined') {
+      window.addEventListener('online', onOnline);
+      window.addEventListener('offline', onOffline);
+    }
+    return () => {
+      if (typeof window !== 'undefined') {
+        window.removeEventListener('online', onOnline);
+        window.removeEventListener('offline', onOffline);
+      }
+    };
+  });
 
   onDestroy(() => {
-    stop();
-    if (typeof window !== 'undefined') {
-      window.removeEventListener('online', onOnline);
-      window.removeEventListener('offline', onOffline);
+    fileState = { busy: false, error: '' };
+  });
+
+  // Always start on Device (first tab) each time the dialog opens
+  let wasOpen = false;
+  $effect(() => {
+    if (open && !wasOpen) {
+      activeTab = 'device';
+      fileState = { busy: false, error: '' };
+    } else if (open && initialCode) {
+      activeTab = 'device';
+    }
+    wasOpen = open;
+  });
+
+  // Preload GIS lazily when the user visits the Drive tab
+  $effect(() => {
+    if (
+      open &&
+      activeTab === 'drive' &&
+      driveState.configured &&
+      !driveState.offline &&
+      !driveState.gisReady &&
+      !driveState.gisError
+    ) {
+      void prepareGoogleSignIn();
     }
   });
 
   $effect(() => {
-    if (!open) {
-      stop();
-      return;
+    const current = driveState.status;
+    if (current === 'syncing' || current === 'disconnected') {
+      politeAnnouncement = '';
+    } else if (
+      prevDriveStatus !== 'reconnect_needed' &&
+      current === 'reconnect_needed'
+    ) {
+      politeAnnouncement = 'Google Drive session expired. Reconnect to sync.';
+    } else if (prevDriveStatus === 'syncing' && current === 'connected') {
+      if (driveState.lastSummary) {
+        politeAnnouncement = `Google Drive synced. ${formatMergeSummary(driveState.lastSummary)}.`;
+      } else if (driveState.lastSyncWasManual) {
+        politeAnnouncement = 'Google Drive is up to date.';
+      }
     }
-    if (offline) return;
-    if (initialCode) {
-      peerCode = formatCode(initialCode);
-      void connect(initialCode, () => void loadCookbook());
-    } else {
-      void host(() => void loadCookbook());
-    }
+    prevDriveStatus = current;
   });
 
-  const shareLink = $derived(
-    syncState.code && typeof window !== 'undefined'
-      ? `${window.location.origin}${href(`/sync/${syncState.code}`)}`
-      : '',
+  const railItems = $derived.by<ReadonlyArray<ModalRailItem<SyncTab>>>(() => {
+    const items: ModalRailItem<SyncTab>[] = [
+      { id: 'device', label: 'Device', icon: 'devices' },
+    ];
+    if (driveState.configured) {
+      items.push({ id: 'drive', label: 'Drive', icon: 'cloud' });
+    }
+    items.push({ id: 'file', label: 'File', icon: 'upload-file' });
+    return items;
+  });
+
+  const driveBusy = $derived(
+    driveState.status === 'connecting' || driveState.status === 'syncing',
+  );
+  const deviceBusy = $derived(
+    syncState.phase === 'finding' ||
+      syncState.phase === 'connecting' ||
+      syncState.phase === 'syncing',
   );
 
-  const qrSvg = $derived(shareLink ? renderQrSvg(shareLink) : '');
+  const isBusy = $derived(
+    activeTab === 'drive'
+      ? driveBusy
+      : activeTab === 'device'
+        ? deviceBusy
+        : fileState.busy,
+  );
 
-  function handleCodeInput(e: Event): void {
-    const input = e.currentTarget as HTMLInputElement;
-    const isDeleting =
-      'inputType' in e &&
-      typeof (e as InputEvent).inputType === 'string' &&
-      (e as InputEvent).inputType.startsWith('delete');
-    const { value, caret } = formatCodeInput(
-      input.value,
-      input.selectionStart,
-      isDeleting,
-    );
-    peerCode = value;
-    input.value = value;
-    input.setSelectionRange(caret, caret);
-  }
+  const progressRatio = $derived.by<number | null>(() => {
+    if (
+      activeTab === 'drive' &&
+      driveState.status === 'syncing' &&
+      typeof driveState.progress?.total === 'number' &&
+      driveState.progress.total > 0
+    ) {
+      return Math.min(
+        1,
+        Math.max(
+          0,
+          (driveState.progress.completed ?? 0) / driveState.progress.total,
+        ),
+      );
+    }
+    return null;
+  });
 
-  function handleConnect(e: SubmitEvent): void {
-    e.preventDefault();
-    if (normalizeCode(peerCode).length < 4) return;
-    void connect(peerCode, () => void loadCookbook());
-  }
+  const overlayError = $derived.by(() => {
+    if (activeTab === 'drive') return driveState.error || driveState.gisError;
+    if (activeTab === 'file') return fileState.error;
+    return '';
+  });
 </script>
 
-<Dialog {open} title="Sync & Backup" {onClose}>
+<Dialog {open} title="Sync & Backup" {onClose} wide>
   {#snippet body()}
-    <div class="sync-body">
-      <section class="sync-section" aria-live="polite" aria-label="Device sync">
-        {#if offline}
-          <p class="status">Offline</p>
-        {:else if syncState.phase === 'waiting'}
-          <div class="pair-box">
-            <div class="code-display">
-              <span class="code-text tabular">{formatCode(syncState.code)}</span>
-              {#if qrSvg}
-                <div class="qr">{@html qrSvg}</div>
-              {/if}
-            </div>
+    <div class="modal-rail-shell">
+      <ModalModeRail
+        items={railItems}
+        activeId={activeTab}
+        ariaLabel="Sync method"
+        idPrefix="sync"
+        onSelect={(tab) => (activeTab = tab)}
+      />
 
-            <form class="connect-form" onsubmit={handleConnect}>
-              <label class="sr-only" for="sync-code-input">Other device code</label>
-              <input
-                id="sync-code-input"
-                type="text"
-                class="field code-input"
-                placeholder="Device code"
-                maxlength="9"
-                autocomplete="off"
-                autocapitalize="characters"
-                spellcheck="false"
-                value={peerCode}
-                oninput={handleCodeInput}
-              />
-              <button
-                type="submit"
-                class="btn btn-primary"
-                disabled={normalizeCode(peerCode).length < 4}
-              >
-                Connect
-              </button>
-            </form>
+      <div class="modal-rail-main">
+        <div
+          class={[
+            'modal-progress-track is-top',
+            isBusy && 'is-active',
+            progressRatio !== null && 'is-determinate',
+          ]}
+          style={progressRatio !== null
+            ? `--progress-ratio: ${progressRatio};`
+            : undefined}
+          aria-hidden="true"
+        >
+          <div class="modal-progress-bar"></div>
+        </div>
+
+        <p class="sr-only" role="status" aria-live="polite">
+          {politeAnnouncement}
+        </p>
+
+        <div
+          class="modal-pane-scroll"
+          role="tabpanel"
+          aria-labelledby={`sync-tab-${activeTab}`}
+        >
+          {#if activeTab === 'device'}
+            <SyncDevicePane
+              active={open && activeTab === 'device'}
+              {initialCode}
+              {offline}
+            />
+          {:else if activeTab === 'drive' && driveState.configured}
+            <SyncDrivePane />
+          {:else}
+            <SyncFilePane onStateChange={(next) => (fileState = next)} />
+          {/if}
+        </div>
+
+        {#if overlayError}
+          <div
+            class="modal-error-toast is-bottom"
+            role="alert"
+            aria-live="assertive"
+          >
+            <Icon name="warning" size={15} />
+            <span class="modal-error-text">{overlayError}</span>
           </div>
-        {:else if syncState.phase === 'done'}
-          <div class="status-box">
-            <p class="status-ok">Sync complete.</p>
-            {#if syncState.summary}
-              <p class="status tabular">
-                {syncState.summary.recipesMerged} recipes · {syncState.summary.mealsMerged} meals · {syncState.summary.imagesMerged} photos{#if syncState.summary.groceryMerged}{' '}· grocery list{/if} updated
-              </p>
-            {/if}
-            <button
-              type="button"
-              class="btn btn-sm"
-              onclick={() => host(() => void loadCookbook())}
-            >
-              Sync Again
-            </button>
-          </div>
-        {:else if syncState.phase === 'failed'}
-          <div class="status-box">
-            <p class="status-err">{syncState.error}</p>
-            <button
-              type="button"
-              class="btn btn-sm"
-              onclick={() => host(() => void loadCookbook())}
-            >
-              Retry
-            </button>
-          </div>
-        {:else}
-          <p class="status">
-            {#if syncState.phase === 'finding'}
-              Looking for device…
-            {:else if syncState.phase === 'connecting'}
-              Connecting…
-            {:else}
-              Syncing cookbook…
-            {/if}
-          </p>
         {/if}
-      </section>
-
-      <hr class="divider" />
-
-      <FileBackupSection onImported={onClose} />
+      </div>
     </div>
   {/snippet}
 </Dialog>
-
-<style>
-  .sync-body {
-    display: grid;
-    gap: var(--space-4);
-    container: sync / inline-size;
-  }
-
-  .sync-section {
-    display: grid;
-    gap: var(--space-3);
-  }
-
-  .pair-box {
-    display: grid;
-    gap: var(--space-3);
-  }
-
-  .code-display {
-    display: grid;
-    justify-items: center;
-    gap: var(--space-3);
-    padding: var(--space-3);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-md);
-    background: var(--surface-subtle);
-  }
-
-  .code-text {
-    font-family: var(--font-mono);
-    font-size: clamp(1.25rem, 6cqi, 1.55rem);
-    font-weight: 700;
-    letter-spacing: 0.12em;
-    color: var(--ink);
-  }
-
-  .qr {
-    inline-size: min(9.5rem, 100%);
-    aspect-ratio: 1;
-    border-radius: var(--radius-sm);
-    overflow: hidden;
-    border: 1px solid var(--border);
-    background: #fff;
-  }
-
-  .qr :global(svg) {
-    display: block;
-    inline-size: 100%;
-    block-size: 100%;
-  }
-
-  .connect-form {
-    display: flex;
-    gap: var(--space-2);
-  }
-
-  .code-input {
-    flex: 1 1 0;
-    min-inline-size: 0;
-    font-family: var(--font-mono);
-    text-transform: uppercase;
-  }
-
-  .code-input::placeholder {
-    font-family: var(--font-body);
-    text-transform: none;
-  }
-
-  .connect-form button {
-    flex-shrink: 0;
-  }
-
-  .status-box {
-    display: grid;
-    justify-items: start;
-    gap: 0.5rem;
-  }
-
-  .status {
-    color: var(--ink-muted);
-    font-size: 0.92rem;
-  }
-
-  .status-ok {
-    color: var(--accent);
-    font-weight: var(--font-body-bold-weight);
-  }
-
-  .status-err {
-    color: var(--danger);
-    font-size: 0.92rem;
-  }
-
-  .divider {
-    border: 0;
-    border-block-start: 1px solid var(--border);
-    margin: 0;
-  }
-
-  @container sync (inline-size < 14rem) {
-    .connect-form {
-      flex-direction: column;
-    }
-  }
-</style>

@@ -188,6 +188,10 @@
   transform: translateY(0.04em);
 }
 
+.nav-drawer .sync-btn.is-syncing {
+  color: var(--spine-gold-bright);
+}
+
 .nav-drawer .drawer-footer {
   display: flex;
   align-items: center;
@@ -198,6 +202,7 @@
 }
 
 .nav-drawer .drawer-icon-btn {
+  position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;

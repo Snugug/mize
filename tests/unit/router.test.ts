@@ -32,6 +32,8 @@ describe('Navigation API path router parsing', () => {
       mode: 'shop',
       recipeId: 'abc-123',
     });
+    expect(parseLocation('/sync')).toEqual({ name: 'sync' });
+    expect(parseLocation('/sync/')).toEqual({ name: 'sync' });
     expect(parseLocation('/sync/AB12CD34')).toEqual({
       name: 'sync',
       code: 'AB12CD34',

@@ -62,16 +62,27 @@ input[type='checkbox']:not(.sr-only):indeterminate::before {
   transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
 }
 
-.btn:hover:not(:disabled):not(:has(:disabled)) {
+.btn:hover:not(:disabled):not([aria-disabled='true']):not(:has(:disabled)):not(:has([aria-disabled='true'])) {
   background: var(--surface-bright);
   border-color: var(--accent);
   color: var(--accent);
 }
 
 .btn:disabled,
-label.btn:has(:disabled) {
+.btn[aria-disabled='true'],
+label.btn:has(:disabled),
+label.btn:has([aria-disabled='true']) {
   opacity: 0.45;
   cursor: not-allowed;
+}
+
+@media (forced-colors: active) {
+  .btn[aria-disabled='true'],
+  label.btn:has([aria-disabled='true']) {
+    color: GrayText;
+    border-color: GrayText;
+    opacity: 1;
+  }
 }
 
 label.btn {
@@ -90,7 +101,7 @@ label.btn:has(:focus-visible) {
   border-color: var(--accent);
 }
 
-.btn-primary:hover:not(:disabled) {
+.btn-primary:hover:not(:disabled):not([aria-disabled='true']) {
   background: var(--accent-hover);
   border-color: var(--accent-hover);
   color: var(--accent-ink);
@@ -102,7 +113,7 @@ label.btn:has(:focus-visible) {
   border-color: var(--accent);
 }
 
-.btn-accent-soft:hover:not(:disabled) {
+.btn-accent-soft:hover:not(:disabled):not([aria-disabled='true']) {
   background: var(--accent);
   border-color: var(--accent);
   color: var(--accent-ink);
@@ -114,7 +125,7 @@ label.btn:has(:focus-visible) {
   border-color: var(--danger);
 }
 
-.btn-danger:hover:not(:disabled) {
+.btn-danger:hover:not(:disabled):not([aria-disabled='true']) {
   background: var(--danger);
   border-color: var(--danger);
   color: var(--accent-ink);
@@ -125,7 +136,7 @@ label.btn:has(:focus-visible) {
   border-color: transparent;
 }
 
-.btn-ghost:hover:not(:disabled) {
+.btn-ghost:hover:not(:disabled):not([aria-disabled='true']) {
   background: transparent;
   border-color: var(--accent);
   color: var(--accent);
@@ -204,4 +215,20 @@ label.btn:has(:focus-visible) {
   background: var(--rest-time-soft);
   color: var(--rest-time);
   border-color: var(--rest-time-border);
+}
+
+.is-syncing .icon {
+  animation: mize-sync-spin 1.1s linear infinite;
+}
+
+@keyframes mize-sync-spin {
+  to {
+    transform: rotate(-360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .is-syncing .icon {
+    animation: none;
+  }
 }

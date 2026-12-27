@@ -42,7 +42,13 @@ export async function mergeArchive(input: MergeInput): Promise<MergeSummary> {
     const existing = await result<RecipeRecord | undefined>(
       recipeStore.get(incoming.id),
     );
-    if (!existing || incoming.updatedAt > existing.updatedAt) {
+    const shouldWrite =
+      !existing ||
+      incoming.updatedAt > existing.updatedAt ||
+      (incoming.updatedAt === existing.updatedAt &&
+        Boolean(incoming.deletedAt) &&
+        !existing.deletedAt);
+    if (shouldWrite) {
       recipeStore.put(incoming);
       recipesMerged += 1;
     }
@@ -52,7 +58,13 @@ export async function mergeArchive(input: MergeInput): Promise<MergeSummary> {
     const existing = await result<MealRecord | undefined>(
       mealStore.get(incoming.id),
     );
-    if (!existing || incoming.updatedAt > existing.updatedAt) {
+    const shouldWrite =
+      !existing ||
+      incoming.updatedAt > existing.updatedAt ||
+      (incoming.updatedAt === existing.updatedAt &&
+        Boolean(incoming.deletedAt) &&
+        !existing.deletedAt);
+    if (shouldWrite) {
       mealStore.put(incoming);
       mealsMerged += 1;
     }

@@ -1,5 +1,6 @@
 node_modules/
 dist/
+dist-e2e/
 dist-extension/
 dist-extension*.zip
 extension-metadata.json
@@ -10,3 +11,5 @@ playwright-report/
 test-results/
 .DS_Store
 *.log
+.env
+.env.*

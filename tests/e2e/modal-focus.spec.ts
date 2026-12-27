@@ -142,7 +142,7 @@ test.describe('Modal & mobile menu focus visibility', () => {
     );
     await page
       .locator('#mobile-nav-drawer')
-      .getByRole('button', { name: 'Sync and Backup' })
+      .getByRole('button', { name: 'Sync & Backup' })
       .tap();
     const syncDialog = page.locator('dialog[open]');
     await expect(syncDialog).toBeVisible();

@@ -298,8 +298,11 @@ test('adaptive mobile nav keeps full wordmark & icons inline until overflow, the
   await page.waitForFunction(
     () => document.querySelector('.menu-trigger')?.getAttribute('aria-expanded') === 'true',
   );
-  await drawer.getByRole('button', { name: 'Sync and Backup' }).click();
-  await expect(page.locator('#sync-code-input')).toBeVisible();
+  await drawer.getByRole('button', { name: 'Sync & Backup' }).click();
+  const syncDialog = page.locator('dialog[open]');
+  await expect(syncDialog).toBeVisible();
+  await expect(syncDialog.locator('#sync-code-input')).toBeVisible();
+  await expect(syncDialog.getByRole('tab', { name: 'Drive' })).toHaveCount(0);
   expect(
     await page.evaluate(
       () => (document.getElementById('mobile-nav-drawer') as HTMLDialogElement).open,
@@ -326,7 +329,8 @@ test('adaptive mobile nav keeps full wordmark & icons inline until overflow, the
       },
     });
   });
-  await page.locator('dialog[open]').getByRole('button', { name: 'Export' }).click();
+  await syncDialog.getByRole('tab', { name: 'File' }).click();
+  await syncDialog.getByRole('button', { name: /Export/ }).click();
   await page.waitForFunction(
     () => (window as unknown as { __exported: unknown }).__exported !== null,
   );
@@ -343,8 +347,7 @@ test('adaptive mobile nav keeps full wordmark & icons inline until overflow, the
 
   // Verify the backup importer omits accept (so iOS Files never greys out .recipebook)
   // and cleanly re-imports the exported backup file.
-  const backupInput = page
-    .locator('dialog[open] .backup-section input[type="file"]');
+  const backupInput = syncDialog.locator('.file-pane input[type="file"]');
   await expect(backupInput).not.toHaveAttribute('accept');
   const nodeBuffer = (
     globalThis as unknown as { Buffer: { from(s: string, enc: string): never } }
@@ -354,7 +357,10 @@ test('adaptive mobile nav keeps full wordmark & icons inline until overflow, the
     mimeType: '',
     buffer: nodeBuffer.from(exported.text, 'utf8'),
   });
-  await expect(page.locator('dialog[open]')).toBeHidden();
+  await expect(syncDialog.locator('.file-status')).toContainText(/Imported/i);
+
+  await syncDialog.getByRole('button', { name: 'Close' }).first().click();
+  await expect(page.locator('dialog[open]')).toHaveCount(0);
 
   // Swaps ONLY when items cannot sit neatly next to each other
   const needed = compactMetrics.neededWidth;
