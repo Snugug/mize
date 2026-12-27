@@ -16,7 +16,7 @@
     ],
     "headers": [
       {
-        "regex": "^(?!/assets/|/icons/|/splash/).*",
+        "source": "**",
         "headers": [
           {
             "key": "Cross-Origin-Opener-Policy",
