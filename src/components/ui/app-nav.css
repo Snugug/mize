@@ -161,26 +161,17 @@
   border: 1.5px solid var(--spine-bg);
 }
 
-.spine-rail .status-dot-syncing {
-  background: var(--spine-bg);
-  border: 2px solid var(--spine-gold-bright);
+.spine-rail .sync-btn.is-syncing {
+  color: var(--spine-gold-bright);
 }
 
 .spine-rail .spine-btn[aria-current='page'] .status-dot-attention {
   border-color: var(--spine-surface);
 }
 
-.spine-rail .spine-btn[aria-current='page'] .status-dot-syncing {
-  background: var(--spine-surface);
-}
-
 @media (hover: hover) {
   .spine-rail .spine-btn:hover .status-dot-attention {
     border-color: var(--spine-surface);
-  }
-
-  .spine-rail .spine-btn:hover .status-dot-syncing {
-    background: var(--spine-surface);
   }
 }
 
@@ -189,12 +180,6 @@
     forced-color-adjust: none;
     background: Highlight;
     border-color: Canvas;
-  }
-
-  .spine-rail .status-dot-syncing {
-    forced-color-adjust: none;
-    background: Canvas;
-    border-color: Highlight;
   }
 }
 

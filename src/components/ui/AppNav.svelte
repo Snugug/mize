@@ -34,18 +34,20 @@
 
   const isGrocery = $derived(router.route.name === 'grocery');
 
-  const driveBadge = $derived<'attention' | 'syncing' | null>(
-    !driveState.configured || !driveState.linked
-      ? null
-      : driveState.status === 'reconnect_needed' || driveState.status === 'error'
-        ? 'attention'
-        : driveState.status === 'syncing'
-          ? 'syncing'
-          : null,
+  const driveSyncing = $derived(
+    driveState.configured &&
+      driveState.linked &&
+      driveState.status === 'syncing',
+  );
+
+  const driveAttention = $derived(
+    driveState.configured &&
+      driveState.linked &&
+      (driveState.status === 'reconnect_needed' || driveState.status === 'error'),
   );
 
   const syncLabel = $derived.by(() => {
-    if (driveBadge === 'syncing') return 'Sync & Backup (Syncing)';
+    if (driveSyncing) return 'Sync & Backup (Syncing)';
     if (driveState.status === 'reconnect_needed') {
       return 'Sync & Backup (Google Drive session expired)';
     }
@@ -55,11 +57,10 @@
     return 'Sync & Backup';
   });
 
-  const showMenuBadge = $derived(isCompact && !drawerExpanded && Boolean(driveBadge));
+  const showMenuBadge = $derived(isCompact && !drawerExpanded && driveAttention);
 
   const menuLabel = $derived.by(() => {
     if (!showMenuBadge) return 'Open menu';
-    if (driveBadge === 'syncing') return 'Open menu — Syncing with Google Drive';
     if (driveState.status === 'reconnect_needed') {
       return 'Open menu — Google Drive session expired';
     }
@@ -147,15 +148,15 @@
 
       <button
         type="button"
-        class="spine-btn"
+        class={['spine-btn sync-btn', driveSyncing && 'is-syncing']}
         title={syncLabel}
         aria-label={syncLabel}
         onclick={onOpenSync}
       >
         <Icon name="sync" size={19} />
-        {#if driveBadge}
+        {#if driveAttention}
           <span
-            class={['status-dot', `status-dot-${driveBadge}`]}
+            class="status-dot status-dot-attention"
             aria-hidden="true"
           ></span>
         {/if}
@@ -172,9 +173,9 @@
       onclick={() => drawerRef?.open()}
     >
       <Icon name="menu" size={24} />
-      {#if showMenuBadge && driveBadge}
+      {#if showMenuBadge}
         <span
-          class={['status-dot', `status-dot-${driveBadge}`]}
+          class="status-dot status-dot-attention"
           aria-hidden="true"
         ></span>
       {/if}
@@ -211,7 +212,8 @@
   {isRecipes}
   {isMeals}
   {isGrocery}
-  {driveBadge}
+  {driveSyncing}
+  {driveAttention}
   {syncLabel}
   {onOpenSync}
   onExpandedChange={(next) => (drawerExpanded = next)}

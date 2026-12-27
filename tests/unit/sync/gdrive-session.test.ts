@@ -152,7 +152,7 @@ describe('gdrive-session store & auto-sync scheduler', () => {
     vi.unstubAllGlobals();
   });
 
-  it('connects, debounces local edits (4s), and keeps mid-sync edits dirty for follow-up', async () => {
+  it('connects, debounces local edits (1s), and keeps mid-sync edits dirty for follow-up', async () => {
     cleanup = initDriveSync();
     await prepareGoogleSignIn();
 
@@ -179,7 +179,7 @@ describe('gdrive-session store & auto-sync scheduler', () => {
     expect(driveState.status).toBe('connected');
     expect(mockRunSync).toHaveBeenCalledTimes(1);
 
-    // Local mutation marks durable localDirty and debounces 4s
+    // Local mutation marks durable localDirty and debounces 1s
     mockRunSync.mockResolvedValueOnce({
       cookbookFileId: 'f-1',
       lastSyncedRevisionId: 'rev-2',
@@ -192,7 +192,7 @@ describe('gdrive-session store & auto-sync scheduler', () => {
     expect(readDriveMeta()?.localDirty).toBe(true);
     expect(driveState.hasPendingChanges).toBe(true);
 
-    await vi.advanceTimersByTimeAsync(3900);
+    await vi.advanceTimersByTimeAsync(900);
     expect(mockRunSync).toHaveBeenCalledTimes(1);
     await vi.advanceTimersByTimeAsync(200);
     expect(mockRunSync).toHaveBeenCalledTimes(2);
@@ -397,8 +397,8 @@ describe('gdrive-session store & auto-sync scheduler', () => {
     // Still dirty because mutation occurred mid-sync
     expect(readDriveMeta()?.localDirty).toBe(true);
 
-    // 4s follow-up debounce runs second sync and clears dirty
-    await vi.advanceTimersByTimeAsync(4100);
+    // 1s follow-up debounce runs second sync and clears dirty
+    await vi.advanceTimersByTimeAsync(1100);
     expect(mockRunSync).toHaveBeenCalledTimes(2);
     expect(readDriveMeta()?.localDirty).toBe(false);
 

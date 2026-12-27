@@ -203,18 +203,13 @@
   border: 1.5px solid var(--spine-bg);
 }
 
-.nav-drawer .drawer-status-dot-syncing {
-  background: var(--spine-bg);
-  border: 2px solid var(--spine-gold-bright);
+.nav-drawer .sync-btn.is-syncing {
+  color: var(--spine-gold-bright);
 }
 
 @media (hover: hover) {
   .nav-drawer .drawer-icon-btn:hover .drawer-status-dot-attention {
     border-color: var(--spine-surface);
-  }
-
-  .nav-drawer .drawer-icon-btn:hover .drawer-status-dot-syncing {
-    background: var(--spine-surface);
   }
 }
 
@@ -223,12 +218,6 @@
     forced-color-adjust: none;
     background: Highlight;
     border-color: Canvas;
-  }
-
-  .nav-drawer .drawer-status-dot-syncing {
-    forced-color-adjust: none;
-    background: Canvas;
-    border-color: Highlight;
   }
 }
 

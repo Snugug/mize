@@ -213,7 +213,10 @@
   <button
     bind:this={primaryBtnEl}
     type="button"
-    class="btn btn-primary drive-primary-btn"
+    class={[
+      'btn btn-primary drive-primary-btn',
+      driveState.status === 'syncing' && 'is-syncing',
+    ]}
     aria-disabled={primaryDisabled ? 'true' : undefined}
     aria-label={primaryAriaLabel}
     onclick={handlePrimaryClick}

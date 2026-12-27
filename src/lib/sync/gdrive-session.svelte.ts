@@ -23,7 +23,7 @@ import type {
   DriveSyncStatus,
 } from './gdrive-types';
 
-const DEBOUNCE_MS = 4_000;
+const DEBOUNCE_MS = 1_000;
 const VISIBILITY_THROTTLE_MS = 60_000;
 
 interface DriveRuntime {

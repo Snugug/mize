@@ -21,7 +21,8 @@
     isRecipes: boolean;
     isMeals: boolean;
     isGrocery: boolean;
-    driveBadge: 'attention' | 'syncing' | null;
+    driveSyncing: boolean;
+    driveAttention: boolean;
     syncLabel: string;
     onOpenSync: () => void;
     onExpandedChange: (expanded: boolean) => void;
@@ -32,7 +33,8 @@
     isRecipes,
     isMeals,
     isGrocery,
-    driveBadge,
+    driveSyncing,
+    driveAttention,
     syncLabel,
     onOpenSync,
     onExpandedChange,
@@ -250,15 +252,15 @@
 
           <button
             type="button"
-            class="drawer-icon-btn"
+            class={['drawer-icon-btn sync-btn', driveSyncing && 'is-syncing']}
             title={syncLabel}
             aria-label={syncLabel}
             onclick={handleSync}
           >
             <Icon name="sync" size={20} />
-            {#if driveBadge}
+            {#if driveAttention}
               <span
-                class={['drawer-status-dot', `drawer-status-dot-${driveBadge}`]}
+                class="drawer-status-dot drawer-status-dot-attention"
                 aria-hidden="true"
               ></span>
             {/if}

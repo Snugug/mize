@@ -216,3 +216,19 @@ label.btn:has(:focus-visible) {
   color: var(--rest-time);
   border-color: var(--rest-time-border);
 }
+
+.is-syncing .icon {
+  animation: mize-sync-spin 1.1s linear infinite;
+}
+
+@keyframes mize-sync-spin {
+  to {
+    transform: rotate(-360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .is-syncing .icon {
+    animation: none;
+  }
+}
