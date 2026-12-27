@@ -189,11 +189,13 @@
 }
 
 .nav-drawer .drawer-status-dot {
-  margin-inline-start: auto;
-  flex-shrink: 0;
-  inline-size: 0.6rem;
-  block-size: 0.6rem;
+  position: absolute;
+  inset-block-start: 0.25rem;
+  inset-inline-end: 0.25rem;
+  inline-size: 0.55rem;
+  block-size: 0.55rem;
   border-radius: 999px;
+  pointer-events: none;
 }
 
 .nav-drawer .drawer-status-dot-attention {
@@ -206,20 +208,12 @@
   border: 2px solid var(--spine-gold-bright);
 }
 
-.nav-drawer .drawer-link[aria-current='page'] .drawer-status-dot-attention {
-  border-color: var(--spine-surface);
-}
-
-.nav-drawer .drawer-link[aria-current='page'] .drawer-status-dot-syncing {
-  background: var(--spine-surface);
-}
-
 @media (hover: hover) {
-  .nav-drawer .drawer-link:hover .drawer-status-dot-attention {
+  .nav-drawer .drawer-icon-btn:hover .drawer-status-dot-attention {
     border-color: var(--spine-surface);
   }
 
-  .nav-drawer .drawer-link:hover .drawer-status-dot-syncing {
+  .nav-drawer .drawer-icon-btn:hover .drawer-status-dot-syncing {
     background: var(--spine-surface);
   }
 }
@@ -248,6 +242,7 @@
 }
 
 .nav-drawer .drawer-icon-btn {
+  position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;

@@ -9,7 +9,7 @@
   import { initStorageProtection } from '$lib/pwa/storage.svelte';
   import { attachWakeLockVisibility } from '$lib/pwa/wakelock.svelte';
   import { loadCookbook } from '$lib/state/cookbook.svelte';
-  import { initRouter, router } from '$lib/state/router.svelte';
+  import { initRouter, navigate, router } from '$lib/state/router.svelte';
   import { href } from '$lib/state/routes';
   import { driveState, initDriveSync } from '$lib/sync/gdrive-session.svelte';
   import AppNav from '$components/ui/AppNav.svelte';
@@ -21,30 +21,31 @@
   import MealDetailView from '$views/MealDetailView.svelte';
   import GroceryView from '$views/GroceryView.svelte';
 
+  interface SyncDialogProps {
+    open: boolean;
+    initialCode?: string;
+    onClose: () => void;
+  }
+
+  let syncOpen = $state(false);
+  let deepLinkCode = $state<string | undefined>(undefined);
+  let SyncDialogComponent = $state<Component<SyncDialogProps> | null>(null);
+  let syncDialogLoading: Promise<void> | undefined;
+
   let cleanupRouter: (() => void) | undefined;
   let cleanupWakeLock: (() => void) | undefined;
   let cleanupStorage: (() => void) | undefined;
   let cleanupSw: (() => void) | undefined;
   let cleanupDrive: (() => void) | undefined;
 
-  let SyncViewComponent = $state<Component<{ initialCode?: string }> | null>(
-    null,
-  );
-  let syncViewError = $state(false);
-  let syncViewLoading: Promise<void> | undefined;
-
-  function ensureSyncViewLoaded(): void {
-    if (SyncViewComponent || syncViewLoading) return;
-    syncViewError = false;
-    syncViewLoading = import('$views/SyncView.svelte')
+  function ensureSyncDialogLoaded(): void {
+    if (SyncDialogComponent || syncDialogLoading) return;
+    syncDialogLoading = import('$components/sync/SyncDialog.svelte')
       .then((mod) => {
-        SyncViewComponent = mod.default;
-      })
-      .catch(() => {
-        syncViewError = true;
+        SyncDialogComponent = mod.default;
       })
       .finally(() => {
-        syncViewLoading = undefined;
+        syncDialogLoading = undefined;
       });
   }
 
@@ -67,25 +68,39 @@
 
   $effect(() => {
     if (router.route.name === 'sync') {
-      ensureSyncViewLoaded();
-    }
-    if (typeof document !== 'undefined') {
-      document.title =
-        router.route.name === 'sync' ? 'Sync & Backup — Mize' : 'Mize';
+      deepLinkCode = router.route.code;
+      syncOpen = true;
     }
   });
 
+  $effect(() => {
+    if (syncOpen) {
+      ensureSyncDialogLoaded();
+    }
+  });
+
+  function openSync(): void {
+    deepLinkCode = undefined;
+    syncOpen = true;
+  }
+
+  function closeSync(): void {
+    syncOpen = false;
+    deepLinkCode = undefined;
+    if (router.route.name === 'sync') {
+      navigate('/');
+    }
+  }
+
   const showUpdatePrompt = $derived(
-    swState.needRefresh &&
-      router.route.name !== 'sync' &&
-      driveState.status !== 'syncing',
+    swState.needRefresh && !syncOpen && driveState.status !== 'syncing',
   );
 </script>
 
 <a href="#main-content" class="skip-link">Skip to content</a>
 
 <div class="app-shell">
-  <AppNav />
+  <AppNav onOpenSync={openSync} />
 
   <UpdatePrompt
     open={showUpdatePrompt}
@@ -94,36 +109,8 @@
   />
 
   <main id="main-content" class="main-shell">
-    {#if router.route.name === 'library'}
-      <LibraryView />
-    {:else if router.route.name === 'sync'}
-      {#if SyncViewComponent}
-        <SyncViewComponent initialCode={router.route.code} />
-      {:else if syncViewError}
-        <section class="sync-loading">
-          <header class="sync-loading-head">
-            <h1>Sync &amp; Backup</h1>
-          </header>
-          <p class="sync-load-err" role="alert">
-            Could not load Sync &amp; Backup.
-          </p>
-          <div>
-            <button
-              type="button"
-              class="btn btn-sm"
-              onclick={ensureSyncViewLoaded}
-            >
-              Retry
-            </button>
-          </div>
-        </section>
-      {:else}
-        <section class="sync-loading" aria-busy="true">
-          <header class="sync-loading-head">
-            <h1>Sync &amp; Backup</h1>
-          </header>
-        </section>
-      {/if}
+    {#if router.route.name === 'library' || router.route.name === 'sync'}
+      <LibraryView onOpenSync={openSync} />
     {:else if router.route.name === 'recipe-new'}
       <RecipeEditorView />
     {:else if router.route.name === 'recipe-edit'}
@@ -158,6 +145,14 @@
   </footer>
 </div>
 
+{#if SyncDialogComponent}
+  <SyncDialogComponent
+    open={syncOpen}
+    initialCode={deepLinkCode}
+    onClose={closeSync}
+  />
+{/if}
+
 <style>
   .skip-link {
     position: absolute;
@@ -190,27 +185,6 @@
     max-inline-size: 74rem;
     margin-inline: auto;
     padding: var(--space-5) clamp(1rem, 3vw, 2.5rem) var(--space-6);
-  }
-
-  .sync-loading {
-    display: grid;
-    gap: var(--space-4);
-    align-content: start;
-    min-block-size: 28rem;
-  }
-
-  .sync-loading-head {
-    padding-block-end: var(--space-3);
-    border-block-end: 2px solid var(--border-strong);
-  }
-
-  .sync-loading-head h1 {
-    font-size: clamp(1.8rem, 3.4vw, 2.5rem);
-  }
-
-  .sync-load-err {
-    color: var(--danger);
-    font-size: 0.95rem;
   }
 
   .site-footer {

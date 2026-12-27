@@ -21,9 +21,9 @@
     isRecipes: boolean;
     isMeals: boolean;
     isGrocery: boolean;
-    isSync: boolean;
     driveBadge: 'attention' | 'syncing' | null;
     syncLabel: string;
+    onOpenSync: () => void;
     onExpandedChange: (expanded: boolean) => void;
   }
 
@@ -32,9 +32,9 @@
     isRecipes,
     isMeals,
     isGrocery,
-    isSync,
     driveBadge,
     syncLabel,
+    onOpenSync,
     onExpandedChange,
   }: Props = $props();
 
@@ -81,6 +81,11 @@
   function handleNavClick(): void {
     // Defer smooth slide-out one frame so Navigation API commit doesn't cancel the scroll
     requestAnimationFrame(() => close());
+  }
+
+  function handleSync(): void {
+    close(true);
+    onOpenSync();
   }
 
   function handleDialogClick(event: MouseEvent): void {
@@ -224,27 +229,10 @@
             <Icon name="cart" size={20} />
             <span class="drawer-label">Groceries</span>
           </a>
-
-          <a
-            href={href('/sync')}
-            class="drawer-link"
-            aria-current={isSync ? 'page' : undefined}
-            aria-label={syncLabel}
-            onclick={handleNavClick}
-          >
-            <Icon name="sync" size={20} />
-            <span class="drawer-label">Sync &amp; Backup</span>
-            {#if driveBadge}
-              <span
-                class={['drawer-status-dot', `drawer-status-dot-${driveBadge}`]}
-                aria-hidden="true"
-              ></span>
-            {/if}
-          </a>
         </nav>
 
-        {#if wakeLock.supported}
-          <div class="drawer-footer">
+        <div class="drawer-footer">
+          {#if wakeLock.supported}
             <button
               type="button"
               class="drawer-icon-btn wake-btn"
@@ -258,8 +246,24 @@
                 size={21}
               />
             </button>
-          </div>
-        {/if}
+          {/if}
+
+          <button
+            type="button"
+            class="drawer-icon-btn"
+            title={syncLabel}
+            aria-label={syncLabel}
+            onclick={handleSync}
+          >
+            <Icon name="sync" size={20} />
+            {#if driveBadge}
+              <span
+                class={['drawer-status-dot', `drawer-status-dot-${driveBadge}`]}
+                aria-hidden="true"
+              ></span>
+            {/if}
+          </button>
+        </div>
       </div>
     </div>
   </div>

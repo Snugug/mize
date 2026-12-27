@@ -7,6 +7,12 @@
   import NavDrawer from './NavDrawer.svelte';
   import './app-nav.css';
 
+  interface Props {
+    onOpenSync: () => void;
+  }
+
+  const { onOpenSync }: Props = $props();
+
   const drawerId = 'mobile-nav-drawer';
 
   let headerEl = $state<HTMLElement>();
@@ -27,7 +33,6 @@
   );
 
   const isGrocery = $derived(router.route.name === 'grocery');
-  const isSync = $derived(router.route.name === 'sync');
 
   const driveBadge = $derived<'attention' | 'syncing' | null>(
     !driveState.configured || !driveState.linked
@@ -140,12 +145,12 @@
         </button>
       {/if}
 
-      <a
-        href={href('/sync')}
-        class="spine-btn sync-link"
-        aria-current={isSync ? 'page' : undefined}
+      <button
+        type="button"
+        class="spine-btn"
         title={syncLabel}
         aria-label={syncLabel}
+        onclick={onOpenSync}
       >
         <Icon name="sync" size={19} />
         {#if driveBadge}
@@ -154,7 +159,7 @@
             aria-hidden="true"
           ></span>
         {/if}
-      </a>
+      </button>
     </div>
 
     <button
@@ -194,7 +199,7 @@
         {#if wakeLock.supported}
           <span class="spine-btn"><Icon name="coffee" size={20} /></span>
         {/if}
-        <span class="spine-btn sync-link"><Icon name="sync" size={19} /></span>
+        <span class="spine-btn"><Icon name="sync" size={19} /></span>
       </span>
     </div>
   </div>
@@ -206,8 +211,8 @@
   {isRecipes}
   {isMeals}
   {isGrocery}
-  {isSync}
   {driveBadge}
   {syncLabel}
+  {onOpenSync}
   onExpandedChange={(next) => (drawerExpanded = next)}
 />
