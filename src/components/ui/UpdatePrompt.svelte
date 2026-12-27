@@ -1,141 +1,138 @@
-<script lang="ts">
-  /**
-   * Non-blocking Cream + Terracotta Band & Spine action toast.
-   * Used for PWA updates ("Update ready" -> Reload) and Google Drive reauth
-   * ("Drive session expired" -> Reconnect).
-   * - Desktop (> 820px, left spine): bottom-right Tri-Stripe Pill in top layer.
-   * - Mobile (<= 820px, top bar): slim Cream Docked Strip directly beneath the top bar.
-   * Uses native popover="manual", @starting-style entry/exit motion, and ariaNotify().
-   */
-  import Icon, { type IconName } from './Icon.svelte';
+<script lang="ts" module>
+  import type { IconName } from './Icon.svelte';
 
-  interface Props {
-    open: boolean;
-    message?: string;
-    actionLabel?: string;
-    actionIcon?: IconName;
+  export interface ActionToastItem {
+    id: string;
+    message: string;
+    actionLabel: string;
+    actionIcon: IconName;
     actionDisabled?: boolean;
-    regionLabel?: string;
-    dismissLabel?: string;
-    announcement?: string;
-    onReload?: () => void;
-    onAction?: () => void;
+    regionLabel: string;
+    dismissLabel: string;
+    announcement: string;
+    onAction: () => void;
     onDismiss: () => void;
   }
+</script>
 
-  const {
-    open,
-    message = 'Update ready',
-    actionLabel = 'Reload',
-    actionIcon = 'refresh',
-    actionDisabled = false,
-    regionLabel = 'App update',
-    dismissLabel = 'Dismiss update notification',
-    announcement = 'Update ready. Actions available.',
-    onReload,
-    onAction,
-    onDismiss,
-  }: Props = $props();
+<script lang="ts">
+  /**
+   * Stacked non-blocking Cream + Terracotta Band & Spine action toasts
+   * (PWA update ready, Google Drive session expired).
+   * - Desktop (> 820px, left spine): stacked bottom-right Tri-Stripe Pills in top layer.
+   * - Mobile (<= 820px, top bar): stacked slim Cream Docked Strips beneath the top bar.
+   * Uses native popover="manual", @starting-style entry/exit motion, and ariaNotify().
+   */
+  import Icon from './Icon.svelte';
+
+  interface Props {
+    items: readonly ActionToastItem[];
+  }
+
+  const { items }: Props = $props();
 
   let el = $state<HTMLElement>();
-  let announced = false;
-
-  function handleAction(): void {
-    if (actionDisabled) return;
-    (onAction ?? onReload)?.();
-  }
+  const announcedIds = new Set<string>();
 
   $effect(() => {
     if (!el) return;
-    if (open) {
+    const currentIds = new Set(items.map((item) => item.id));
+    for (const prev of announcedIds) {
+      if (!currentIds.has(prev)) announcedIds.delete(prev);
+    }
+
+    if (items.length > 0) {
       if (!el.matches(':popover-open')) {
         el.showPopover();
       }
-      if (!announced) {
-        announced = true;
-        const doc = document as Document & {
-          ariaNotify?: (msg: string) => void;
-        };
-        doc.ariaNotify?.(announcement);
+      const doc = document as Document & {
+        ariaNotify?: (msg: string) => void;
+      };
+      for (const item of items) {
+        if (!announcedIds.has(item.id)) {
+          announcedIds.add(item.id);
+          doc.ariaNotify?.(item.announcement);
+        }
       }
-    } else {
-      if (el.matches(':popover-open')) {
-        el.hidePopover();
-      }
-      announced = false;
+    } else if (el.matches(':popover-open')) {
+      el.hidePopover();
     }
   });
 
-  $effect(() => {
-    if (!el || !open) return;
-    const node = el;
-    const onKeydown = (e: KeyboardEvent): void => {
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        onDismiss();
-      }
-    };
-    node.addEventListener('keydown', onKeydown);
-    return () => node.removeEventListener('keydown', onKeydown);
-  });
+  function handleToastKeydown(e: KeyboardEvent, item: ActionToastItem): void {
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      item.onDismiss();
+    }
+  }
 </script>
 
-<aside
+<div
   bind:this={el}
   popover="manual"
-  class="update-prompt"
-  role="region"
-  aria-label={regionLabel}
+  class="toast-stack"
+  data-count={items.length}
 >
-  <div class="update-stripe" aria-hidden="true">
-    <span class="s1"></span>
-    <span class="s2"></span>
-    <span class="s3"></span>
-  </div>
+  {#each items as item (item.id)}
+    <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+    <aside
+      class="update-prompt"
+      role="region"
+      aria-label={item.regionLabel}
+      onkeydown={(e) => handleToastKeydown(e, item)}
+    >
+      <div class="update-stripe" aria-hidden="true">
+        <span class="s1"></span>
+        <span class="s2"></span>
+        <span class="s3"></span>
+      </div>
 
-  <div class="update-body">
-    <span class="update-label">{message}</span>
-    <div class="update-actions">
-      <button
-        type="button"
-        class="update-reload"
-        aria-disabled={actionDisabled ? 'true' : undefined}
-        onclick={handleAction}
-      >
-        <Icon name={actionIcon} size={14} />
-        <span>{actionLabel}</span>
-      </button>
-      <button
-        type="button"
-        class="update-dismiss"
-        title="Dismiss"
-        aria-label={dismissLabel}
-        onclick={onDismiss}
-      >
-        <Icon name="close" size={16} />
-      </button>
-    </div>
-  </div>
-</aside>
+      <div class="update-body">
+        <span class="update-label">{item.message}</span>
+        <div class="update-actions">
+          <button
+            type="button"
+            class="update-reload"
+            aria-disabled={item.actionDisabled ? 'true' : undefined}
+            onclick={() => {
+              if (!item.actionDisabled) item.onAction();
+            }}
+          >
+            <Icon name={item.actionIcon} size={14} />
+            <span>{item.actionLabel}</span>
+          </button>
+          <button
+            type="button"
+            class="update-dismiss"
+            title="Dismiss"
+            aria-label={item.dismissLabel}
+            onclick={item.onDismiss}
+          >
+            <Icon name="close" size={16} />
+          </button>
+        </div>
+      </div>
+    </aside>
+  {/each}
+</div>
 
 <style>
-  .update-prompt {
+  .toast-stack {
     position: fixed;
     inset: auto;
     inset-block-end: 1.25rem;
     inset-inline-end: 1.5rem;
     margin: 0;
     padding: 0;
+    border: 0;
+    background: transparent;
+    overflow: visible;
     inline-size: auto;
     max-inline-size: calc(100dvw - var(--spine-width) - 3rem);
     display: none;
-    grid-template-columns: 9px minmax(0, 1fr);
-    background: var(--surface);
-    color: var(--ink);
-    border: 1.5px solid var(--border-strong);
-    border-radius: var(--radius-md);
-    box-shadow: 0 4px 12px rgb(36 21 11 / 0.16);
-    overflow: clip;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 0.5rem;
     opacity: 0;
     translate: 0 8px;
     transition:
@@ -146,17 +143,29 @@
     transition-behavior: allow-discrete;
   }
 
-  .update-prompt:popover-open {
-    display: grid;
+  .toast-stack:popover-open {
+    display: flex;
     opacity: 1;
     translate: 0 0;
   }
 
   @starting-style {
-    .update-prompt:popover-open {
+    .toast-stack:popover-open {
       opacity: 0;
       translate: 0 8px;
     }
+  }
+
+  .update-prompt {
+    display: grid;
+    grid-template-columns: 9px minmax(0, 1fr);
+    background: var(--surface);
+    color: var(--ink);
+    border: 1.5px solid var(--border-strong);
+    border-radius: var(--radius-md);
+    box-shadow: 0 4px 12px rgb(36 21 11 / 0.16);
+    overflow: clip;
+    max-inline-size: 100%;
   }
 
   .update-stripe {
@@ -250,7 +259,10 @@
     border-radius: var(--radius-md);
     background: transparent;
     color: var(--ink-muted);
-    transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
+    transition:
+      background-color 120ms ease,
+      border-color 120ms ease,
+      color 120ms ease;
   }
 
   .update-dismiss::after {
@@ -265,28 +277,33 @@
     color: var(--ink);
   }
 
-  /* Mobile (<= 820px, when top bar is active): Cream Docked Strip beneath top tri-stripe */
+  /* Mobile (<= 820px, when top bar is active): stacked Cream Docked Strips beneath top tri-stripe */
   @media (max-width: 820px) {
-    .update-prompt {
+    .toast-stack {
       inset-block-start: var(--mobile-nav-height);
       inset-block-end: auto;
       inset-inline: 0;
       inline-size: 100%;
       max-inline-size: none;
+      align-items: stretch;
+      gap: 0;
+      translate: 0 -6px;
+    }
+
+    @starting-style {
+      .toast-stack:popover-open {
+        opacity: 0;
+        translate: 0 -6px;
+      }
+    }
+
+    .update-prompt {
       min-block-size: var(--update-strip-height);
       grid-template-columns: minmax(0, 1fr);
       border: 0;
       border-block-end: 1.5px solid var(--border-strong);
       border-radius: 0;
       box-shadow: none;
-      translate: 0 -6px;
-    }
-
-    @starting-style {
-      .update-prompt:popover-open {
-        opacity: 0;
-        translate: 0 -6px;
-      }
     }
 
     .update-stripe {
@@ -305,13 +322,13 @@
   }
 
   @media (prefers-reduced-motion: reduce) {
-    .update-prompt,
-    .update-prompt:popover-open {
+    .toast-stack,
+    .toast-stack:popover-open {
       translate: none;
     }
 
     @starting-style {
-      .update-prompt:popover-open {
+      .toast-stack:popover-open {
         translate: none;
       }
     }

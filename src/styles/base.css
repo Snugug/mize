@@ -31,9 +31,15 @@ body {
     scroll-padding-top: calc(var(--mobile-nav-height) + 1rem);
   }
 
-  html:has(.update-prompt:popover-open) {
+  html:has(.toast-stack[data-count='1']:popover-open) {
     scroll-padding-top: calc(
       var(--mobile-nav-height) + var(--update-strip-height) + 1rem
+    );
+  }
+
+  html:has(.toast-stack[data-count='2']:popover-open) {
+    scroll-padding-top: calc(
+      var(--mobile-nav-height) + var(--update-strip-height) * 2 + 1rem
     );
   }
 }

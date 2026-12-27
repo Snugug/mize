@@ -18,7 +18,9 @@
     reconnectGoogleDrive,
   } from '$lib/sync/gdrive-session.svelte';
   import AppNav from '$components/ui/AppNav.svelte';
-  import UpdatePrompt from '$components/ui/UpdatePrompt.svelte';
+  import UpdatePrompt, {
+    type ActionToastItem,
+  } from '$components/ui/UpdatePrompt.svelte';
   import LibraryView from '$views/LibraryView.svelte';
   import RecipeView from '$views/RecipeView.svelte';
   import RecipeEditorView from '$views/RecipeEditorView.svelte';
@@ -103,14 +105,45 @@
   );
 
   const showDriveReconnectPrompt = $derived(
-    !showUpdatePrompt &&
-      !syncOpen &&
+    !syncOpen &&
       !drivePromptDismissed &&
       driveState.configured &&
       driveState.linked &&
       !driveState.offline &&
       driveState.status === 'reconnect_needed',
   );
+
+  const actionToasts = $derived.by<ActionToastItem[]>(() => {
+    const list: ActionToastItem[] = [];
+    if (showUpdatePrompt) {
+      list.push({
+        id: 'app-update',
+        message: 'Update ready',
+        actionLabel: 'Reload',
+        actionIcon: 'refresh',
+        regionLabel: 'App update',
+        dismissLabel: 'Dismiss update notification',
+        announcement: 'Update ready. Actions available.',
+        onAction: applyUpdate,
+        onDismiss: dismissUpdate,
+      });
+    }
+    if (showDriveReconnectPrompt) {
+      list.push({
+        id: 'drive-reconnect',
+        message: 'Drive session expired',
+        actionLabel: driveState.gisError ? 'Retry' : 'Reconnect',
+        actionIcon: 'sync',
+        actionDisabled: !driveState.gisReady && !driveState.gisError,
+        regionLabel: 'Google Drive',
+        dismissLabel: 'Dismiss Google Drive reconnect notification',
+        announcement: 'Google Drive session expired. Reconnect available.',
+        onAction: handleDriveToastReconnect,
+        onDismiss: () => (drivePromptDismissed = true),
+      });
+    }
+    return list;
+  });
 
   // Reset toast dismissal when Drive leaves reconnect_needed
   $effect(() => {
@@ -144,28 +177,7 @@
 <div class="app-shell">
   <AppNav onOpenSync={openSync} />
 
-  <UpdatePrompt
-    open={showUpdatePrompt || showDriveReconnectPrompt}
-    message={showUpdatePrompt ? 'Update ready' : 'Drive session expired'}
-    actionLabel={showUpdatePrompt
-      ? 'Reload'
-      : driveState.gisError
-        ? 'Retry'
-        : 'Reconnect'}
-    actionIcon={showUpdatePrompt ? 'refresh' : 'sync'}
-    actionDisabled={!showUpdatePrompt && !driveState.gisReady && !driveState.gisError}
-    regionLabel={showUpdatePrompt ? 'App update' : 'Google Drive'}
-    dismissLabel={showUpdatePrompt
-      ? 'Dismiss update notification'
-      : 'Dismiss Google Drive reconnect notification'}
-    announcement={showUpdatePrompt
-      ? 'Update ready. Actions available.'
-      : 'Google Drive session expired. Reconnect available.'}
-    onAction={showUpdatePrompt ? applyUpdate : handleDriveToastReconnect}
-    onDismiss={showUpdatePrompt
-      ? dismissUpdate
-      : () => (drivePromptDismissed = true)}
-  />
+  <UpdatePrompt items={actionToasts} />
 
   <main id="main-content" class="main-shell">
     {#if router.route.name === 'library' || router.route.name === 'sync'}
@@ -297,9 +309,15 @@
       padding: 0 var(--space-3) var(--space-5);
     }
 
-    .app-shell:has(:global(.update-prompt:popover-open)) .main-shell {
+    .app-shell:has(:global(.toast-stack[data-count='1']:popover-open)) .main-shell {
       padding-block-start: calc(
         var(--mobile-nav-height) + var(--update-strip-height) + var(--space-4)
+      );
+    }
+
+    .app-shell:has(:global(.toast-stack[data-count='2']:popover-open)) .main-shell {
+      padding-block-start: calc(
+        var(--mobile-nav-height) + var(--update-strip-height) * 2 + var(--space-4)
       );
     }
   }

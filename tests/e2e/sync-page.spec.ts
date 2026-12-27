@@ -508,3 +508,90 @@ test('/sync/:code deep link opens SyncDialog directly on Device tab and clears U
 
   expect(errors).toEqual([]);
 });
+
+test('stacks Update ready and Drive session expired toasts cleanly on desktop and mobile without overlapping content', async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  const drive = createMockDriveState();
+  await installGisAndDriveMocks(page, drive);
+
+  await page.addInitScript(() => {
+    const waiting = { state: 'installed', postMessage() {} };
+    const reg = {
+      waiting,
+      installing: null,
+      update: () => Promise.resolve(),
+      addEventListener() {},
+    };
+    Object.defineProperty(navigator, 'serviceWorker', {
+      configurable: true,
+      value: {
+        controller: {},
+        register: () => Promise.resolve(reg),
+        addEventListener() {},
+        removeEventListener() {},
+      },
+    });
+    localStorage.setItem(
+      'mize.gdrive.meta.v1',
+      JSON.stringify({
+        linked: true,
+        email: 'chef@example.com',
+        lastSyncedAt: Date.now() - 4_000_000,
+        localDirty: true,
+        mutationSeq: 2,
+        pendingPhotoSync: false,
+      }),
+    );
+  });
+
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto('/');
+
+  const updateToast = page.getByRole('region', { name: 'App update' });
+  const driveToast = page.getByRole('region', { name: 'Google Drive' });
+  await expect(updateToast).toBeVisible();
+  await expect(driveToast).toBeVisible();
+
+  const desktopBoxes = await Promise.all([
+    updateToast.boundingBox(),
+    driveToast.boundingBox(),
+  ]);
+  expect(desktopBoxes[0]!.y + desktopBoxes[0]!.height).toBeLessThan(
+    desktopBoxes[1]!.y,
+  );
+
+  // Mobile 375px: both full-width strips stacked beneath header and above H1
+  await page.setViewportSize({ width: 375, height: 812 });
+  const mobileMetrics = await page.evaluate(() => {
+    const header = document.querySelector('.spine-rail')!.getBoundingClientRect();
+    const toasts = [...document.querySelectorAll('.update-prompt')].map((el) =>
+      el.getBoundingClientRect(),
+    );
+    const h1 = document.querySelector('h1')!.getBoundingClientRect();
+    return {
+      headerBottom: Math.round(header.bottom),
+      firstTop: Math.round(toasts[0].top),
+      firstBottom: Math.round(toasts[0].bottom),
+      secondTop: Math.round(toasts[1].top),
+      secondBottom: Math.round(toasts[1].bottom),
+      firstWidth: Math.round(toasts[0].width),
+      secondWidth: Math.round(toasts[1].width),
+      h1Top: Math.round(h1.top),
+    };
+  });
+  expect(Math.abs(mobileMetrics.firstTop - mobileMetrics.headerBottom)).toBeLessThanOrEqual(1);
+  expect(Math.abs(mobileMetrics.secondTop - mobileMetrics.firstBottom)).toBeLessThanOrEqual(1);
+  expect(mobileMetrics.firstWidth).toBe(375);
+  expect(mobileMetrics.secondWidth).toBe(375);
+  expect(mobileMetrics.h1Top).toBeGreaterThanOrEqual(mobileMetrics.secondBottom + 8);
+
+  // Dismissing one keeps the other visible
+  await updateToast.getByRole('button', { name: 'Dismiss update notification' }).click();
+  await expect(updateToast).toBeHidden();
+  await expect(driveToast).toBeVisible();
+
+  expect(errors).toEqual([]);
+});
