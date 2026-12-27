@@ -113,10 +113,10 @@ export function getDisplayHistory(recipe: RecipeRecord): RecipeRevision[];
    - Calls `const { record, changed } = recordRecipeRevision(existing, plain, { comment: options?.comment })`.
    - Never overwrites `record.updatedAt = Date.now()` afterward!
    - If `changed` (or `!existing`), persists `database.putRecipe(record)`, reloads cookbook, and runs `pruneRecipeReferences`. If `!changed`, skips redundant IDB writes (draft is still cleared by `commitRecipeSave`).
-7. **Non-editor mutations & Proxy efficiency (`cookbook.svelte.ts`, `operations.ts`):**
-   - `updateRecipeMeta` (`rating`, `favorite`) preserves `existing.history` intact without appending a revision and without deep-cloning all 50 snapshots (shallow-copy top-level record while keeping plain `history` array).
-   - Store `cookbook.recipes` using `$state.raw<RecipeRecord[]>([])` (verified: all updates reassign `cookbook.recipes = ...` as a whole array) so Svelte 5 does not recursively wrap 50-revision histories in deep Proxies.
-   - `deleteRecipe` (`src/lib/db/operations.ts`) strips `history` when writing a tombstone (`deletedAt`) so deleted recipes do not bloat IDB or sync payloads with 50 dead snapshots.
+- **Non-editor mutations & Proxy efficiency (`cookbook.svelte.ts`, `operations.ts`):**
+  - `updateRecipeMeta` (`rating`, `favorite`) preserves `existing.history` intact without appending a revision and without deep-cloning all 50 snapshots (shallow-copy top-level record while keeping plain `history` array).
+  - Convert `cookbook` to a Svelte 5 `CookbookState` class storing `recipes = $state.raw<RecipeRecord[]>([])` and `imageUrls = $state.raw<Record<string, string>>({})` so Svelte 5 does not recursively wrap 50-revision histories in deep Proxies.
+  - `deleteRecipe` (`src/lib/db/operations.ts`) strips `history` when writing a tombstone (`deletedAt`) so deleted recipes do not bloat IDB or sync payloads with 50 dead snapshots.
 8. **`getDisplayHistory(recipe)`:** Returns `recipe.history` when non-empty; for legacy recipes without `history`, returns a single synthetic entry `[{ id: makeBaselineRevisionId(recipe.id, recipe.updatedAt), savedAt: recipe.updatedAt, snapshot: extractRecipeSnapshot(recipe) }]`.
 
 ### 2.3 Canonical Snapshot Projection (`canonicalizeSnapshot` & `snapshotsEqual`)
@@ -154,10 +154,10 @@ Shared explicit typed projection used by both `snapshotsEqual` and `history-diff
 ### 3.2 Bidirectional P2P Sync & Archive Merge (`src/lib/sync/archive.ts`, `src/lib/db/maintenance.ts`)
 - **History digest in `SyncIndex` (`archive.ts`):**
   - `computeHistoryDigest(history)` produces a compact deterministic 16-hex-char digest over the sorted revision IDs (two independent 32-bit FNV-1a hashes, synchronous, zero dependencies).
-  - `buildIndex(...)` populates optional `recipeHistory: Record<string, string>` for live recipes with non-empty history. Older v1 peers ignore this unknown field cleanly.
+  - `buildIndex(...)` **always** populates optional `recipeHistory: Record<string, string>` (even `{}`) so history-capable peers with no history yet are distinguished from legacy v1 peers (`recipeHistory === undefined`). Older v1 peers ignore this unknown field cleanly.
   - `computeDelta(...)` includes a recipe `r` if:
     1. `!(typeof at === 'number' && at >= r.updatedAt)` (standard LWW), **OR**
-    2. `!r.deletedAt && peerHistory && r.history?.length > 0 && peerHistory[r.id] !== computeHistoryDigest(r.history)`.
+    2. `!r.deletedAt && peerHistory !== undefined && r.history?.length > 0 && peerHistory[r.id] !== computeHistoryDigest(r.history)`.
   - This guarantees **exact bidirectional history convergence in a single P2P sync** when two devices edit offline, and keeps historical photos synchronized with the revisions that reference them (eliminating orphan-image pruning races).
 - **Archive & P2P merge (`maintenance.ts` `mergeArchive`):**
   - When `!existing`: store `incoming` verbatim (don't inflate single-device legacy imports).
@@ -165,7 +165,7 @@ Shared explicit typed projection used by both `snapshotsEqual` and `history-diff
     - Determine `winner` (`incoming.updatedAt > existing.updatedAt ? incoming : existing`) and `loser`.
     - If `winner.deletedAt`: tombstone wins (`delete winner.history`), persist if `incoming` won.
     - If `!winner.deletedAt`:
-      - Compute `mergedHistory`: if either side has `history?.length > 0` OR (`!loser.deletedAt && !snapshotsEqual(extractRecipeSnapshot(winner), extractRecipeSnapshot(loser))`), union `effectiveHistoryForMerge(winner)` and `effectiveHistoryForMerge(loser)` via `mergeRecipeHistory` (ensuring the live `winner` snapshot is always represented at `history[0]` even when `winner` came from an older build without `history`!).
+      - Only compute `mergedHistory` when **at least one side already has history** (`Boolean(existing.history?.length || incoming.history?.length)`), keeping legacy-vs-legacy LWW merges untouched. When merging history, union `effectiveHistoryForMerge(winner)` (primary, breaking equal-`savedAt` ties in favor of `winner`) and `effectiveHistoryForMerge(loser)` via `mergeRecipeHistory` (ensuring the live `winner` snapshot is always represented at `history[0]` even when `winner` came from an older build without `history`).
       - Persist if `incoming` won LWW **or** `mergedHistory` adds revision IDs not already in `existing.history` (keeping `winner.updatedAt` unchanged so LWW ordering stays stable).
 - **Historical image sync & orphan pruning:**
   - `computeDelta` collects `r.imageHash` and every `rev.snapshot.imageHash` across non-deleted recipes into `referenced`.
@@ -196,7 +196,7 @@ Action cluster order in `.ed-actions` (left to right):
 - **Visual design (zero black fills, WCAG 1.4.11 compliant divider):**
   - Inline-flex `.split-save` joining two `btn-primary` halves (`--accent` burnt orange, `--accent-ink` cream):
     - `.split-save-main`: `<button type="submit" class="btn btn-primary split-save-main" disabled={!canSave}>Save</button>` — `border-inline-end: 0; border-radius: var(--radius-md) 0 0 var(--radius-md);`.
-    - `.split-save-comment`: `<button type="button" class="btn btn-primary split-save-comment" popovertarget={popoverId} disabled={!canSave} aria-label={hasComment ? 'Save with comment (note drafted)' : 'Save with comment'} title={hasComment ? 'Edit save comment' : 'Save with comment'}>` with `<Icon name="comment" size={16} />` and a non-shifting `6px` cream dot (`.comment-dot`) when `comment.trim().length > 0` (`border-radius: 0 var(--radius-md) var(--radius-md) 0;`).
+    - `.split-save-comment`: `<button type="button" class="btn btn-primary split-save-comment" popovertarget={popoverId} aria-expanded={popoverOpen} disabled={!canSave} aria-label={hasComment ? 'Change note (drafted)' : 'Add change note'} title={hasComment ? 'Edit change note' : 'Add change note'}>` with `<Icon name="comment" size={16} />` and a non-shifting `6px` cream dot (`.comment-dot` with `box-shadow: 0 0 0 1.5px var(--accent)` knockout ring) when `comment.trim().length > 0` (`border-radius: 0 var(--radius-md) var(--radius-md) 0;`).
     - **Crisp divider (`> 4.5:1` non-text contrast):** `border-inline-start: 1.5px solid var(--surface);` on `.split-save-comment`, preserved explicitly on `:hover:not(:disabled)` so hover never erases the seam!
     - **Focus ring elevation:** `.split-save .btn:focus-visible { position: relative; z-index: 2; }` so neither half's focus ring is ever clipped by its sibling.
     - **Hit-target isolation (desktop `> 600px`):** `.split-save-main::after { inset: -8px 0 -8px -4px; }` and `.split-save-comment::after { inset: -8px -4px -8px 0; }`.
