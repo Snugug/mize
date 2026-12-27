@@ -410,13 +410,13 @@ test('handles Scan roles split, full-bleed hero scrim, Web Share .mizerecipe, an
   const nodeBuffer = (
     globalThis as unknown as { Buffer: { from(s: string, enc: string): never } }
   ).Buffer;
-  await fileDialog
-    .locator('input[type="file"][accept*=".mizerecipe"]')
-    .setInputFiles({
-      name: shared.name,
-      mimeType: 'application/json',
-      buffer: nodeBuffer.from(shared.text, 'utf8'),
-    });
+  const fileInput = fileDialog.locator('.file-pane input[type="file"]');
+  await expect(fileInput).not.toHaveAttribute('accept');
+  await fileInput.setInputFiles({
+    name: shared.name,
+    mimeType: '',
+    buffer: nodeBuffer.from(shared.text, 'utf8'),
+  });
   await expect(fileDialog).toBeHidden();
   await expect(page.getByRole('heading', { name: 'Plated Pasta' })).toBeVisible();
   await expect(page.locator('.photo-preview-img')).toBeVisible();

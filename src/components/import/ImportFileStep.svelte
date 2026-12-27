@@ -42,9 +42,10 @@
   >
     <Icon name="upload-file" size={26} />
     <span class="drop-title">.mizerecipe file</span>
+    <!-- Omit accept: iOS WebKit drops unknown extensions (.mizerecipe/.recipebook) and
+         filters Files strictly to public.json when application/json is set, greying out files. -->
     <input
       type="file"
-      accept=".mizerecipe,.recipebook,application/json"
       disabled={busy}
       class="sr-only"
       onchange={handleChange}

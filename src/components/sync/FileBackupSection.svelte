@@ -58,9 +58,10 @@
     <label class="btn" title="Import .recipebook">
       <Icon name="upload" size={16} />
       <span>Import</span>
+      <!-- Omit accept: iOS WebKit drops unknown extensions (.recipebook/.mizerecipe) and
+           filters Files strictly to public.json when application/json is set, greying out backups. -->
       <input
         type="file"
-        accept=".recipebook,.mizerecipe,application/json"
         class="sr-only"
         disabled={importing}
         onchange={handleImport}

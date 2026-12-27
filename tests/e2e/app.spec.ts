@@ -341,7 +341,20 @@ test('adaptive mobile nav keeps full wordmark & icons inline until overflow, the
   expect(exported.name).toMatch(/^mize-cookbook-\d{4}-\d{2}-\d{2}\.recipebook$/);
   expect(() => JSON.parse(exported.text)).not.toThrow();
 
-  await page.locator('dialog[open]').getByRole('button', { name: 'Close' }).click();
+  // Verify the backup importer omits accept (so iOS Files never greys out .recipebook)
+  // and cleanly re-imports the exported backup file.
+  const backupInput = page
+    .locator('dialog[open] .backup-section input[type="file"]');
+  await expect(backupInput).not.toHaveAttribute('accept');
+  const nodeBuffer = (
+    globalThis as unknown as { Buffer: { from(s: string, enc: string): never } }
+  ).Buffer;
+  await backupInput.setInputFiles({
+    name: exported.name,
+    mimeType: '',
+    buffer: nodeBuffer.from(exported.text, 'utf8'),
+  });
+  await expect(page.locator('dialog[open]')).toBeHidden();
 
   // Swaps ONLY when items cannot sit neatly next to each other
   const needed = compactMetrics.neededWidth;
