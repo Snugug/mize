@@ -261,8 +261,7 @@
 
 <style>
   .drive-pane {
-    flex: 1 1 auto;
-    min-block-size: 0;
+    flex: 1 0 auto;
     display: flex;
     flex-direction: column;
     align-items: center;

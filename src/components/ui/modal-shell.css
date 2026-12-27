@@ -5,7 +5,7 @@
   --modal-foot-btn-h: 2.1rem;
 
   margin: calc(var(--space-4) * -1);
-  block-size: min(25.5rem, 72dvh);
+  block-size: min(25.5rem, calc(88dvh - 4.5rem));
   display: grid;
   grid-template-columns: 8.5rem minmax(0, 1fr);
   overflow: hidden;
@@ -189,7 +189,7 @@
 
 @media (max-width: 600px) {
   .modal-rail-shell {
-    block-size: min(21.5rem, 76dvh);
+    block-size: min(24.5rem, calc(88dvh - 4.5rem));
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: auto minmax(0, 1fr);
   }

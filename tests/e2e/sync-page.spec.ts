@@ -801,3 +801,65 @@ test('exports, imports, and syncs checked meal prep steps via .recipebook and Go
 
   expect(errors).toEqual([]);
 });
+
+test('SyncDialog Device tab fits QR code and connect form with bottom padding on small screens', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Sync & Backup' }).first().click();
+
+  const dlg = page.locator('dialog[open]');
+  await expect(dlg).toBeVisible();
+  await expect(dlg.locator('.qr svg')).toBeVisible();
+  await expect(dlg.locator('#sync-code-input')).toBeVisible();
+
+  for (const viewport of [
+    { width: 390, height: 844 },
+    { width: 320, height: 568 },
+  ]) {
+    await page.setViewportSize(viewport);
+    const metrics = await page.evaluate(() => {
+      const openDlg = document.querySelector('dialog[open]');
+      const dlgBody = openDlg?.querySelector('.dlg-body');
+      const scroll = openDlg?.querySelector('.modal-pane-scroll');
+      const form = openDlg?.querySelector('.connect-form');
+      return {
+        dlgBodyOverflow: dlgBody ? dlgBody.scrollHeight - dlgBody.clientHeight : -1,
+        scrollOverflow: scroll ? scroll.scrollHeight - scroll.clientHeight : -1,
+        bottomGapPx:
+          scroll && form
+            ? Math.round(
+                scroll.getBoundingClientRect().bottom -
+                  form.getBoundingClientRect().bottom,
+              )
+            : -1,
+      };
+    });
+    expect(metrics.dlgBodyOverflow).toBe(0);
+    expect(metrics.scrollOverflow).toBe(0);
+    expect(metrics.bottomGapPx).toBeGreaterThanOrEqual(12);
+  }
+
+  // On very short viewports where internal scroll is needed, bottom padding is still preserved
+  await page.setViewportSize({ width: 580, height: 360 });
+  const landscapeMetrics = await page.evaluate(() => {
+    const openDlg = document.querySelector('dialog[open]');
+    const dlgBody = openDlg?.querySelector('.dlg-body');
+    const scroll = openDlg?.querySelector('.modal-pane-scroll');
+    const form = openDlg?.querySelector('.connect-form');
+    if (scroll) scroll.scrollTop = scroll.scrollHeight;
+    return {
+      dlgBodyOverflow: dlgBody ? dlgBody.scrollHeight - dlgBody.clientHeight : -1,
+      scrolledBottomGapPx:
+        scroll && form
+          ? Math.round(
+              scroll.getBoundingClientRect().bottom -
+                form.getBoundingClientRect().bottom,
+            )
+          : -1,
+    };
+  });
+  expect(landscapeMetrics.dlgBodyOverflow).toBe(0);
+  expect(landscapeMetrics.scrolledBottomGapPx).toBeGreaterThanOrEqual(12);
+});

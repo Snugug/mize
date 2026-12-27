@@ -148,8 +148,7 @@
 <style>
   .sync-section {
     container: sync / inline-size;
-    flex: 1 1 auto;
-    min-block-size: 0;
+    flex: 1 0 auto;
     display: grid;
     align-content: safe center;
     gap: var(--space-3);
