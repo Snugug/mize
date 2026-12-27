@@ -1,0 +1,206 @@
+/* Scoped styling for RecipeRevisionDiff (.rev-diff) */
+.rev-diff {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.rev-diff .diff-sec {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.rev-diff .sec-label {
+  font-size: 0.76rem;
+  font-weight: var(--font-body-bold-weight);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--ink-muted);
+}
+
+.rev-diff .init-meta,
+.rev-diff .meta-diffs {
+  display: grid;
+  gap: 0.35rem;
+  margin: 0;
+  font-size: 0.88rem;
+}
+
+.rev-diff .init-meta > div,
+.rev-diff .meta-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem 0.65rem;
+  align-items: baseline;
+}
+
+.rev-diff dt {
+  font-size: 0.76rem;
+  font-weight: var(--font-body-bold-weight);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--ink-muted);
+  min-inline-size: 4.75rem;
+}
+
+.rev-diff dd {
+  margin: 0;
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  color: var(--ink);
+}
+
+.rev-diff .cap {
+  text-transform: capitalize;
+}
+
+.rev-diff .photo-compare {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+
+.rev-diff .photo-fig {
+  margin: 0;
+  display: grid;
+  gap: 0.25rem;
+}
+
+.rev-diff .photo-fig figcaption {
+  font-size: 0.75rem;
+  color: var(--ink-muted);
+}
+
+.rev-diff .photo-box {
+  inline-size: 6rem;
+  aspect-ratio: 4 / 3;
+  background: var(--surface-subtle);
+  border: 1.5px solid var(--border);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  display: grid;
+  place-items: center;
+}
+
+.rev-diff .photo-box img {
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.rev-diff .box-add {
+  border-color: #3f5d22;
+}
+
+.rev-diff .box-del {
+  border-color: var(--danger);
+}
+
+.rev-diff .photo-missing {
+  font-size: 0.7rem;
+  color: var(--ink-muted);
+  text-align: center;
+  padding: 0.25rem;
+}
+
+.rev-diff .chip-diffs {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  font-size: 0.84rem;
+}
+
+.rev-diff .eq-add,
+.rev-diff .eq-del {
+  padding: 0.15rem 0.45rem;
+  border-radius: var(--radius-md);
+  font-size: 0.82rem;
+}
+
+.rev-diff .eq-add {
+  background: #d9e8c8;
+  color: #243912;
+  border: 1px solid #3f5d22;
+}
+
+.rev-diff .eq-del {
+  background: var(--danger-soft);
+  color: var(--danger);
+  border: 1px solid var(--danger);
+  text-decoration: line-through;
+}
+
+.rev-diff .step-stack {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.rev-diff .init-step,
+.rev-diff .var-card {
+  display: grid;
+  gap: 0.4rem;
+  padding: 0.65rem 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface-bright);
+}
+
+.rev-diff .init-step h4 {
+  font-size: 0.92rem;
+  font-weight: var(--font-body-bold-weight);
+}
+
+.rev-diff .opt-tag {
+  font-size: 0.72rem;
+  color: var(--ink-muted);
+  font-weight: var(--font-body-weight);
+}
+
+.rev-diff .init-ings,
+.rev-diff .plain-list {
+  margin: 0;
+  padding-inline-start: 1.15rem;
+  font-size: 0.87rem;
+  color: var(--ink);
+}
+
+.rev-diff .init-proc,
+.rev-diff .var-line {
+  font-size: 0.88rem;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  color: var(--ink);
+}
+
+.rev-diff .var-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.rev-diff .note-only {
+  font-size: 0.88rem;
+  color: var(--ink-muted);
+}
+
+.rev-diff .inline-ins {
+  background: #d9e8c8;
+  color: #243912;
+  font-weight: var(--font-body-bold-weight);
+  border-block-end: 1.5px solid #3f5d22;
+  text-decoration: none;
+  padding-inline: 0.1rem;
+}
+
+.rev-diff .inline-del {
+  background: var(--danger-soft);
+  color: var(--danger);
+  text-decoration: line-through;
+  text-decoration-thickness: 1.5px;
+  padding-inline: 0.1rem;
+}
