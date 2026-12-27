@@ -3,6 +3,8 @@
 }
 
 .fs .fs-btn {
+  position: relative;
+  overflow: hidden;
   display: inline-flex;
   align-items: center;
   gap: 0.35rem;
@@ -69,11 +71,37 @@
   color: var(--accent);
 }
 
-.fs .fs-btn.active,
+.fs .fs-btn::before {
+  content: '';
+  position: absolute;
+  inset-inline: 0;
+  inset-block-start: 0;
+  block-size: 4px;
+  background: var(--tri-stripe);
+  opacity: 0;
+  transition: opacity 120ms ease;
+}
+
 .fs:has(.fs-panel:popover-open) .fs-btn {
-  background: var(--spine-bg);
-  border-color: var(--spine-bg);
-  color: var(--spine-ink);
+  background: var(--surface-bright);
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.fs .fs-btn.active {
+  background: var(--surface);
+  border-color: var(--border-strong);
+  color: var(--ink);
+}
+
+.fs .fs-btn.active::before {
+  opacity: 1;
+}
+
+.fs .fs-btn.active:hover {
+  background: var(--surface-bright);
+  border-color: var(--accent);
+  color: var(--accent);
 }
 
 .fs .caret {
@@ -89,11 +117,6 @@
 }
 
 .fs .fs-panel {
-  position: fixed;
-  inset: auto;
-  margin: 0.35rem 0 0;
-  position-area: block-end span-inline-end;
-  position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline;
   inline-size: max-content;
   min-inline-size: 9.5rem;
   max-inline-size: min(16rem, calc(100dvw - 1.5rem));
@@ -103,6 +126,22 @@
   background: var(--surface);
   color: var(--ink);
   box-shadow: var(--shadow-md);
+  overflow: clip;
+}
+
+@supports (position-area: block-end) {
+  .fs .fs-panel {
+    position: fixed;
+    inset: auto;
+    margin: 0.35rem 0 0;
+    position-area: block-end span-inline-end;
+    position-try-fallbacks:
+      flip-inline,
+      flip-block,
+      flip-block flip-inline,
+      block-end span-all,
+      block-start span-all;
+  }
 }
 
 .fs .panel-head {
@@ -119,7 +158,12 @@
 
 .fs .fs-list {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 0.1rem;
+  max-block-size: min(16rem, 50dvb);
+  overflow-y: auto;
+  overflow-x: clip;
+  overscroll-behavior: contain;
 }
 
 .fs .fs-opt {
@@ -127,6 +171,7 @@
   align-items: center;
   gap: 0.4rem;
   inline-size: 100%;
+  min-inline-size: 0;
   min-block-size: 2.25rem;
   padding: 0.35rem 0.55rem;
   border: 0;

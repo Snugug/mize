@@ -127,6 +127,11 @@ test('Recent sort ignores favorite toggles and all recipe filters cause 0px layo
 
   await page.locator('.fav-chip').click();
   expect(await readToolbarGeometry(page)).toEqual(baseDesktop);
+  await page.mouse.move(0, 0);
+  await expect(page.locator('.fav-chip')).toHaveCSS('background-color', 'rgb(250, 244, 232)');
+  expect(
+    await page.locator('.fav-chip').evaluate((el) => getComputedStyle(el, '::before').opacity),
+  ).toBe('1');
   await page.locator('.fav-chip').click();
   expect(await readToolbarGeometry(page)).toEqual(baseDesktop);
 
@@ -134,6 +139,14 @@ test('Recent sort ignores favorite toggles and all recipe filters cause 0px layo
     await page.getByRole('button', { name: /^Difficulty/ }).click();
     await page.getByRole('option', { name: diff, exact: true }).click();
     expect(await readToolbarGeometry(page)).toEqual(baseDesktop);
+    if (diff !== 'Any') {
+      await page.mouse.move(0, 0);
+      const diffBtn = page.getByRole('button', { name: /^Difficulty/ });
+      await expect(diffBtn).toHaveCSS('background-color', 'rgb(250, 244, 232)');
+      expect(
+        await diffBtn.evaluate((el) => getComputedStyle(el, '::before').opacity),
+      ).toBe('1');
+    }
   }
 
   for (const rating of ['3+', '4+', '4.5+', 'Any']) {

@@ -114,10 +114,6 @@
     --ink-muted: #5a3b24;
     --border: #b6966f;
     --border-strong: #24150b;
-    inset: auto;
-    margin: 0.35rem 0;
-    position-area: block-end span-inline-start;
-    position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline;
     padding: 0;
     border: 1.5px solid var(--border-strong);
     border-radius: var(--radius-md);
@@ -125,6 +121,23 @@
     color: var(--ink);
     box-shadow: var(--shadow-md);
     inline-size: min(19rem, calc(100dvw - 2rem));
+    max-inline-size: calc(100dvw - 1.5rem);
+    overflow: clip;
+  }
+
+  @supports (position-area: block-end) {
+    .meal-pop {
+      position: fixed;
+      inset: auto;
+      margin: 0.35rem 0;
+      position-area: block-end span-inline-start;
+      position-try-fallbacks:
+        flip-inline,
+        flip-block,
+        flip-block flip-inline,
+        block-end span-all,
+        block-start span-all;
+    }
   }
 
   .pop-head {
@@ -141,14 +154,18 @@
     list-style: none;
     margin: 0;
     padding: 0.25rem 0;
-    max-block-size: 14rem;
+    max-block-size: min(14rem, 45dvb);
     overflow-y: auto;
+    overflow-x: clip;
+    overscroll-behavior: contain;
   }
 
   .pop-row {
     display: flex;
     align-items: center;
     gap: 0.55rem;
+    min-inline-size: 0;
+    max-inline-size: 100%;
     min-block-size: 2.5rem;
     padding: 0.35rem 0.75rem;
     cursor: pointer;

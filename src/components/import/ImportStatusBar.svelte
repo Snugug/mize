@@ -135,7 +135,7 @@
     cursor: pointer;
   }
 
-  @media (max-width: 719px), (pointer: coarse) {
+  @media (pointer: coarse) {
     .inline-action {
       display: inline-flex;
       align-items: center;

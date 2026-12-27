@@ -289,12 +289,17 @@ test('automatic Prep Plan groups by day & windows, upgrades with optional meal d
 });
 
 test('maintains zero layout shift and accessible mobile layout on 390x844', async ({
-  page,
+  browser,
 }) => {
+  const ctx = await browser.newContext({
+    viewport: { width: 390, height: 844 },
+    hasTouch: true,
+    isMobile: true,
+  });
+  const page = await ctx.newPage();
   const errors: string[] = [];
   page.on('pageerror', (err) => errors.push(err.message));
 
-  await page.setViewportSize({ width: 390, height: 844 });
   await seedHolidayMeal(page);
   await page.goto(`/meal/${MEAL_ID}?mode=plan`);
   await expect(page.getByRole('heading', { name: 'Prep Plan' })).toBeVisible();
@@ -380,4 +385,5 @@ test('maintains zero layout shift and accessible mobile layout on 390x844', asyn
   await expect(railButtons.nth(0).locator('.icon')).toBeVisible();
 
   expect(errors).toEqual([]);
+  await ctx.close();
 });

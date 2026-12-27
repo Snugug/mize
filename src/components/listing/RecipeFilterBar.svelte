@@ -200,6 +200,8 @@
   }
 
   .fav-chip {
+    position: relative;
+    overflow: hidden;
     display: inline-flex;
     align-items: center;
     gap: 0.35rem;
@@ -217,20 +219,41 @@
     transition: background-color 120ms ease, color 120ms ease, border-color 120ms ease;
   }
 
-  .fav-chip:not(:has(input:checked)):hover {
+  .fav-chip::before {
+    content: '';
+    position: absolute;
+    inset-inline: 0;
+    inset-block-start: 0;
+    block-size: 4px;
+    background: var(--tri-stripe);
+    opacity: 0;
+    transition: opacity 120ms ease;
+  }
+
+  .fav-chip:hover {
     background: var(--surface-bright);
     border-color: var(--accent);
     color: var(--accent);
   }
 
   .fav-chip:has(input:checked) {
-    background: var(--spine-bg);
-    border-color: var(--spine-bg);
-    color: var(--spine-ink);
+    background: var(--surface);
+    border-color: var(--border-strong);
+    color: var(--ink);
+  }
+
+  .fav-chip:has(input:checked)::before {
+    opacity: 1;
   }
 
   .fav-chip:has(input:checked) :global(.icon) {
-    color: var(--favorite-dark);
+    color: var(--favorite);
+  }
+
+  .fav-chip:has(input:checked):hover {
+    background: var(--surface-bright);
+    border-color: var(--accent);
+    color: var(--accent);
   }
 
   .fav-chip:has(input:focus-visible) {

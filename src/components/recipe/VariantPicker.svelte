@@ -108,7 +108,7 @@
     color: var(--accent-ink);
   }
 
-  @media (max-width: 719px), (pointer: coarse) {
+  @media (pointer: coarse) {
     .vpick-flow {
       --vpick-h: 2.5rem;
     }

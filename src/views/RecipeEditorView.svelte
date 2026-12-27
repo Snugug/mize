@@ -286,7 +286,7 @@
     gap: var(--space-4);
   }
 
-  @media (max-width: 719px), (hover: none) and (pointer: coarse) {
+  @media (pointer: coarse) {
     .editor {
       --ctrl-h: 2.75rem;
     }

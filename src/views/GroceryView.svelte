@@ -26,9 +26,6 @@
     resetGlobalGroceryChecks,
     toggleLinkedShopItem,
   } from '$lib/state/grocery.svelte';
-  import ActiveFilterChips, {
-    type ActiveChip,
-  } from '$components/grocery/ActiveFilterChips.svelte';
   import AddIngredientsDialog from '$components/grocery/AddIngredientsDialog.svelte';
   import GroceryToolbar from '$components/grocery/GroceryToolbar.svelte';
   import ShopList from '$components/recipe/ShopList.svelte';
@@ -116,33 +113,6 @@
     linkedItems.some((i) => i.checked || i.partial),
   );
 
-  const activeChips = $derived.by(() => {
-    const chips: ActiveChip[] = [];
-    for (const id of selectedMealIds) {
-      const opt = mealFilterOptions.find((o) => o.value === id);
-      if (opt) {
-        chips.push({
-          key: `meal:${id}`,
-          label: opt.label,
-          onRemove: () =>
-            updateMeals(selectedMealIds.filter((v) => v !== id)),
-        });
-      }
-    }
-    for (const id of selectedRecipeIds) {
-      const opt = recipeFilterOptions.find((o) => o.value === id);
-      if (opt) {
-        chips.push({
-          key: `recipe:${id}`,
-          label: opt.label,
-          onRemove: () =>
-            updateRecipes(selectedRecipeIds.filter((v) => v !== id)),
-        });
-      }
-    }
-    return chips;
-  });
-
   function toggleId(list: string[], id: string): string[] {
     return list.includes(id) ? list.filter((v) => v !== id) : [...list, id];
   }
@@ -196,8 +166,6 @@
         onResetPurchased={() => void resetGlobalGroceryChecks(activeCriteria)}
         onRequestClear={() => (clearDialogOpen = true)}
       />
-
-      <ActiveFilterChips chips={activeChips} />
 
       {#if queryItems.length === 0}
         <div class="empty">

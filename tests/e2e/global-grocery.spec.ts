@@ -217,7 +217,7 @@ test('global grocery list links recipes, meal-header toggle, open-list parsed in
   await page.getByRole('dialog').getByRole('button', { name: 'Close' }).click();
   await expect(page.locator('.shop-row', { hasText: 'crushed tomatoes' })).toBeVisible();
 
-  // Meal Grocery List text filter + recipe filter + visible active chip + sticky reload persistence
+  // Meal Grocery List text filter + recipe filter (no duplicate chips, warm non-black active state, sticky reload persistence)
   const mealSearch = page.getByLabel('Filter groceries');
   await mealSearch.fill('tomato');
   await expect(page.locator('.shop-row')).toHaveCount(1);
@@ -231,11 +231,18 @@ test('global grocery list links recipes, meal-header toggle, open-list parsed in
   const filterAfter = await mealFilterBtn.boundingBox();
   expect(Math.abs(filterAfter!.width - filterBefore!.width)).toBeLessThanOrEqual(0.5);
   expect(Math.abs(filterAfter!.height - filterBefore!.height)).toBeLessThanOrEqual(0.5);
+  await expect(page.getByRole('button', { name: 'Remove Garlic Bread filter' })).toHaveCount(0);
+  await page.mouse.move(0, 0);
+  await expect(mealFilterBtn).toHaveCSS('background-color', 'rgb(250, 244, 232)');
+  await expect(mealFilterBtn).toHaveCSS('color', 'rgb(36, 21, 11)');
+  expect(
+    await mealFilterBtn.evaluate((el) => getComputedStyle(el, '::before').opacity),
+  ).toBe('1');
 
   // Reload meal page: text filter and recipe filter stick!
   await page.reload();
   await expect(page.getByLabel('Filter groceries')).toHaveValue('tomato');
-  await expect(page.getByRole('button', { name: 'Remove Garlic Bread filter' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Filter Recipes (1 selected)' })).toBeVisible();
   await expect(page.getByText('No matching ingredients.')).toBeVisible();
 
   // Clear text filter; Garlic Bread filter remains active
@@ -243,9 +250,11 @@ test('global grocery list links recipes, meal-header toggle, open-list parsed in
   await expect(page.locator('.shop-row', { hasText: 'unsalted butter' })).toContainText('2 tbsp');
   await expect(page.locator('.shop-row', { hasText: 'crushed tomatoes' })).toHaveCount(0);
 
-  // Check butter while filtered to Garlic Bread -> remove chip -> partial indeterminate + Reset enabled!
+  // Check butter while filtered to Garlic Bread -> clear recipe filter via popover -> partial indeterminate + Reset enabled!
   await page.locator('.shop-row', { hasText: 'unsalted butter' }).locator('input[type="checkbox"]').check();
-  await page.getByRole('button', { name: 'Remove Garlic Bread filter' }).click();
+  await page.getByRole('button', { name: 'Filter Recipes (1 selected)' }).click();
+  await page.locator('.rf-panel:popover-open').getByRole('button', { name: 'Clear' }).click();
+  await page.keyboard.press('Escape');
 
   const mealButter = page.locator('.shop-row', { hasText: 'unsalted butter' });
   await expect(mealButter.locator('input[type="checkbox"]')).not.toBeChecked();
@@ -317,19 +326,28 @@ test('global grocery list links recipes, meal-header toggle, open-list parsed in
   await searchInput.fill('');
   await expect(page.locator('.shop-row')).toHaveCount(6);
 
-  // 5. Meal filter + Recipe filter on /grocery (sticky across reload)
-  await page.getByRole('button', { name: /Filter Meals/ }).click();
+  // 5. Meal filter + Recipe filter on /grocery (no duplicate chips, warm non-black active state, sticky across reload)
+  const globalMealBtn = page.getByRole('button', { name: /Filter Meals/ });
+  await globalMealBtn.click();
   await page.locator('.rf-panel:popover-open').getByLabel('Weekend Brunch').check();
   await page.keyboard.press('Escape');
-  await expect(page.getByRole('button', { name: 'Remove Weekend Brunch filter' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Remove Weekend Brunch filter' })).toHaveCount(0);
+  await page.mouse.move(0, 0);
+  await expect(globalMealBtn).toHaveCSS('background-color', 'rgb(250, 244, 232)');
+  await expect(globalMealBtn).toHaveCSS('color', 'rgb(36, 21, 11)');
+  expect(
+    await globalMealBtn.evaluate((el) => getComputedStyle(el, '::before').opacity),
+  ).toBe('1');
   await expect(butterRow).toContainText('2 tbsp');
   await expect(page.locator('.shop-row', { hasText: 'rigatoni' })).toHaveCount(0);
   await expect(page.locator('.shop-row', { hasText: 'Paper towels' })).toHaveCount(0);
 
   await page.reload();
-  await expect(page.getByRole('button', { name: 'Remove Weekend Brunch filter' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Filter Meals (1 selected)' })).toBeVisible();
   await expect(butterRow).toContainText('2 tbsp');
-  await page.getByRole('button', { name: 'Remove Weekend Brunch filter' }).click();
+  await page.getByRole('button', { name: 'Filter Meals (1 selected)' }).click();
+  await page.locator('.rf-panel:popover-open').getByRole('button', { name: 'Clear' }).click();
+  await page.keyboard.press('Escape');
 
   // Filter by Added in Recipes filter
   await page.getByRole('button', { name: /Filter Recipes/ }).click();
@@ -337,7 +355,9 @@ test('global grocery list links recipes, meal-header toggle, open-list parsed in
   await page.keyboard.press('Escape');
   await expect(butterRow).toContainText('2 tbsp');
   await expect(page.locator('.shop-row', { hasText: 'Paper towels' })).toBeVisible();
-  await page.getByRole('button', { name: 'Remove Added filter' }).click();
+  await page.getByRole('button', { name: 'Filter Recipes (1 selected)' }).click();
+  await page.locator('.rf-panel:popover-open').getByRole('button', { name: 'Clear' }).click();
+  await page.keyboard.press('Escape');
 
   // 6. Hide purchased hides fully checked items, stays sticky globally across views & reloads (zero shift)
   await butterRow.locator('input[type="checkbox"]').check();
@@ -396,8 +416,9 @@ test('global grocery list links recipes, meal-header toggle, open-list parsed in
   expect(errors).toEqual([]);
 });
 
-test('AppNav 3-link bar, Meal header, and Global Groceries toolbar maintain zero overflow and >= 44px touch targets across 375px, 390px, 540px, and 1280px', async ({
+test('AppNav 3-link bar, Meal header, and Global Groceries toolbar maintain zero overflow, steady desktop sizing across 720px, and >= 44px touch targets on coarse pointers', async ({
   page,
+  browser,
 }) => {
   const errors: string[] = [];
   page.on('pageerror', (err) => errors.push(err.message));
@@ -448,37 +469,181 @@ test('AppNav 3-link bar, Meal header, and Global Groceries toolbar maintain zero
     }
   }
 
-  // Mobile 390px touch targets >= 44px
-  await page.setViewportSize({ width: 390, height: 844 });
+  // Desktop fine pointer: resizing across 720px -> 719px does NOT inflate grocery controls
+  await page.setViewportSize({ width: 720, height: 844 });
+  const heightsAt720 = await Promise.all([
+    page.getByRole('button', { name: 'Add' }).boundingBox(),
+    page.locator('.search').boundingBox(),
+    page.getByRole('button', { name: /Filter Meals/ }).boundingBox(),
+    page.getByRole('button', { name: /Filter Recipes/ }).boundingBox(),
+    page.getByRole('button', { name: 'Hide purchased items' }).boundingBox(),
+  ]);
+  await page.setViewportSize({ width: 719, height: 844 });
+  const heightsAt719 = await Promise.all([
+    page.getByRole('button', { name: 'Add' }).boundingBox(),
+    page.locator('.search').boundingBox(),
+    page.getByRole('button', { name: /Filter Meals/ }).boundingBox(),
+    page.getByRole('button', { name: /Filter Recipes/ }).boundingBox(),
+    page.getByRole('button', { name: 'Hide purchased items' }).boundingBox(),
+  ]);
+  for (let i = 0; i < heightsAt720.length; i += 1) {
+    expect(Math.abs(heightsAt719[i]!.height - heightsAt720[i]!.height)).toBeLessThanOrEqual(0.5);
+  }
+
+  // Coarse touch device (pointer: coarse): touch targets >= 44px
+  const touchCtx = await browser.newContext({
+    viewport: { width: 390, height: 844 },
+    hasTouch: true,
+    isMobile: true,
+  });
+  const touchPage = await touchCtx.newPage();
+  await seedCookbook(touchPage);
+  await touchPage.goto(`/recipe/${R_PASTA}`);
+  await touchPage.getByRole('button', { name: 'Add to grocery list' }).click();
+  await touchPage.goto(`/meal/${MEAL_DINNER}?mode=shop`);
+  await touchPage.getByRole('button', { name: 'Include in groceries' }).click();
+  await touchPage.goto('/grocery');
+  await expect(touchPage.getByRole('heading', { name: 'Groceries' })).toBeVisible();
   for (const loc of [
-    page.getByRole('button', { name: 'Add' }),
-    page.locator('.search'),
-    page.getByRole('button', { name: /Filter Meals/ }),
-    page.getByRole('button', { name: /Filter Recipes/ }),
-    page.getByRole('button', { name: 'Hide purchased items' }),
-    page.getByRole('button', { name: 'Reset purchased items' }),
-    page.getByRole('button', { name: 'Clear grocery list' }),
+    touchPage.getByRole('button', { name: 'Add' }),
+    touchPage.locator('.search'),
+    touchPage.getByRole('button', { name: /Filter Meals/ }),
+    touchPage.getByRole('button', { name: /Filter Recipes/ }),
+    touchPage.getByRole('button', { name: 'Hide purchased items' }),
+    touchPage.getByRole('button', { name: 'Reset purchased items' }),
+    touchPage.getByRole('button', { name: 'Clear grocery list' }),
   ]) {
     const box = await loc.boundingBox();
     expect(box!.height).toBeGreaterThanOrEqual(44);
   }
+  await touchCtx.close();
 
-  // Progressive breaking: Recipe Shop stays on 1 row at 390px while Meal & Global break cleanly without overflow
+  await page.setViewportSize({ width: 390, height: 844 });
+
+  // Progressive breaking: Recipe Shop stays on 1 row at 390px while Meal & Global break filter + actions together onto row 2
   await page.goto(`/recipe/${R_PASTA}?mode=shop`);
   const recipeSearchBox = await page.locator('.list-bar .search').boundingBox();
   const recipeActionsBox = await page.locator('.list-bar .list-actions').boundingBox();
   expect(Math.abs(recipeSearchBox!.y - recipeActionsBox!.y)).toBeLessThanOrEqual(4);
 
-  await page.goto(`/meal/${MEAL_DINNER}?mode=shop`);
-  const mealSearchBox = await page.locator('.list-bar .search').boundingBox();
-  const mealFilterBox = await page.locator('.list-bar .filter-group').boundingBox();
-  const mealActionsBox = await page.locator('.list-bar .list-actions').boundingBox();
-  expect(Math.abs(mealSearchBox!.y - mealFilterBox!.y)).toBeLessThanOrEqual(4);
-  expect(mealActionsBox!.y).toBeGreaterThan(mealSearchBox!.y + mealSearchBox!.height - 4);
-  const mealOverflow390 = await page.evaluate(
-    () => document.documentElement.scrollWidth - window.innerWidth,
+  // Add a very long recipe name to Sunday Dinner to verify Recipes popover never scrolls horizontally on mobile
+  await page.evaluate(
+    async ({ mealId }) => {
+      const longId = '44444444-4444-4444-8444-444444444444';
+      const db = await new Promise<IDBDatabase>((resolve, reject) => {
+        const req = indexedDB.open('mize-recipes');
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
+      });
+      const tx = db.transaction(['recipes', 'meals'], 'readwrite');
+      tx.objectStore('recipes').put({
+        id: longId,
+        updatedAt: Date.now(),
+        name: 'Extraordinarily Long Slow-Braised Caramelized Shallot and Wild Mushroom Risotto',
+        source: 'Test',
+        yield: { min: 4, unit: 'servings' },
+        difficulty: 'hard',
+        equipment: [],
+        rating: 5,
+        favorite: false,
+        groups: [
+          {
+            id: 'g-long',
+            ingredients: [
+              {
+                id: 'i-long',
+                raw: '1 cup arborio rice',
+                amount: { min: 1 },
+                unit: 'cup',
+                name: 'arborio rice',
+                canonicalKey: 'arborio rice',
+                scalable: true,
+              },
+            ],
+            procedure: 'Stir.',
+            times: {},
+          },
+        ],
+      });
+      const meal = await new Promise<any>((resolve, reject) => {
+        const req = tx.objectStore('meals').get(mealId);
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
+      });
+      meal.items.push({ recipeId: longId, scale: 1, addedAt: Date.now(), checkedShopKeys: [] });
+      tx.objectStore('meals').put(meal);
+      await new Promise<void>((resolve, reject) => {
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error);
+      });
+      db.close();
+    },
+    { mealId: MEAL_DINNER },
   );
-  expect(mealOverflow390).toBeLessThanOrEqual(1);
+
+  for (const width of [375, 390]) {
+    await page.setViewportSize({ width, height: 844 });
+    await page.goto(`/meal/${MEAL_DINNER}?mode=shop`);
+    const mealSearchBox = await page.locator('.list-bar .search').boundingBox();
+    const mealFilterBox = await page.locator('.list-bar .filter-group').boundingBox();
+    const mealActionsBox = await page.locator('.list-bar .list-actions').boundingBox();
+    // Filter selector and action icons always stay paired on the same row (actions are never isolated alone)
+    expect(Math.abs(mealFilterBox!.y - mealActionsBox!.y)).toBeLessThanOrEqual(4);
+    if (width <= 375) {
+      expect(mealFilterBox!.y).toBeGreaterThan(mealSearchBox!.y + mealSearchBox!.height - 4);
+    }
+    const mealOverflow = await page.evaluate(
+      () => document.documentElement.scrollWidth - window.innerWidth,
+    );
+    expect(mealOverflow).toBeLessThanOrEqual(1);
+
+    // Open Recipes popover on mobile: ZERO horizontal scroll and stays inside viewport
+    await page.getByRole('button', { name: /Filter Recipes/ }).click();
+    const popMetrics = await page.evaluate(() => {
+      const panel = document.querySelector('.rf-panel:popover-open') as HTMLElement;
+      const list = panel.querySelector('.rf-list') as HTMLElement;
+      const rect = panel.getBoundingClientRect();
+      return {
+        panelScrollX: panel.scrollWidth - panel.clientWidth,
+        listScrollX: list.scrollWidth - list.clientWidth,
+        left: rect.left,
+        right: rect.right,
+      };
+    });
+    expect(popMetrics.panelScrollX).toBeLessThanOrEqual(1);
+    expect(popMetrics.listScrollX).toBeLessThanOrEqual(1);
+    expect(popMetrics.left).toBeGreaterThanOrEqual(-1);
+    expect(popMetrics.right).toBeLessThanOrEqual(width + 1);
+    await page.keyboard.press('Escape');
+
+    // Global Grocery List at mobile width: Meals + Recipes + actions share row 2 and neither popover scrolls horizontally
+    await page.goto('/grocery');
+    const globalSearchBox = await page.locator('.list-bar .search').boundingBox();
+    const globalFilterBox = await page.locator('.list-bar .filter-group').boundingBox();
+    const globalActionsBox = await page.locator('.list-bar .list-actions').boundingBox();
+    expect(globalFilterBox!.y).toBeGreaterThan(globalSearchBox!.y + globalSearchBox!.height - 4);
+    expect(Math.abs(globalFilterBox!.y - globalActionsBox!.y)).toBeLessThanOrEqual(4);
+
+    for (const label of [/Filter Meals/, /Filter Recipes/]) {
+      await page.getByRole('button', { name: label }).click();
+      const gPop = await page.evaluate(() => {
+        const panel = document.querySelector('.rf-panel:popover-open') as HTMLElement;
+        const list = panel.querySelector('.rf-list') as HTMLElement;
+        const rect = panel.getBoundingClientRect();
+        return {
+          panelScrollX: panel.scrollWidth - panel.clientWidth,
+          listScrollX: list.scrollWidth - list.clientWidth,
+          left: rect.left,
+          right: rect.right,
+        };
+      });
+      expect(gPop.panelScrollX).toBeLessThanOrEqual(1);
+      expect(gPop.listScrollX).toBeLessThanOrEqual(1);
+      expect(gPop.left).toBeGreaterThanOrEqual(-1);
+      expect(gPop.right).toBeLessThanOrEqual(width + 1);
+      await page.keyboard.press('Escape');
+    }
+  }
 
   expect(errors).toEqual([]);
 });

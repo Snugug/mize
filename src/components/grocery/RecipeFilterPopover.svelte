@@ -106,22 +106,43 @@
   }
 
   .rf-btn {
+    position: relative;
+    overflow: hidden;
     gap: 0.35rem;
     padding-inline: 0.65rem;
   }
 
-  .btn.rf-btn.has-selection,
-  .rf:has(.rf-panel:popover-open) .btn.rf-btn {
-    background: var(--spine-bg);
-    border-color: var(--spine-bg);
-    color: var(--spine-ink);
+  .rf-btn::before {
+    content: '';
+    position: absolute;
+    inset-inline: 0;
+    inset-block-start: 0;
+    block-size: 4px;
+    background: var(--tri-stripe);
+    opacity: 0;
+    transition: opacity 120ms ease;
   }
 
-  .btn.rf-btn.has-selection:hover:not(:disabled),
-  .rf:has(.rf-panel:popover-open) .btn.rf-btn:hover:not(:disabled) {
-    background: var(--spine-surface);
-    border-color: var(--spine-bg);
-    color: var(--spine-gold-bright);
+  .rf:has(.rf-panel:popover-open) .btn.rf-btn {
+    background: var(--surface-bright);
+    border-color: var(--accent);
+    color: var(--accent);
+  }
+
+  .btn.rf-btn.has-selection {
+    background: var(--surface);
+    border-color: var(--border-strong);
+    color: var(--ink);
+  }
+
+  .btn.rf-btn.has-selection::before {
+    opacity: 1;
+  }
+
+  .btn.rf-btn.has-selection:hover:not(:disabled) {
+    background: var(--surface-bright);
+    border-color: var(--accent);
+    color: var(--accent);
   }
 
   .caret {
@@ -144,6 +165,8 @@
     color: var(--ink);
     box-shadow: var(--shadow-md);
     inline-size: min(19rem, calc(100dvw - 2rem));
+    max-inline-size: calc(100dvw - 1.5rem);
+    overflow: clip;
   }
 
   @supports (position-area: block-end) {
@@ -152,7 +175,12 @@
       inset: auto;
       margin: 0.35rem 0 0;
       position-area: block-end span-inline-end;
-      position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline;
+      position-try-fallbacks:
+        flip-inline,
+        flip-block,
+        flip-block flip-inline,
+        block-end span-all,
+        block-start span-all;
     }
   }
 
@@ -185,7 +213,7 @@
     visibility: hidden;
   }
 
-  @media (max-width: 719px), (pointer: coarse) {
+  @media (pointer: coarse) {
     .clear-btn {
       min-block-size: 2.75rem;
     }
@@ -193,22 +221,27 @@
 
   .rf-list {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     padding: 0.25rem 0;
-    max-block-size: 16rem;
+    max-block-size: min(16rem, 50dvb);
     overflow-y: auto;
+    overflow-x: clip;
+    overscroll-behavior: contain;
   }
 
   .rf-row {
     display: flex;
     align-items: center;
     gap: 0.55rem;
+    min-inline-size: 0;
+    max-inline-size: 100%;
     min-block-size: 2.5rem;
     padding: 0.35rem 0.75rem;
     cursor: pointer;
     transition: background-color 120ms ease, color 120ms ease;
   }
 
-  @media (max-width: 719px), (pointer: coarse) {
+  @media (pointer: coarse) {
     .rf-row {
       min-block-size: 2.75rem;
     }

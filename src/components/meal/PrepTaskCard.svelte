@@ -272,7 +272,7 @@
     color: var(--ink-muted);
   }
 
-  @media (max-width: 719px), (pointer: coarse) {
+  @media (pointer: coarse) {
     .open-btn {
       min-inline-size: 2.75rem;
       min-block-size: 2.75rem;

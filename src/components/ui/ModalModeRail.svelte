@@ -162,7 +162,7 @@
     cursor: not-allowed;
   }
 
-  @media (max-width: 719px), (pointer: coarse) {
+  @media (pointer: coarse) {
     .rail-btn {
       min-block-size: 2.75rem;
     }

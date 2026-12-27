@@ -127,11 +127,6 @@
   }
 
   .tune-pop {
-    position: fixed;
-    inset: auto;
-    margin: 0.35rem 0 0;
-    position-area: block-end span-inline-start;
-    position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline;
     inline-size: min(17.5rem, calc(100dvw - 1.5rem));
     padding: 0;
     border: 1.5px solid var(--border-strong);
@@ -139,12 +134,21 @@
     background: var(--surface);
     color: var(--ink);
     box-shadow: var(--shadow-md);
+    overflow: clip;
   }
 
-  @supports not (position-area: block-end) {
+  @supports (position-area: block-end) {
     .tune-pop {
-      inset: 0;
-      margin: auto;
+      position: fixed;
+      inset: auto;
+      margin: 0.35rem 0 0;
+      position-area: block-end span-inline-start;
+      position-try-fallbacks:
+        flip-inline,
+        flip-block,
+        flip-block flip-inline,
+        block-end span-all,
+        block-start span-all;
     }
   }
 
@@ -173,6 +177,8 @@
   }
 
   .pop-chip {
+    position: relative;
+    overflow: hidden;
     min-block-size: 2.1rem;
     padding: 0.25rem 0.55rem;
     border: 1.5px solid var(--border-strong);
@@ -185,6 +191,17 @@
     transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
   }
 
+  .pop-chip::before {
+    content: '';
+    position: absolute;
+    inset-inline: 0;
+    inset-block-start: 0;
+    block-size: 4px;
+    background: var(--tri-stripe);
+    opacity: 0;
+    transition: opacity 120ms ease;
+  }
+
   .pop-chip:hover {
     background: var(--surface-bright);
     border-color: var(--accent);
@@ -192,16 +209,26 @@
   }
 
   .pop-chip[aria-pressed='true'] {
-    background: var(--spine-bg);
-    border-color: var(--spine-bg);
-    color: var(--spine-ink);
+    background: var(--surface);
+    border-color: var(--border-strong);
+    color: var(--ink);
+  }
+
+  .pop-chip[aria-pressed='true']::before {
+    opacity: 1;
+  }
+
+  .pop-chip[aria-pressed='true']:hover {
+    background: var(--surface-bright);
+    border-color: var(--accent);
+    color: var(--accent);
   }
 
   .pop-full {
     inline-size: 100%;
   }
 
-  @media (max-width: 719px), (pointer: coarse) {
+  @media (pointer: coarse) {
     .tune-btn {
       min-inline-size: 2.75rem;
       min-block-size: 2.75rem;

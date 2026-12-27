@@ -72,7 +72,7 @@
     color: var(--accent);
   }
 
-  @media (max-width: 719px), (pointer: coarse) {
+  @media (pointer: coarse) {
     .insert-btn {
       min-block-size: 2.25rem;
     }

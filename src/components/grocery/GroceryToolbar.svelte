@@ -70,66 +70,68 @@
       />
     </label>
 
-    {#if hasMealFilter || hasRecipeFilter}
-      <div class="filter-group" role="group" aria-label="Filter by source">
-        {#if hasMealFilter && onToggleMeal && onClearMeals}
-          <RecipeFilterPopover
-            label="Meals"
-            icon="restaurant"
-            options={mealOptions}
-            selected={selectedMealIds}
-            onToggle={onToggleMeal}
-            onClear={onClearMeals}
-          />
-        {/if}
+    <div class="bar-controls">
+      {#if hasMealFilter || hasRecipeFilter}
+        <div class="filter-group" role="group" aria-label="Filter by source">
+          {#if hasMealFilter && onToggleMeal && onClearMeals}
+            <RecipeFilterPopover
+              label="Meals"
+              icon="restaurant"
+              options={mealOptions}
+              selected={selectedMealIds}
+              onToggle={onToggleMeal}
+              onClear={onClearMeals}
+            />
+          {/if}
 
-        {#if hasRecipeFilter && onToggleRecipe && onClearRecipes}
-          <RecipeFilterPopover
-            label="Recipes"
-            icon="filter"
-            options={recipeOptions}
-            selected={selectedRecipeIds}
-            onToggle={onToggleRecipe}
-            onClear={onClearRecipes}
-          />
-        {/if}
-      </div>
-    {/if}
+          {#if hasRecipeFilter && onToggleRecipe && onClearRecipes}
+            <RecipeFilterPopover
+              label="Recipes"
+              icon="filter"
+              options={recipeOptions}
+              selected={selectedRecipeIds}
+              onToggle={onToggleRecipe}
+              onClear={onClearRecipes}
+            />
+          {/if}
+        </div>
+      {/if}
 
-    <div class="list-actions" role="group" aria-label="List actions">
-      <button
-        type="button"
-        class="btn btn-ghost btn-icon toggle-btn"
-        aria-pressed={hidePurchased}
-        aria-label="Hide purchased items"
-        title="Hide purchased items"
-        onclick={() => onToggleHidePurchased(!hidePurchased)}
-      >
-        <Icon name={hidePurchased ? 'money-off' : 'money'} size={18} />
-      </button>
-
-      <button
-        type="button"
-        class="btn btn-ghost btn-icon"
-        aria-label="Reset purchased items"
-        title="Reset purchased items"
-        disabled={!canResetPurchased}
-        onclick={onResetPurchased}
-      >
-        <Icon name="reset" size={17} />
-      </button>
-
-      {#if onRequestClear}
+      <div class="list-actions" role="group" aria-label="List actions">
         <button
           type="button"
-          class="btn btn-ghost btn-icon clear-list-btn"
-          aria-label="Clear grocery list"
-          title="Clear grocery list"
-          onclick={onRequestClear}
+          class="btn btn-ghost btn-icon toggle-btn"
+          aria-pressed={hidePurchased}
+          aria-label="Hide purchased items"
+          title="Hide purchased items"
+          onclick={() => onToggleHidePurchased(!hidePurchased)}
         >
-          <Icon name="trash" size={17} />
+          <Icon name={hidePurchased ? 'money-off' : 'money'} size={18} />
         </button>
-      {/if}
+
+        <button
+          type="button"
+          class="btn btn-ghost btn-icon"
+          aria-label="Reset purchased items"
+          title="Reset purchased items"
+          disabled={!canResetPurchased}
+          onclick={onResetPurchased}
+        >
+          <Icon name="reset" size={17} />
+        </button>
+
+        {#if onRequestClear}
+          <button
+            type="button"
+            class="btn btn-ghost btn-icon clear-list-btn"
+            aria-label="Clear grocery list"
+            title="Clear grocery list"
+            onclick={onRequestClear}
+          >
+            <Icon name="trash" size={17} />
+          </button>
+        {/if}
+      </div>
     </div>
   </div>
 </search>
@@ -154,7 +156,7 @@
     grid-template-columns: auto 1fr;
     align-items: center;
     gap: 0.4rem;
-    flex: 1 1 11rem;
+    flex: 999 1 11rem;
     min-inline-size: 0;
     min-block-size: 2.2rem;
     padding-inline: 0.65rem;
@@ -183,6 +185,16 @@
 
   .search input::placeholder {
     color: var(--ink-muted);
+  }
+
+  .bar-controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: safe center;
+    gap: 0.4rem 0.6rem;
+    flex: 1 0 auto;
+    max-inline-size: 100%;
+    min-inline-size: 0;
   }
 
   .filter-group {
@@ -225,6 +237,10 @@
       column-gap: 0.35rem;
     }
 
+    .bar-controls {
+      column-gap: 0.35rem;
+    }
+
     .filter-group {
       gap: 0.3rem;
     }
@@ -239,7 +255,7 @@
     }
   }
 
-  @media (max-width: 719px), (pointer: coarse) {
+  @media (pointer: coarse) {
     .search {
       min-block-size: 2.75rem;
     }

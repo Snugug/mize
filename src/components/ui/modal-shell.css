@@ -181,7 +181,7 @@
   }
 }
 
-@media (max-width: 719px), (pointer: coarse) {
+@media (pointer: coarse) {
   .modal-rail-shell {
     --modal-foot-btn-h: 2.75rem;
   }

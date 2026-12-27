@@ -2,7 +2,7 @@
   /**
    * Meal Grocery List with shared GroceryToolbar (text filter, Recipes multi-select,
    * Include in groceries icon toggle, global Hide purchased, Reset purchased items),
-   * sticky per-meal filters, active filter chips, and per-recipe partial-check support.
+   * sticky per-meal filters, and per-recipe partial-check support.
    */
   import {
     buildLinkedShopItems,
@@ -20,9 +20,6 @@
     writeGroceryScopeFilters,
   } from '$lib/state/grocery-filters.svelte';
   import type { MealRecord, RecipeRecord } from '$lib/types';
-  import ActiveFilterChips, {
-    type ActiveChip,
-  } from '$components/grocery/ActiveFilterChips.svelte';
   import GroceryToolbar from '$components/grocery/GroceryToolbar.svelte';
   import ShopList from '$components/recipe/ShopList.svelte';
   import Icon from '$components/ui/Icon.svelte';
@@ -79,17 +76,6 @@
       updateSelectedRecipes(pruned);
     }
   });
-
-  const activeFilterChips = $derived<ActiveChip[]>(
-    selectedRecipeIds
-      .map((id) => filterOptions.find((o) => o.value === id))
-      .filter((o): o is NonNullable<typeof o> => Boolean(o))
-      .map((opt) => ({
-        key: opt.value,
-        label: opt.label,
-        onRemove: () => handleToggleFilter(opt.value),
-      })),
-  );
 
   const filteredContributions = $derived(
     filterContributions(contributions, { recipeIds: selectedRecipeIds }),
@@ -149,11 +135,6 @@
       onClearRecipes={() => updateSelectedRecipes([])}
       onToggleHidePurchased={setHidePurchased}
       onResetPurchased={() => onReset(selectedRecipeIds)}
-    />
-
-    <ActiveFilterChips
-      chips={activeFilterChips}
-      ariaLabel="Active recipe filters"
     />
 
     {#if queryItems.length === 0}

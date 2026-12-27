@@ -286,7 +286,7 @@
     text-decoration: underline;
   }
 
-  @media (max-width: 719px), (pointer: coarse) {
+  @media (pointer: coarse) {
     .footer-nav a {
       display: inline-flex;
       align-items: center;

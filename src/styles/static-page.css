@@ -223,7 +223,7 @@ code {
   text-decoration: underline;
 }
 
-@media (max-width: 719px), (pointer: coarse) {
+@media (pointer: coarse) {
   .back-link,
   .footer-nav a {
     display: inline-flex;

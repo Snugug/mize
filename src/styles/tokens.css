@@ -17,6 +17,12 @@
   --spine-ink: #faf4e8;
   --spine-muted: #dfc6a2;
   --spine-border: #593a24;
+  --tri-stripe: linear-gradient(
+    to right,
+    var(--spine-gold) 0 33.333%,
+    var(--spine-orange) 33.333% 66.666%,
+    var(--spine-roast) 66.666% 100%
+  );
 
   --ink: #24150b;
   --ink-muted: #5a3b24;
