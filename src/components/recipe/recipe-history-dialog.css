@@ -108,14 +108,11 @@
 
 .hist-dlg .rev-comment {
   font-size: 0.8rem;
+  line-height: 1.4;
   color: var(--spine-ink);
   opacity: 0.9;
+  white-space: pre-wrap;
   overflow-wrap: anywhere;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
 }
 
 .hist-dlg .rev-cats {
@@ -154,16 +151,6 @@
   display: grid;
   align-content: start;
   gap: var(--space-3);
-}
-
-.hist-dlg .detail-comment {
-  padding: 0.55rem 0.75rem;
-  background: var(--surface-subtle);
-  border-inline-start: 3px solid var(--accent);
-  border-radius: var(--radius-md);
-  font-size: 0.9rem;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
 }
 
 .hist-dlg .hist-foot {
@@ -228,7 +215,13 @@
     padding: 0.4rem 0.6rem;
   }
 
-  .hist-dlg .rev-comment,
+  .hist-dlg .rev-comment {
+    font-size: 0.74rem;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
   .hist-dlg .rev-cats {
     display: none;
   }
@@ -254,11 +247,20 @@
   }
 
   .hist-dlg .hist-head {
-    padding: 0.45rem var(--space-3);
+    padding: 0.35rem var(--space-3);
+  }
+
+  .hist-dlg .hist-rail {
+    padding: 0.25rem 0.5rem;
+  }
+
+  .hist-dlg .rev-item {
+    padding: 0.25rem 0.55rem;
+    gap: 0.1rem;
   }
 
   .hist-dlg .hist-foot {
-    min-block-size: 3.75rem;
-    padding-block: 0.35rem;
+    min-block-size: 3.35rem;
+    padding-block: 0.25rem;
   }
 }

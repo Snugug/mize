@@ -200,10 +200,6 @@
     <section class="hist-detail" aria-label="Version changes">
       <div class="detail-scroll">
         {#if selectedItem}
-          {#if selectedItem.rev.comment}
-            <p class="detail-comment">{selectedItem.rev.comment}</p>
-          {/if}
-
           <RecipeRevisionDiff
             revision={selectedItem.rev}
             diff={selectedItem.diff}

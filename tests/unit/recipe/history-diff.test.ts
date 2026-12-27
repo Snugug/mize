@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
-  collapseUnchangedIngredientDiffs,
   computeMovedGroupIds,
   diffIngredientLines,
+  diffProcedureLines,
   diffRecipeSnapshots,
   diffWords,
 } from '$lib/recipe/history-diff';
@@ -94,33 +94,32 @@ describe('history diff text & list helpers', () => {
     ]);
   });
 
-  it('diffIngredientLines uses index-based LCS for duplicate lines and collapses long unchanged runs', () => {
+  it('diffIngredientLines uses index-based LCS for duplicate lines and preserves all unchanged lines', () => {
     const dupDiff = diffIngredientLines(['1 tsp salt', '1 tsp salt'], ['1 tsp salt']);
     expect(dupDiff.filter((d) => d.kind === 'same')).toHaveLength(1);
     expect(dupDiff.filter((d) => d.kind === 'del')).toHaveLength(1);
 
-    const many = [
-      { kind: 'same' as const, text: 'a' },
-      { kind: 'same' as const, text: 'b' },
-      { kind: 'same' as const, text: 'c' },
-      { kind: 'same' as const, text: 'd' },
-      { kind: 'same' as const, text: 'e' },
-      { kind: 'del' as const, text: '1 tsp salt' },
-      { kind: 'add' as const, text: '2 tsp salt' },
-      { kind: 'same' as const, text: 'f' },
-      { kind: 'same' as const, text: 'g' },
-      { kind: 'same' as const, text: 'h' },
-      { kind: 'same' as const, text: 'i' },
-      { kind: 'same' as const, text: 'j' },
-    ];
-    const collapsed = collapseUnchangedIngredientDiffs(many);
-    expect(collapsed.some((item) => item.kind === 'collapsed' && item.count === 4)).toBe(
+    const fullDiff = diffIngredientLines(
+      ['a', 'b', 'c', 'd', 'e', '1 tsp salt', 'f', 'g', 'h'],
+      ['a', 'b', 'c', 'd', 'e', '2 tsp salt', 'f', 'g', 'h'],
+    );
+    expect(fullDiff.filter((d) => d.kind === 'same')).toHaveLength(8);
+    expect(fullDiff.filter((d) => d.kind === 'del').map((d) => d.text)).toEqual(['1 tsp salt']);
+    expect(fullDiff.filter((d) => d.kind === 'add').map((d) => d.text)).toEqual(['2 tsp salt']);
+  });
+
+  it('diffProcedureLines pairs modified lines with word segments and preserves unchanged lines', () => {
+    const lines = diffProcedureLines(
+      'Mix dry ingredients.\nBake at 350°F for 20 min.\nCool on rack.',
+      'Mix dry ingredients.\nBake at 375°F for 25 min.\nCool on rack.',
+    );
+    expect(lines.map((l) => l.kind)).toEqual(['same', 'del', 'add', 'same']);
+    expect(lines[1].segments?.some((s) => s.kind === 'del' && s.text.includes('350°F'))).toBe(
       true,
     );
-    expect(collapsed.filter((item) => item.kind === 'collapsed')).toHaveLength(2);
-    // Keeps 1 context line before and after edit
-    expect(collapsed.some((item) => item.kind === 'same' && item.text === 'e')).toBe(true);
-    expect(collapsed.some((item) => item.kind === 'same' && item.text === 'f')).toBe(true);
+    expect(lines[2].segments?.some((s) => s.kind === 'add' && s.text.includes('375°F'))).toBe(
+      true,
+    );
   });
 
   it('computeMovedGroupIds uses LIS to flag only minimal moved steps', () => {

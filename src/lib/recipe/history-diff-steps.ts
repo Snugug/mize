@@ -14,8 +14,10 @@ import type {
 import { normalizeProcedureText } from './history-canonical';
 import {
   diffIngredientLines,
+  diffProcedureLines,
   diffWords,
   type IngredientLineDiff,
+  type ProcedureLineDiff,
   type TextDiffSegment,
 } from './history-diff-text';
 
@@ -44,6 +46,8 @@ export interface StepDiff {
   subRecipeChange?: { before: string; after: string };
   ingredientDiffs: IngredientLineDiff[];
   procedureDiff?: TextDiffSegment[];
+  procedureLineDiffs?: ProcedureLineDiff[];
+  unchangedProcedure?: string;
   addedSnapshot?: RecipeGroup;
   removedSnapshot?: RecipeGroup;
   snapshotMeta?: StepSnapshotMeta;
@@ -204,6 +208,9 @@ export function diffStepBodies(
   const procedureDiff = procChanged
     ? diffWords(prev.procedure, curr.procedure)
     : undefined;
+  const procedureLineDiffs = procChanged
+    ? diffProcedureLines(prev.procedure, curr.procedure)
+    : undefined;
 
   if (
     !titleChange &&
@@ -217,6 +224,9 @@ export function diffStepBodies(
     return undefined;
   }
 
+  const unchangedProcedure =
+    !procedureDiff && curr.procedure.trim() ? curr.procedure : undefined;
+
   return {
     groupId,
     kind: 'modified',
@@ -226,7 +236,9 @@ export function diffStepBodies(
     ...(makeAheadChange ? { makeAheadChange } : {}),
     ...(timesChange ? { timesChange } : {}),
     ...(subRecipeChange ? { subRecipeChange } : {}),
-    ingredientDiffs: hasIngChange ? rawIngDiffs : [],
+    ingredientDiffs: rawIngDiffs,
     ...(procedureDiff ? { procedureDiff } : {}),
+    ...(procedureLineDiffs ? { procedureLineDiffs } : {}),
+    ...(unchangedProcedure ? { unchangedProcedure } : {}),
   };
 }

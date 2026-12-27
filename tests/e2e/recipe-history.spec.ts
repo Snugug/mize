@@ -213,18 +213,30 @@ test.describe('Recipe change history & split save with comment', () => {
     expect(currentBg).not.toBe('rgb(36, 21, 11)');
 
     const dlgH0 = (await dlg.boundingBox())!.height;
-    await expect(dlg.locator('.detail-comment')).toContainText('Adjusted yield range');
+    await expect(dlg.locator('.hist-rail')).toContainText('Adjusted yield range');
+    await expect(dlg.locator('.detail-scroll')).not.toContainText('Adjusted yield range');
     await expect(dlg.locator('.current-status')).toHaveText('Current version');
 
-    // Select Rev 1 (CookTable 2-column Ingredients | Procedure, collapsed unchanged rows, inline <ins>/<del>, photo thumbnails, variant diff)
+    // Select Rev 1 (CookTable 2-column Ingredients | Procedure, full uncollapsed ingredients, inline <ins>/<del>, photo thumbnails, variant diff)
     await revButtons.nth(1).click();
     const dlgH1 = (await dlg.boundingBox())!.height;
     expect(Math.abs(dlgH1 - dlgH0)).toBeLessThanOrEqual(0.5);
     await expect(dlg.locator('.diff-cook-table')).toBeVisible();
-    await expect(dlg.locator('.row-collapsed')).toContainText('unchanged');
+    await expect(dlg.locator('.diff-cook-table')).not.toContainText('unchanged');
+    await expect(dlg.locator('.diff-cook-table')).toContainText('1 cup cold butter');
+    await expect(dlg.locator('.diff-cook-table')).toContainText('1 tsp apple cider vinegar');
     await expect(dlg.locator('.field-changes ins.inline-ins').first()).toContainText('Inactive 25 min');
-    await expect(dlg.locator('.proc-diff ins.inline-ins').first()).toContainText('375°F');
-    await expect(dlg.locator('.proc-diff del.inline-del').first()).toContainText('350°F');
+    await expect(dlg.locator('.proc-list .row-add ins.word-add').first()).toContainText('375°F');
+    await expect(dlg.locator('.proc-list .row-del del.word-del').first()).toContainText('350°F');
+    // Verify text in +, -, and unchanged rows aligns to the exact same X coordinate (marker lives in margin)
+    const ingAlign = await dlg.locator('.ing-list .diff-text').evaluateAll((els) =>
+      els.map((el) => Math.round(el.getBoundingClientRect().left)),
+    );
+    expect(new Set(ingAlign).size).toBe(1);
+    const procAlign = await dlg.locator('.proc-list .diff-text').evaluateAll((els) =>
+      els.map((el) => Math.round(el.getBoundingClientRect().left)),
+    );
+    expect(new Set(procAlign).size).toBe(1);
     await expect(dlg.locator('.var-card')).toContainText('Ginger Pear');
     await expect(dlg.locator('.photo-box img')).toHaveCount(2);
 

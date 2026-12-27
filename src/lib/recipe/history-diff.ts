@@ -18,27 +18,27 @@ import {
 } from './history-diff-steps';
 import { diffVariant, type VariantDiff } from './history-diff-variants';
 import {
-  collapseUnchangedIngredientDiffs,
   computeMovedGroupIds,
   diffIngredientLines,
+  diffProcedureLines,
   diffWords,
-  type CollapsedIngredientDiffItem,
   type IngredientLineDiff,
+  type ProcedureLineDiff,
   type TextDiffSegment,
 } from './history-diff-text';
 
 export {
   buildStepSnapshotMeta,
-  collapseUnchangedIngredientDiffs,
   computeMovedGroupIds,
   diffIngredientLines,
+  diffProcedureLines,
   diffWords,
   formatMakeAheadSummary,
   formatSubRecipeLabel,
   formatTimesSummary,
-  type CollapsedIngredientDiffItem,
   type IngredientLineDiff,
   type ListDiff,
+  type ProcedureLineDiff,
   type StepDiff,
   type StepSnapshotMeta,
   type TextDiffSegment,

@@ -3,11 +3,8 @@
    * Semantic diff <tbody> matching Mize's 2-column CookTable layout
    * (Krete serif step header row + 1970s time badges + Ingredients | Procedure cells).
    */
-  import { formatTimeSpan } from '$lib/nlp';
-  import {
-    collapseUnchangedIngredientDiffs,
-    type StepDiff,
-  } from '$lib/recipe/history-diff';
+  import { formatTimeSpan, splitProcedureLines } from '$lib/nlp';
+  import type { StepDiff } from '$lib/recipe/history-diff';
 
   interface Props {
     step: StepDiff;
@@ -15,8 +12,18 @@
 
   const { step }: Props = $props();
 
-  const collapsedIngredients = $derived(
-    collapseUnchangedIngredientDiffs(step.ingredientDiffs),
+  const addedProcLines = $derived(
+    step.kind === 'added' && step.addedSnapshot
+      ? splitProcedureLines(step.addedSnapshot.procedure)
+      : [],
+  );
+  const removedProcLines = $derived(
+    step.kind === 'removed' && step.removedSnapshot
+      ? splitProcedureLines(step.removedSnapshot.procedure)
+      : [],
+  );
+  const unchangedProcLines = $derived(
+    step.unchangedProcedure ? splitProcedureLines(step.unchangedProcedure) : [],
   );
   const hasMoved = $derived(
     step.stepNumberBefore !== undefined && step.stepNumberAfter !== undefined,
@@ -141,9 +148,9 @@
           {#if step.addedSnapshot.ingredients.length > 0}
             <ul class="ing-list">
               {#each step.addedSnapshot.ingredients as ing, i (i)}
-                <li class="ing-row row-add">
+                <li class="diff-row row-add">
                   <span class="marker" aria-hidden="true">+</span>
-                  <span><span class="sr-only">Added:&nbsp;</span>{ing.raw}</span>
+                  <span class="diff-text"><span class="sr-only">Added:&nbsp;</span>{ing.raw}</span>
                 </li>
               {/each}
             </ul>
@@ -154,34 +161,30 @@
           {#if step.removedSnapshot.ingredients.length > 0}
             <ul class="ing-list">
               {#each step.removedSnapshot.ingredients as ing, i (i)}
-                <li class="ing-row row-del">
+                <li class="diff-row row-del is-full-del">
                   <span class="marker" aria-hidden="true">−</span>
-                  <span><span class="sr-only">Removed:&nbsp;</span>{ing.raw}</span>
+                  <span class="diff-text"><span class="sr-only">Removed:&nbsp;</span>{ing.raw}</span>
                 </li>
               {/each}
             </ul>
           {:else}
             <span class="no-ing">—</span>
           {/if}
-        {:else if collapsedIngredients.length > 0}
+        {:else if step.ingredientDiffs.length > 0}
           <ul class="ing-list">
-            {#each collapsedIngredients as item, i (i)}
-              {#if item.kind === 'collapsed'}
-                <li class="ing-row row-collapsed">
-                  <span aria-hidden="true">… </span>{item.count} unchanged<span class="sr-only">&nbsp;ingredients</span>
-                </li>
-              {:else if item.kind === 'add'}
-                <li class="ing-row row-add">
+            {#each step.ingredientDiffs as item, i (i)}
+              {#if item.kind === 'add'}
+                <li class="diff-row row-add">
                   <span class="marker" aria-hidden="true">+</span>
-                  <span><span class="sr-only">Added:&nbsp;</span>{item.text}</span>
+                  <span class="diff-text"><span class="sr-only">Added:&nbsp;</span>{item.text}</span>
                 </li>
               {:else if item.kind === 'del'}
-                <li class="ing-row row-del">
+                <li class="diff-row row-del is-full-del">
                   <span class="marker" aria-hidden="true">−</span>
-                  <span><span class="sr-only">Removed:&nbsp;</span>{item.text}</span>
+                  <span class="diff-text"><span class="sr-only">Removed:&nbsp;</span>{item.text}</span>
                 </li>
               {:else}
-                <li class="ing-row row-same">{item.text}</li>
+                <li class="diff-row row-same"><span class="diff-text">{item.text}</span></li>
               {/if}
             {/each}
           </ul>
@@ -191,28 +194,74 @@
       </td>
 
       <td class="cell-proc" data-label="Procedure">
-        {#if step.kind === 'added' && step.addedSnapshot}
-          {#if step.addedSnapshot.procedure.trim()}
-            <p class="proc-block block-add">
-              <span class="sr-only">Added procedure:&nbsp;</span>{step.addedSnapshot.procedure}
-            </p>
+        {#if step.kind === 'added'}
+          {#if addedProcLines.length > 0}
+            <ul class="proc-list">
+              {#each addedProcLines as line, i (i)}
+                <li class="diff-row row-add">
+                  <span class="marker" aria-hidden="true">+</span>
+                  <span class="diff-text"><span class="sr-only">Added procedure:&nbsp;</span>{line}</span>
+                </li>
+              {/each}
+            </ul>
           {:else}
             <span class="no-ing">—</span>
           {/if}
-        {:else if step.kind === 'removed' && step.removedSnapshot}
-          {#if step.removedSnapshot.procedure.trim()}
-            <p class="proc-block block-del">
-              <span class="sr-only">Removed procedure:&nbsp;</span>{step.removedSnapshot.procedure}
-            </p>
+        {:else if step.kind === 'removed'}
+          {#if removedProcLines.length > 0}
+            <ul class="proc-list">
+              {#each removedProcLines as line, i (i)}
+                <li class="diff-row row-del is-full-del">
+                  <span class="marker" aria-hidden="true">−</span>
+                  <span class="diff-text"><span class="sr-only">Removed procedure:&nbsp;</span>{line}</span>
+                </li>
+              {/each}
+            </ul>
           {:else}
             <span class="no-ing">—</span>
           {/if}
-        {:else if step.procedureDiff}
-          <p class="proc-diff">
-            {#each step.procedureDiff as seg, i (i)}
-              {#if seg.kind === 'add'}<ins class="inline-ins"><span class="sr-only">&nbsp;[added:&nbsp;</span>{seg.text}<span class="sr-only">]&nbsp;</span></ins>{:else if seg.kind === 'del'}<del class="inline-del"><span class="sr-only">&nbsp;[removed:&nbsp;</span>{seg.text}<span class="sr-only">]&nbsp;</span></del>{:else}{seg.text}{/if}
+        {:else if step.procedureLineDiffs && step.procedureLineDiffs.length > 0}
+          <ul class="proc-list">
+            {#each step.procedureLineDiffs as line, i (i)}
+              {#if line.kind === 'add'}
+                <li class="diff-row row-add">
+                  <span class="marker" aria-hidden="true">+</span>
+                  <span class="diff-text">
+                    <span class="sr-only">Added:&nbsp;</span>
+                    {#if line.segments}
+                      {#each line.segments as seg, si (si)}
+                        {#if seg.kind === 'add'}<ins class="word-add">{seg.text}</ins>{:else}{seg.text}{/if}
+                      {/each}
+                    {:else}
+                      {line.text}
+                    {/if}
+                  </span>
+                </li>
+              {:else if line.kind === 'del'}
+                <li class={['diff-row', 'row-del', !line.segments && 'is-full-del']}>
+                  <span class="marker" aria-hidden="true">−</span>
+                  <span class="diff-text">
+                    <span class="sr-only">Removed:&nbsp;</span>
+                    {#if line.segments}
+                      {#each line.segments as seg, si (si)}
+                        {#if seg.kind === 'del'}<del class="word-del">{seg.text}</del>{:else}{seg.text}{/if}
+                      {/each}
+                    {:else}
+                      {line.text}
+                    {/if}
+                  </span>
+                </li>
+              {:else}
+                <li class="diff-row row-same"><span class="diff-text">{line.text}</span></li>
+              {/if}
             {/each}
-          </p>
+          </ul>
+        {:else if unchangedProcLines.length > 0}
+          <ul class="proc-list">
+            {#each unchangedProcLines as line, i (i)}
+              <li class="diff-row row-same"><span class="diff-text">{line}</span></li>
+            {/each}
+          </ul>
         {:else}
           <span class="no-ing">—</span>
         {/if}

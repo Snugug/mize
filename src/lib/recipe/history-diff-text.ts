@@ -1,8 +1,9 @@
 /**
  * Pure text, ingredient-line, and step-order diff algorithms for recipe history:
- * prefix/suffix-trimmed word diff, index-based DP LCS for ingredients, context
- * collapsing, and LIS-based minimal reorder detection.
+ * prefix/suffix-trimmed word diff, index-based DP LCS for ingredients, and
+ * LIS-based minimal reorder detection.
  */
+import { splitProcedureLines } from '$lib/nlp';
 import { normalizeProcedureText } from './history-canonical';
 
 export interface TextDiffSegment {
@@ -15,9 +16,11 @@ export interface IngredientLineDiff {
   text: string;
 }
 
-export type CollapsedIngredientDiffItem =
-  | IngredientLineDiff
-  | { kind: 'collapsed'; count: number };
+export interface ProcedureLineDiff {
+  kind: 'same' | 'add' | 'del';
+  text: string;
+  segments?: TextDiffSegment[];
+}
 
 const WORD_DIFF_MAX_TOKENS = 800;
 const INGREDIENT_DIFF_MAX_LINES = 400;
@@ -167,36 +170,58 @@ export function diffIngredientLines(
   return out;
 }
 
-export function collapseUnchangedIngredientDiffs(
-  diffs: readonly IngredientLineDiff[],
-): CollapsedIngredientDiffItem[] {
-  const out: CollapsedIngredientDiffItem[] = [];
-  let i = 0;
+export function diffProcedureLines(before: string, after: string): ProcedureLineDiff[] {
+  const prevLines = splitProcedureLines(normalizeProcedureText(before));
+  const currLines = splitProcedureLines(normalizeProcedureText(after));
+  const raw = diffIngredientLines(prevLines, currLines);
 
-  while (i < diffs.length) {
-    if (diffs[i].kind !== 'same') {
-      out.push(diffs[i]);
+  const out: ProcedureLineDiff[] = [];
+  let i = 0;
+  while (i < raw.length) {
+    if (raw[i].kind === 'same') {
+      out.push({ kind: 'same', text: raw[i].text });
       i += 1;
       continue;
     }
-    const start = i;
-    while (i < diffs.length && diffs[i].kind === 'same') i += 1;
-    const runLen = i - start;
-    const hasBefore = start > 0;
-    const hasAfter = i < diffs.length;
 
-    if (runLen <= 3) {
-      for (let k = start; k < i; k += 1) out.push(diffs[k]);
-      continue;
+    const dels: IngredientLineDiff[] = [];
+    const adds: IngredientLineDiff[] = [];
+    while (i < raw.length && raw[i].kind === 'del') {
+      dels.push(raw[i]);
+      i += 1;
     }
-    if (hasBefore) out.push(diffs[start]);
-    const hiddenStart = hasBefore ? start + 1 : start;
-    const hiddenEnd = hasAfter ? i - 1 : i;
-    const hiddenCount = hiddenEnd - hiddenStart;
-    if (hiddenCount > 0) {
-      out.push({ kind: 'collapsed', count: hiddenCount });
+    while (i < raw.length && raw[i].kind === 'add') {
+      adds.push(raw[i]);
+      i += 1;
     }
-    if (hasAfter) out.push(diffs[i - 1]);
+
+    const pairCount = Math.min(dels.length, adds.length);
+    const pairedWords = Array.from({ length: pairCount }, (_, k) =>
+      diffWords(dels[k].text, adds[k].text),
+    );
+
+    for (let k = 0; k < dels.length; k += 1) {
+      if (k < pairCount) {
+        out.push({
+          kind: 'del',
+          text: dels[k].text,
+          segments: pairedWords[k].filter((s) => s.kind !== 'add'),
+        });
+      } else {
+        out.push({ kind: 'del', text: dels[k].text });
+      }
+    }
+    for (let k = 0; k < adds.length; k += 1) {
+      if (k < pairCount) {
+        out.push({
+          kind: 'add',
+          text: adds[k].text,
+          segments: pairedWords[k].filter((s) => s.kind !== 'del'),
+        });
+      } else {
+        out.push({ kind: 'add', text: adds[k].text });
+      }
+    }
   }
   return out;
 }
