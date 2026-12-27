@@ -291,10 +291,16 @@ export async function resolveSnapshotFields(
   snapshot: RecipeSnapshot,
   preserved: Pick<EditorStateFields, 'rating' | 'favorite'>,
 ): Promise<EditorStateFields> {
-  const verifiedImageHash =
-    snapshot.imageHash && (await ensureImageUrl(snapshot.imageHash))
-      ? snapshot.imageHash
-      : undefined;
+  let verifiedImageHash: string | undefined;
+  if (snapshot.imageHash) {
+    try {
+      if (await ensureImageUrl(snapshot.imageHash)) {
+        verifiedImageHash = snapshot.imageHash;
+      }
+    } catch {
+      verifiedImageHash = undefined;
+    }
+  }
   return fieldsFromSnapshot(
     { ...snapshot, imageHash: verifiedImageHash },
     preserved,

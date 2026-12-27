@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onDestroy } from 'svelte';
+  import { onDestroy, tick } from 'svelte';
   import { getImageFileFromDataTransfer } from '$lib/media/image-transfer';
   import {
     formatRevisionDate,
@@ -65,17 +65,12 @@
       addVariantOpen ||
       variantSettingsOpen ||
       pickerTarget !== null ||
-      e.defaultPrevented
+      e.defaultPrevented ||
+      Boolean(document.querySelector('dialog:modal, .save-comment-pop:popover-open'))
     ) {
       return;
     }
     const target = e.target;
-    if (
-      target instanceof Element &&
-      target.closest('.save-comment-pop:popover-open')
-    ) {
-      return;
-    }
     const file = getImageFileFromDataTransfer(e.clipboardData);
     if (!file) return;
     const inTextField = Boolean(
@@ -198,11 +193,16 @@
     rev: RecipeRevision,
     isCurrent: boolean,
   ): Promise<void> {
-    await editor.restoreSnapshot(rev.snapshot);
+    const ok = await editor.restoreSnapshot(rev.snapshot);
+    if (!ok) return;
     historyOpen = false;
     saveComment = isCurrent
       ? ''
       : `Restored from ${formatShortRevisionDate(rev.savedAt)}`;
+    await tick();
+    if (typeof requestAnimationFrame === 'function') {
+      await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+    }
     restoreAnnouncement = `Loaded version from ${formatRevisionDate(rev.savedAt).full} as unsaved draft.`;
   }
 
@@ -225,7 +225,10 @@
     {saveComment}
     onSaveCommentChange={(v) => (saveComment = v)}
     onSaveWithComment={() => saveAndNavigate(saveComment)}
-    onOpenHistory={() => (historyOpen = true)}
+    onOpenHistory={() => {
+      restoreAnnouncement = '';
+      historyOpen = true;
+    }}
     onImport={() => (importOpen = true)}
     onExit={handleExit}
   />

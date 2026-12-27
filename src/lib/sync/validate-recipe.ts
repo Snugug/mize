@@ -2,6 +2,7 @@
  * Defensive sanitizer for synced/imported RecipeRecord payloads, including
  * optional steps, embedded step-level recipe variants, and revision history.
  */
+import { isValidTimestamp } from '$lib/recipe/history';
 import { isSafeId } from '$lib/recipe/variants';
 import type {
   IngredientItem,
@@ -123,7 +124,10 @@ export function sanitizeVariant(value: unknown): RecipeVariant | undefined {
 
   const insertedGroups: RecipeVariantInsertedStep[] = [];
   if (Array.isArray(value.insertedGroups)) {
-    const seenInserted = new Set<string>();
+    const seenInserted = new Set<string>([
+      ...Object.keys(overrides),
+      ...skippedGroupIds,
+    ]);
     for (const rawIns of value.insertedGroups) {
       if (!isRecord(rawIns)) continue;
       const anchor = rawIns.afterGroupId;
@@ -151,8 +155,7 @@ export function sanitizeRecipe(value: unknown): RecipeRecord | undefined {
   if (
     typeof value.id !== 'string' ||
     !UUID_RE.test(value.id) ||
-    typeof value.updatedAt !== 'number' ||
-    !Number.isFinite(value.updatedAt) ||
+    !isValidTimestamp(value.updatedAt) ||
     typeof value.name !== 'string' ||
     !Array.isArray(value.groups) ||
     !Array.isArray(value.equipment) ||
@@ -167,8 +170,21 @@ export function sanitizeRecipe(value: unknown): RecipeRecord | undefined {
   copy.difficulty = sanitizeDifficulty(value.difficulty);
   copy.equipment = sanitizeEquipmentList(value.equipment);
 
+  if ('imageHash' in copy) {
+    const rawHash = typeof value.imageHash === 'string' ? value.imageHash.trim() : '';
+    if (
+      rawHash.length > 0 &&
+      rawHash.length <= 128 &&
+      !Object.hasOwn(Object.prototype, rawHash)
+    ) {
+      copy.imageHash = rawHash;
+    } else {
+      delete copy.imageHash;
+    }
+  }
+
   if ('deletedAt' in copy) {
-    if (typeof value.deletedAt === 'number' && Number.isFinite(value.deletedAt)) {
+    if (isValidTimestamp(value.deletedAt)) {
       copy.deletedAt = value.deletedAt;
     } else {
       delete copy.deletedAt;

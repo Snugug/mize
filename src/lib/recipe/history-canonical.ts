@@ -37,10 +37,10 @@ export function canonicalizeEquipment(list?: readonly string[]): string[] {
 
 function canonicalizeTimeSpan(span?: TimeSpan): [number, number] | null {
   if (!span) return null;
-  const min = span.minMinutes;
+  const min = Math.round(span.minMinutes);
   const max =
-    span.maxMinutes !== undefined && span.maxMinutes !== min
-      ? span.maxMinutes
+    span.maxMinutes !== undefined && Math.round(span.maxMinutes) > min
+      ? Math.round(span.maxMinutes)
       : min;
   return [min, max];
 }
@@ -74,7 +74,7 @@ function canonicalizeStepBody(body: RecipeVariantStepOverride): unknown {
   return {
     title: (body.title ?? '').trim(),
     optional: Boolean(body.optional),
-    ingredients: body.ingredients.map((i) => i.raw.trim()),
+    ingredients: body.ingredients.map((i) => i.raw.trim()).filter(Boolean),
     procedure: normalizeProcedureText(body.procedure),
     times: canonicalizeTimes(body.times),
     makeAhead: canonicalizeMakeAhead(body.makeAhead),
@@ -99,7 +99,7 @@ function canonicalizeVariant(variant: RecipeVariant): unknown {
     name: variant.name.trim(),
     equipment: canonicalizeEquipment(variant.equipment),
     overrides: overrideEntries,
-    skippedGroupIds: [...variant.skippedGroupIds].sort(),
+    skippedGroupIds: [...new Set(variant.skippedGroupIds)].sort(),
     insertedGroups: variant.insertedGroups.map((ins) => ({
       afterGroupId: ins.afterGroupId,
       group: canonicalizeGroup(ins.group),
@@ -108,6 +108,9 @@ function canonicalizeVariant(variant: RecipeVariant): unknown {
 }
 
 export function canonicalizeSnapshot(snapshot: RecipeSnapshot): unknown {
+  const sortedVariants = [...(snapshot.variants ?? [])]
+    .sort((a, b) => a.id.localeCompare(b.id))
+    .map(canonicalizeVariant);
   return {
     name: snapshot.name.trim(),
     source: snapshot.source.trim(),
@@ -115,7 +118,7 @@ export function canonicalizeSnapshot(snapshot: RecipeSnapshot): unknown {
       min: snapshot.yield.min,
       max:
         snapshot.yield.max !== undefined &&
-        snapshot.yield.max !== snapshot.yield.min
+        snapshot.yield.max > snapshot.yield.min
           ? snapshot.yield.max
           : null,
       unit: snapshot.yield.unit.trim(),
@@ -124,7 +127,7 @@ export function canonicalizeSnapshot(snapshot: RecipeSnapshot): unknown {
     equipment: canonicalizeEquipment(snapshot.equipment),
     imageHash: snapshot.imageHash ?? '',
     groups: snapshot.groups.map(canonicalizeGroup),
-    variants: (snapshot.variants ?? []).map(canonicalizeVariant),
+    variants: sortedVariants,
   };
 }
 

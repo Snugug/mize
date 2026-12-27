@@ -10,34 +10,56 @@
 
   interface Props {
     step: StepDiff;
+    headingLevel?: 4 | 5;
   }
 
-  const { step }: Props = $props();
+  const { step, headingLevel = 4 }: Props = $props();
 
   const collapsedIngredients = $derived(
     collapseUnchangedIngredientDiffs(step.ingredientDiffs),
   );
-  const movedTag = $derived(
-    step.stepNumberBefore !== undefined && step.stepNumberAfter !== undefined
-      ? `Step ${step.stepNumberBefore} → ${step.stepNumberAfter}`
-      : undefined,
+  const hasMoved = $derived(
+    step.stepNumberBefore !== undefined && step.stepNumberAfter !== undefined,
   );
 </script>
 
 <article class={['step-diff', `kind-${step.kind}`]}>
   <header class="step-diff-head">
-    <span class="step-diff-title">{step.title}</span>
+    {#if headingLevel === 5}
+      <h5 class="step-diff-title">{step.title}</h5>
+    {:else}
+      <h4 class="step-diff-title">{step.title}</h4>
+    {/if}
     <span class="step-diff-tags">
       {#if step.kind === 'added'}
         <span class="diff-pill pill-add">Added</span>
       {:else if step.kind === 'removed'}
         <span class="diff-pill pill-del">Removed</span>
       {/if}
-      {#if movedTag}
-        <span class="diff-pill pill-move tabular">{movedTag}</span>
+      {#if hasMoved}
+        <span class="diff-pill pill-move tabular">
+          Step {step.stepNumberBefore}<span aria-hidden="true"> → </span><span class="sr-only">&nbsp;to&nbsp;</span>{step.stepNumberAfter}
+        </span>
       {/if}
     </span>
   </header>
+
+  {#if (step.kind === 'added' || step.kind === 'removed') && step.snapshotMeta}
+    <dl class="field-changes">
+      {#if step.snapshotMeta.subRecipe}
+        <div class="fc-row"><dt>Sub-recipe</dt><dd>{step.snapshotMeta.subRecipe}</dd></div>
+      {/if}
+      {#if step.snapshotMeta.optional}
+        <div class="fc-row"><dt>Optional</dt><dd>Optional step</dd></div>
+      {/if}
+      {#if step.snapshotMeta.times}
+        <div class="fc-row"><dt>Times</dt><dd>{step.snapshotMeta.times}</dd></div>
+      {/if}
+      {#if step.snapshotMeta.makeAhead}
+        <div class="fc-row"><dt>Make ahead</dt><dd>{step.snapshotMeta.makeAhead}</dd></div>
+      {/if}
+    </dl>
+  {/if}
 
   {#if step.kind === 'added' && step.addedSnapshot}
     {#if step.addedSnapshot.ingredients.length > 0}
@@ -45,15 +67,14 @@
         {#each step.addedSnapshot.ingredients as ing, i (i)}
           <li class="ing-row row-add">
             <span class="marker" aria-hidden="true">+</span>
-            <span class="sr-only">Added: </span>
-            <span>{ing.raw}</span>
+            <span><span class="sr-only">Added:&nbsp;</span>{ing.raw}</span>
           </li>
         {/each}
       </ul>
     {/if}
     {#if step.addedSnapshot.procedure.trim()}
       <p class="proc-block block-add">
-        <span class="sr-only">Added procedure: </span>{step.addedSnapshot.procedure}
+        <span class="sr-only">Added procedure:&nbsp;</span>{step.addedSnapshot.procedure}
       </p>
     {/if}
   {:else if step.kind === 'removed' && step.removedSnapshot}
@@ -62,15 +83,14 @@
         {#each step.removedSnapshot.ingredients as ing, i (i)}
           <li class="ing-row row-del">
             <span class="marker" aria-hidden="true">−</span>
-            <span class="sr-only">Removed: </span>
-            <span>{ing.raw}</span>
+            <span><span class="sr-only">Removed:&nbsp;</span>{ing.raw}</span>
           </li>
         {/each}
       </ul>
     {/if}
     {#if step.removedSnapshot.procedure.trim()}
       <p class="proc-block block-del">
-        <span class="sr-only">Removed procedure: </span>{step.removedSnapshot.procedure}
+        <span class="sr-only">Removed procedure:&nbsp;</span>{step.removedSnapshot.procedure}
       </p>
     {/if}
   {:else if step.kind === 'modified'}
@@ -80,8 +100,8 @@
           <div class="fc-row">
             <dt>Title</dt>
             <dd>
-              {#if step.titleChange.before}<del class="inline-del"><span class="sr-only"> [removed: </span>{step.titleChange.before}<span class="sr-only">] </span></del>{/if}
-              {#if step.titleChange.after}<ins class="inline-ins"><span class="sr-only"> [added: </span>{step.titleChange.after}<span class="sr-only">] </span></ins>{/if}
+              {#if step.titleChange.before}<del class="inline-del"><span class="sr-only">&nbsp;[removed:&nbsp;</span>{step.titleChange.before}<span class="sr-only">]&nbsp;</span></del>{/if}
+              {#if step.titleChange.after}<ins class="inline-ins"><span class="sr-only">&nbsp;[added:&nbsp;</span>{step.titleChange.after}<span class="sr-only">]&nbsp;</span></ins>{/if}
             </dd>
           </div>
         {/if}
@@ -95,8 +115,8 @@
           <div class="fc-row">
             <dt>Times</dt>
             <dd>
-              {#if step.timesChange.before}<del class="inline-del"><span class="sr-only"> [removed: </span>{step.timesChange.before}<span class="sr-only">] </span></del>{/if}
-              {#if step.timesChange.after}<ins class="inline-ins"><span class="sr-only"> [added: </span>{step.timesChange.after}<span class="sr-only">] </span></ins>{/if}
+              {#if step.timesChange.before}<del class="inline-del"><span class="sr-only">&nbsp;[removed:&nbsp;</span>{step.timesChange.before}<span class="sr-only">]&nbsp;</span></del>{/if}
+              {#if step.timesChange.after}<ins class="inline-ins"><span class="sr-only">&nbsp;[added:&nbsp;</span>{step.timesChange.after}<span class="sr-only">]&nbsp;</span></ins>{/if}
             </dd>
           </div>
         {/if}
@@ -104,8 +124,8 @@
           <div class="fc-row">
             <dt>Make ahead</dt>
             <dd>
-              {#if step.makeAheadChange.before}<del class="inline-del"><span class="sr-only"> [removed: </span>{step.makeAheadChange.before}<span class="sr-only">] </span></del>{/if}
-              {#if step.makeAheadChange.after}<ins class="inline-ins"><span class="sr-only"> [added: </span>{step.makeAheadChange.after}<span class="sr-only">] </span></ins>{/if}
+              {#if step.makeAheadChange.before}<del class="inline-del"><span class="sr-only">&nbsp;[removed:&nbsp;</span>{step.makeAheadChange.before}<span class="sr-only">]&nbsp;</span></del>{/if}
+              {#if step.makeAheadChange.after}<ins class="inline-ins"><span class="sr-only">&nbsp;[added:&nbsp;</span>{step.makeAheadChange.after}<span class="sr-only">]&nbsp;</span></ins>{/if}
             </dd>
           </div>
         {/if}
@@ -113,8 +133,8 @@
           <div class="fc-row">
             <dt>Sub-recipe</dt>
             <dd>
-              {#if step.subRecipeChange.before}<del class="inline-del"><span class="sr-only"> [removed: </span>{step.subRecipeChange.before}<span class="sr-only">] </span></del>{/if}
-              {#if step.subRecipeChange.after}<ins class="inline-ins"><span class="sr-only"> [added: </span>{step.subRecipeChange.after}<span class="sr-only">] </span></ins>{/if}
+              {#if step.subRecipeChange.before}<del class="inline-del"><span class="sr-only">&nbsp;[removed:&nbsp;</span>{step.subRecipeChange.before}<span class="sr-only">]&nbsp;</span></del>{/if}
+              {#if step.subRecipeChange.after}<ins class="inline-ins"><span class="sr-only">&nbsp;[added:&nbsp;</span>{step.subRecipeChange.after}<span class="sr-only">]&nbsp;</span></ins>{/if}
             </dd>
           </div>
         {/if}
@@ -125,18 +145,18 @@
       <ul class="ing-list">
         {#each collapsedIngredients as item, i (i)}
           {#if item.kind === 'collapsed'}
-            <li class="ing-row row-collapsed">… {item.count} unchanged</li>
+            <li class="ing-row row-collapsed">
+              <span aria-hidden="true">… </span>{item.count} unchanged<span class="sr-only">&nbsp;ingredients</span>
+            </li>
           {:else if item.kind === 'add'}
             <li class="ing-row row-add">
               <span class="marker" aria-hidden="true">+</span>
-              <span class="sr-only">Added: </span>
-              <span>{item.text}</span>
+              <span><span class="sr-only">Added:&nbsp;</span>{item.text}</span>
             </li>
           {:else if item.kind === 'del'}
             <li class="ing-row row-del">
               <span class="marker" aria-hidden="true">−</span>
-              <span class="sr-only">Removed: </span>
-              <span>{item.text}</span>
+              <span><span class="sr-only">Removed:&nbsp;</span>{item.text}</span>
             </li>
           {:else}
             <li class="ing-row row-same">{item.text}</li>
@@ -148,7 +168,7 @@
     {#if step.procedureDiff}
       <p class="proc-diff">
         {#each step.procedureDiff as seg, i (i)}
-          {#if seg.kind === 'add'}<ins class="inline-ins"><span class="sr-only"> [added: </span>{seg.text}<span class="sr-only">] </span></ins>{:else if seg.kind === 'del'}<del class="inline-del"><span class="sr-only"> [removed: </span>{seg.text}<span class="sr-only">] </span></del>{:else}{seg.text}{/if}
+          {#if seg.kind === 'add'}<ins class="inline-ins"><span class="sr-only">&nbsp;[added:&nbsp;</span>{seg.text}<span class="sr-only">]&nbsp;</span></ins>{:else if seg.kind === 'del'}<del class="inline-del"><span class="sr-only">&nbsp;[removed:&nbsp;</span>{seg.text}<span class="sr-only">]&nbsp;</span></del>{:else}{seg.text}{/if}
         {/each}
       </p>
     {/if}
@@ -174,6 +194,8 @@
   }
 
   .step-diff-title {
+    margin: 0;
+    font-family: var(--font-body);
     font-weight: var(--font-body-bold-weight);
     font-size: 0.92rem;
     color: var(--ink);
@@ -249,6 +271,7 @@
   }
 
   .ing-row {
+    position: relative;
     display: flex;
     gap: 0.35rem;
     padding: 0.15rem 0.45rem;
@@ -291,6 +314,7 @@
 
   .proc-block,
   .proc-diff {
+    position: relative;
     font-size: 0.88rem;
     line-height: 1.55;
     white-space: pre-wrap;

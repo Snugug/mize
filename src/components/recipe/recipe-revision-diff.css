@@ -115,13 +115,18 @@
 }
 
 .rev-diff .eq-add,
-.rev-diff .eq-del {
+.rev-diff .eq-del,
+.rev-diff .var-badge-add,
+.rev-diff .var-badge-del {
+  position: relative;
+  display: inline-flex;
   padding: 0.15rem 0.45rem;
   border-radius: var(--radius-md);
   font-size: 0.82rem;
 }
 
-.rev-diff .eq-add {
+.rev-diff .eq-add,
+.rev-diff .var-badge-add {
   background: #d9e8c8;
   color: #243912;
   border: 1px solid #3f5d22;
@@ -132,6 +137,19 @@
   color: var(--danger);
   border: 1px solid var(--danger);
   text-decoration: line-through;
+}
+
+.rev-diff .var-badge-del {
+  background: var(--danger-soft);
+  color: var(--danger);
+  border: 1px solid var(--danger);
+  font-size: 0.72rem;
+  font-weight: var(--font-body-bold-weight);
+}
+
+.rev-diff .var-badge-add {
+  font-size: 0.72rem;
+  font-weight: var(--font-body-bold-weight);
 }
 
 .rev-diff .step-stack {
@@ -149,7 +167,10 @@
   background: var(--surface-bright);
 }
 
-.rev-diff .init-step h4 {
+.rev-diff .init-step h4,
+.rev-diff .var-title {
+  margin: 0;
+  font-family: var(--font-body);
   font-size: 0.92rem;
   font-weight: var(--font-body-bold-weight);
 }

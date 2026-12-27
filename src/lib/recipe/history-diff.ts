@@ -5,11 +5,16 @@
 import { scaleYield } from '$lib/nlp';
 import type { RecipeRecord, RecipeSnapshot } from '$lib/types';
 import {
+  buildStepSnapshotMeta,
   diffEquipmentLists,
   diffStepBodies,
+  formatMakeAheadSummary,
+  formatSubRecipeLabel,
+  formatTimesSummary,
   stepDisplayLabel,
   type ListDiff,
   type StepDiff,
+  type StepSnapshotMeta,
 } from './history-diff-steps';
 import { diffVariant, type VariantDiff } from './history-diff-variants';
 import {
@@ -23,14 +28,19 @@ import {
 } from './history-diff-text';
 
 export {
+  buildStepSnapshotMeta,
   collapseUnchangedIngredientDiffs,
   computeMovedGroupIds,
   diffIngredientLines,
   diffWords,
+  formatMakeAheadSummary,
+  formatSubRecipeLabel,
+  formatTimesSummary,
   type CollapsedIngredientDiffItem,
   type IngredientLineDiff,
   type ListDiff,
   type StepDiff,
+  type StepSnapshotMeta,
   type TextDiffSegment,
   type VariantDiff,
 };
@@ -79,8 +89,8 @@ function diffMetaFields(
   if (prev.source.trim() !== curr.source.trim()) {
     out.push({ field: 'source', label: 'Source', before: prev.source.trim(), after: curr.source.trim() });
   }
-  const prevYield = scaleYield(prev.yield, 1);
-  const currYield = scaleYield(curr.yield, 1);
+  const prevYield = scaleYield({ ...prev.yield, unit: prev.yield.unit.trim() }, 1);
+  const currYield = scaleYield({ ...curr.yield, unit: curr.yield.unit.trim() }, 1);
   if (prevYield !== currYield) {
     out.push({ field: 'yield', label: 'Yield', before: prevYield, after: currYield });
   }
@@ -137,6 +147,7 @@ export function diffRecipeSnapshots(
         stepNumberAfter: currIdx + 1,
         ingredientDiffs: [],
         addedSnapshot: currGroup,
+        snapshotMeta: buildStepSnapshotMeta(currGroup, recipeMap),
       });
       return;
     }
@@ -169,6 +180,7 @@ export function diffRecipeSnapshots(
         stepNumberBefore: prevIdx + 1,
         ingredientDiffs: [],
         removedSnapshot: prevGroup,
+        snapshotMeta: buildStepSnapshotMeta(prevGroup, recipeMap),
       });
     }
   });

@@ -24,6 +24,13 @@ export interface ListDiff {
   removed: string[];
 }
 
+export interface StepSnapshotMeta {
+  optional?: boolean;
+  times?: string;
+  makeAhead?: string;
+  subRecipe?: string;
+}
+
 export interface StepDiff {
   groupId: string;
   kind: 'added' | 'removed' | 'modified' | 'reordered';
@@ -39,6 +46,7 @@ export interface StepDiff {
   procedureDiff?: TextDiffSegment[];
   addedSnapshot?: RecipeGroup;
   removedSnapshot?: RecipeGroup;
+  snapshotMeta?: StepSnapshotMeta;
 }
 
 export function diffEquipmentLists(
@@ -67,12 +75,14 @@ export function diffEquipmentLists(
 
 function normalizeSpan(span?: TimeSpan): TimeSpan | undefined {
   if (!span) return undefined;
-  return span.maxMinutes !== undefined && span.maxMinutes !== span.minMinutes
-    ? { minMinutes: span.minMinutes, maxMinutes: span.maxMinutes }
-    : { minMinutes: span.minMinutes };
+  const min = Math.round(span.minMinutes);
+  const max = span.maxMinutes !== undefined ? Math.round(span.maxMinutes) : undefined;
+  return max !== undefined && max > min
+    ? { minMinutes: min, maxMinutes: max }
+    : { minMinutes: min };
 }
 
-function formatTimesSummary(times?: GroupTimes): string {
+export function formatTimesSummary(times?: GroupTimes): string {
   const parts: string[] = [];
   const active = normalizeSpan(times?.active);
   const inactive = normalizeSpan(times?.inactive);
@@ -83,7 +93,7 @@ function formatTimesSummary(times?: GroupTimes): string {
   return parts.join(', ');
 }
 
-function formatMakeAheadSummary(spec?: MakeAheadSpec): string {
+export function formatMakeAheadSummary(spec?: MakeAheadSpec): string {
   if (!spec) return '';
   const days = spec.daysAhead;
   const note = (spec.note ?? '').trim();
@@ -96,7 +106,7 @@ function formatMakeAheadSummary(spec?: MakeAheadSpec): string {
   return parts.join(' — ');
 }
 
-function formatSubRecipeLabel(
+export function formatSubRecipeLabel(
   ref: SubRecipeRef | undefined,
   recipeMap?: ReadonlyMap<string, RecipeRecord>,
 ): string {
@@ -115,6 +125,23 @@ function formatSubRecipeLabel(
     label += ` (${clean}×)`;
   }
   return label;
+}
+
+export function buildStepSnapshotMeta(
+  group: RecipeVariantStepOverride,
+  recipeMap?: ReadonlyMap<string, RecipeRecord>,
+): StepSnapshotMeta | undefined {
+  const times = formatTimesSummary(group.times);
+  const makeAhead = formatMakeAheadSummary(group.makeAhead);
+  const subRecipe = formatSubRecipeLabel(group.subRecipe, recipeMap);
+  const optional = Boolean(group.optional);
+  if (!optional && !times && !makeAhead && !subRecipe) return undefined;
+  return {
+    ...(optional ? { optional: true } : {}),
+    ...(times ? { times } : {}),
+    ...(makeAhead ? { makeAhead } : {}),
+    ...(subRecipe ? { subRecipe } : {}),
+  };
 }
 
 export function stepDisplayLabel(

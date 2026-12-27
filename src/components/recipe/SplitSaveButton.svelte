@@ -52,7 +52,7 @@
     if (comment.length >= MAX_REVISION_COMMENT_LENGTH) {
       limitAnnouncement = `${MAX_REVISION_COMMENT_LENGTH} character limit reached.`;
     } else if (comment.length >= 450) {
-      limitAnnouncement = `${MAX_REVISION_COMMENT_LENGTH - comment.length} characters remaining.`;
+      limitAnnouncement = '50 or fewer characters remaining.';
     } else {
       limitAnnouncement = '';
     }
@@ -189,7 +189,7 @@
     align-items: stretch;
   }
 
-  .split-save .btn {
+  .split-save > .btn {
     position: relative;
     min-block-size: var(--ed-btn-h, 1.85rem);
     min-inline-size: auto;
@@ -197,24 +197,28 @@
     font-size: 0.84rem;
   }
 
-  .split-save .btn:focus-visible {
+  .split-save > .btn:focus-visible {
     z-index: 2;
   }
 
-  .split-save .split-save-main {
+  .split-save > .split-save-main {
     padding-inline: 0.78rem;
     border-inline-end: 0;
     border-radius: var(--radius-md) 0 0 var(--radius-md);
   }
 
-  .split-save .split-save-comment {
+  .split-save > .split-save-comment {
     padding-inline: 0.5rem;
     border-inline-start: 1.5px solid var(--surface);
     border-radius: 0 var(--radius-md) var(--radius-md) 0;
   }
 
-  .split-save .split-save-comment:hover:not(:disabled) {
+  .split-save > .split-save-comment:hover:not(:disabled) {
     border-inline-start-color: var(--surface);
+  }
+
+  .split-save > .split-save-comment:hover:not(:disabled) .comment-dot {
+    box-shadow: 0 0 0 1.5px var(--accent-hover);
   }
 
   .comment-dot {
@@ -230,13 +234,13 @@
   }
 
   @media (min-width: 601px) {
-    .split-save .split-save-main::after {
+    .split-save > .split-save-main::after {
       content: '';
       position: absolute;
       inset: -8px 0 -8px -4px;
     }
 
-    .split-save .split-save-comment::after {
+    .split-save > .split-save-comment::after {
       content: '';
       position: absolute;
       inset: -8px -4px -8px 0;
@@ -244,13 +248,13 @@
   }
 
   @media (max-width: 600px) {
-    .split-save .btn {
+    .split-save > .btn {
       min-block-size: 2.75rem;
       padding: 0.45rem 0.85rem;
       font-size: 0.9rem;
     }
 
-    .split-save .split-save-comment {
+    .split-save > .split-save-comment {
       min-inline-size: 2.75rem;
       padding-inline: 0.6rem;
     }
@@ -321,12 +325,6 @@
     display: inline-flex;
     align-items: center;
     gap: 0.35rem;
-  }
-
-  .comment-actions .btn {
-    min-block-size: 2.2rem;
-    padding: 0.25rem 0.65rem;
-    font-size: 0.84rem;
   }
 
   .clear-btn:disabled {

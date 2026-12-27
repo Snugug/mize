@@ -15,6 +15,15 @@ export {
 
 export const MAX_RECIPE_HISTORY = 50;
 export const MAX_REVISION_COMMENT_LENGTH = 500;
+export const MAX_VALID_TIMESTAMP = 8_640_000_000_000_000;
+
+export function isValidTimestamp(value: unknown): value is number {
+  return (
+    typeof value === 'number' &&
+    Number.isFinite(value) &&
+    Math.abs(value) <= MAX_VALID_TIMESTAMP
+  );
+}
 
 function clonePlain<T>(value: T): T {
   return JSON.parse(JSON.stringify(value)) as T;
@@ -83,7 +92,10 @@ export function effectiveHistoryForMerge(recipe: RecipeRecord): RecipeRevision[]
     ];
   }
   if (!snapshotsEqual(existing[0].snapshot, liveSnapshot)) {
-    const baselineId = makeBaselineRevisionId(recipe.id, recipe.updatedAt);
+    const baseId = makeBaselineRevisionId(recipe.id, recipe.updatedAt);
+    const baselineId = existing.some((r) => r.id === baseId)
+      ? `${baseId}-live`
+      : baseId;
     if (!existing.some((r) => r.id === baselineId)) {
       return [
         {
@@ -124,11 +136,11 @@ export function mergeRecipeHistory(
 
   return [...byId.values()]
     .sort((a, b) => {
-      if (b.savedAt !== a.savedAt) return b.savedAt - a.savedAt;
       if (primaryHeadId) {
         if (a.id === primaryHeadId) return -1;
         if (b.id === primaryHeadId) return 1;
       }
+      if (b.savedAt !== a.savedAt) return b.savedAt - a.savedAt;
       return b.id.localeCompare(a.id);
     })
     .slice(0, MAX_RECIPE_HISTORY);
@@ -181,23 +193,20 @@ export function recordRecipeRevision(
 }
 
 export function getDisplayHistory(recipe: RecipeRecord): RecipeRevision[] {
-  if (recipe.history && recipe.history.length > 0) {
-    return recipe.history;
-  }
-  return [
-    {
-      id: makeBaselineRevisionId(recipe.id, recipe.updatedAt),
-      savedAt: recipe.updatedAt,
-      snapshot: extractRecipeSnapshot(recipe),
-    },
-  ];
+  return effectiveHistoryForMerge(recipe);
 }
 
 export function formatRevisionDate(
   ts: number,
   now: number = Date.now(),
 ): { primary: string; full: string; iso: string } {
+  if (!isValidTimestamp(ts)) {
+    return { primary: 'Unknown date', full: 'Unknown date', iso: '' };
+  }
   const date = new Date(ts);
+  if (Number.isNaN(date.getTime())) {
+    return { primary: 'Unknown date', full: 'Unknown date', iso: '' };
+  }
   const iso = date.toISOString();
   const time = new Intl.DateTimeFormat(undefined, {
     hour: 'numeric',
@@ -243,10 +252,13 @@ export function formatRevisionDate(
 }
 
 export function formatShortRevisionDate(ts: number): string {
+  if (!isValidTimestamp(ts)) return 'Unknown date';
+  const date = new Date(ts);
+  if (Number.isNaN(date.getTime())) return 'Unknown date';
   return new Intl.DateTimeFormat(undefined, {
     month: 'short',
     day: 'numeric',
     hour: 'numeric',
     minute: '2-digit',
-  }).format(new Date(ts));
+  }).format(date);
 }

@@ -166,17 +166,18 @@ export class RecipeEditorController {
     this.markDirty();
   }
 
-  async restoreSnapshot(snapshot: RecipeSnapshot): Promise<void> {
+  async restoreSnapshot(snapshot: RecipeSnapshot): Promise<boolean> {
     this.autosaver.cancel();
     const seq = ++this.loadSeq;
     const fields = await resolveSnapshotFields(snapshot, {
       rating: this.rating,
       favorite: this.favorite,
     });
-    if (this.loadSeq !== seq) return;
+    if (this.loadSeq !== seq) return false;
     this.hydrated = true;
     this.applyFields(fields, this.activeVariantId);
     this.markDirty();
+    return true;
   }
 
   async setPhotoFile(file: File): Promise<void> {
@@ -316,9 +317,10 @@ export class RecipeEditorController {
 
   async discardDraft(): Promise<void> {
     this.autosaver.cancel();
-    this.loadSeq += 1;
+    const seq = ++this.loadSeq;
     this.hasActiveDraft = false;
     const fields = await executeEditorDiscard(this.recipeId);
+    if (this.loadSeq !== seq) return;
     this.applyFields(fields, this.activeVariantId);
   }
 

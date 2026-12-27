@@ -331,12 +331,39 @@ describe('recipe change history lifecycle', () => {
     expect(effectiveHistoryForMerge({ ...legacy, deletedAt: 5000 })).toEqual([]);
   });
 
-  it('formats revision dates cleanly', () => {
+  it('formats revision dates cleanly and guards out-of-range timestamps', () => {
     const ts = new Date(2026, 11, 25, 16, 30).getTime();
     const formatted = formatRevisionDate(ts, new Date(2026, 11, 26, 10, 0).getTime());
     expect(formatted.iso).toContain('2026-12-25');
     expect(formatted.primary.length).toBeGreaterThan(0);
     expect(formatted.full.length).toBeGreaterThan(0);
     expect(formatShortRevisionDate(ts).length).toBeGreaterThan(0);
+
+    // Out-of-range timestamps never throw RangeError
+    expect(formatRevisionDate(1e20)).toEqual({
+      primary: 'Unknown date',
+      full: 'Unknown date',
+      iso: '',
+    });
+    expect(formatShortRevisionDate(1e20)).toBe('Unknown date');
+  });
+
+  it('pins primary[0] ahead of skewed-clock secondary revisions and keeps getDisplayHistory synced with live recipe', () => {
+    const winnerSnap = extractRecipeSnapshot(makeRecipe({ name: 'Winner Live' }));
+    const loserSnap = extractRecipeSnapshot(makeRecipe({ name: 'Skewed Loser' }));
+    const merged = mergeRecipeHistory(
+      [{ id: 'rev-win', savedAt: 5000, snapshot: winnerSnap }],
+      [{ id: 'rev-skew', savedAt: 99999999, snapshot: loserSnap }],
+    )!;
+    expect(merged[0].id).toBe('rev-win');
+
+    // Divergent live recipe produces live baseline at index 0 in getDisplayHistory
+    const diverged: RecipeRecord = {
+      ...makeRecipe({ name: 'Edited By Older Client', updatedAt: 6000 }),
+      history: [{ id: 'rev-old', savedAt: 4000, snapshot: winnerSnap }],
+    };
+    const disp = getDisplayHistory(diverged);
+    expect(disp[0].snapshot.name).toBe('Edited By Older Client');
+    expect(disp[1].id).toBe('rev-old');
   });
 });

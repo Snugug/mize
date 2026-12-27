@@ -307,16 +307,19 @@ test.describe('Recipe change history & split save with comment', () => {
     await page.getByRole('button', { name: 'Save', exact: true }).click();
     await expect(page).toHaveURL(/\/recipe\/[^/]+$/);
 
-    // Edit once so we have 2 revisions for mobile master/detail
+    // Edit once so we have 2 revisions for mobile master/detail; verify mobile popover buttons >= 44px
     await page.getByRole('button', { name: 'Edit', exact: true }).click();
     await page.getByLabel('Procedure').first().fill('Knead 15 min and proof.');
     await page.getByRole('button', { name: 'Add change note', exact: true }).click();
-    await page
-      .locator('.save-comment-pop')
+    const mobPop = page.locator('.save-comment-pop');
+    await mobPop
       .getByLabel('Change note')
       .fill('Longer knead time for better gluten windowpane structure.');
-    await page
-      .locator('.save-comment-pop')
+    const popBtnHeights = await mobPop.evaluate((el) =>
+      [...el.querySelectorAll('button')].map((b) => Math.round(b.getBoundingClientRect().height)),
+    );
+    expect(Math.min(...popBtnHeights)).toBeGreaterThanOrEqual(44);
+    await mobPop
       .getByRole('button', { name: 'Save with note', exact: true })
       .click();
     await expect(page).toHaveURL(/\/recipe\/[^/]+$/);
@@ -369,11 +372,21 @@ test.describe('Recipe change history & split save with comment', () => {
     await expect(dlg.locator('.hist-rail')).toBeVisible();
     await expect(dlg.locator('.rev-item').nth(1)).toBeFocused();
 
-    // Short landscape (667×375): detail scroll pane remains genuinely scrollable (>= 150px)
+    // Short landscape (667×375): detail scroll pane remains genuinely scrollable (>= 150px) & 0px footer shift
     await page.setViewportSize({ width: 667, height: 375 });
     await dlg.locator('.rev-item').nth(0).click();
     const scrollH = (await dlg.locator('.detail-scroll').boundingBox())!.height;
     expect(scrollH).toBeGreaterThanOrEqual(150);
+    const landFoot1 = (await dlg.locator('.hist-foot').boundingBox())!.height;
+    await dlg.getByRole('button', { name: 'Restore', exact: true }).click();
+    const landFoot2 = (await dlg.locator('.hist-foot').boundingBox())!.height;
+    expect(Math.abs(landFoot2 - landFoot1)).toBeLessThanOrEqual(0.5);
+
+    // Resize across 720px breakpoint while confirmation is open -> stays visible without losing detail pane
+    await page.setViewportSize({ width: 900, height: 700 });
+    await expect(dlg.locator('.confirm-msg')).toBeVisible();
+    await page.setViewportSize({ width: 600, height: 700 });
+    await expect(dlg.locator('.confirm-msg')).toBeVisible();
 
     expect(errors).toEqual([]);
   });

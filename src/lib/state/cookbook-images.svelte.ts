@@ -15,7 +15,7 @@ export function createImageUrlHelpers(host: ImageUrlHost): {
   saveImage: (image: ImageRecord) => Promise<void>;
 } {
   async function ensureImageUrl(hash: string): Promise<string | undefined> {
-    if (host.imageUrls[hash]) return host.imageUrls[hash];
+    if (Object.hasOwn(host.imageUrls, hash)) return host.imageUrls[hash];
     const inflight = pendingImages.get(hash);
     if (inflight) return inflight;
 
@@ -23,6 +23,7 @@ export function createImageUrlHelpers(host: ImageUrlHost): {
       try {
         const rec = await database.getImage(hash);
         if (!rec) return undefined;
+        if (Object.hasOwn(host.imageUrls, hash)) return host.imageUrls[hash];
         const url = URL.createObjectURL(rec.blob);
         host.imageUrls = { ...host.imageUrls, [hash]: url };
         return url;
@@ -37,7 +38,7 @@ export function createImageUrlHelpers(host: ImageUrlHost): {
 
   async function saveImage(image: ImageRecord): Promise<void> {
     await database.putImage(image);
-    if (!host.imageUrls[image.hash]) {
+    if (!Object.hasOwn(host.imageUrls, image.hash)) {
       const url = URL.createObjectURL(image.blob);
       host.imageUrls = { ...host.imageUrls, [image.hash]: url };
     }

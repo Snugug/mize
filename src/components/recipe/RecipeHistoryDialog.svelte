@@ -42,13 +42,15 @@
   const confirmMsgId = `hist-confirm-${uid}`;
 
   let el = $state<HTMLDialogElement>();
+  let detailEl = $state<HTMLElement>();
   let restoreBtn = $state<HTMLButtonElement>();
   let cancelConfirmBtn = $state<HTMLButtonElement>();
   let backBtn = $state<HTMLButtonElement>();
-  let railButtons = $state<Array<HTMLButtonElement | undefined>>([]);
+  const railButtons: Array<HTMLButtonElement | undefined> = [];
 
   let selectedIndex = $state(0);
   let confirmingRestore = $state(false);
+  let restoring = $state(false);
   let mobilePane = $state<'list' | 'detail'>('list');
   let selectionAnnouncement = $state('');
   let wasOpen = false;
@@ -79,13 +81,37 @@
     if (open && !wasOpen) {
       selectedIndex = 0;
       confirmingRestore = false;
+      restoring = false;
       selectionAnnouncement = '';
       mobilePane = revisions.length <= 1 ? 'detail' : 'list';
+      railButtons.length = revisions.length;
       if (!el.open) showModalDialog(el);
     } else if (!open && el.open) {
       closeModalDialog(el);
     }
     wasOpen = open;
+  });
+
+  $effect(() => {
+    if (!open || typeof window === 'undefined') return;
+    const mq = window.matchMedia('(max-width: 719px)');
+    const onChange = (e: MediaQueryListEvent): void => {
+      if (e.matches) {
+        if (
+          revisions.length <= 1 ||
+          confirmingRestore ||
+          Boolean(detailEl?.contains(document.activeElement))
+        ) {
+          mobilePane = 'detail';
+        }
+      } else if (document.activeElement === backBtn) {
+        const target = railButtons[safeIndex];
+        target?.focus();
+        suppressPointerFocusIfNeeded(target ?? null);
+      }
+    };
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
   });
 
   function handleClose(): void {
@@ -101,7 +127,8 @@
     const rev = revisions[idx];
     if (rev) {
       const d = formatRevisionDate(rev.savedAt);
-      selectionAnnouncement = `Showing version from ${d.full}.`;
+      const versionNumber = revisions.length - idx;
+      selectionAnnouncement = `Version ${versionNumber} of ${revisions.length}, saved ${d.full}.`;
     }
     if (
       revisions.length > 1 &&
@@ -124,10 +151,21 @@
     suppressPointerFocusIfNeeded(target ?? null);
   }
 
-  async function handleRestoreClick(): Promise<void> {
-    if (!selectedItem) return;
-    if (!hasActiveDraft) {
+  async function runRestore(): Promise<void> {
+    if (!selectedItem || restoring) return;
+    restoring = true;
+    try {
       await onRestore(selectedItem.rev, safeIndex === 0);
+    } finally {
+      restoring = false;
+      confirmingRestore = false;
+    }
+  }
+
+  async function handleRestoreClick(): Promise<void> {
+    if (!selectedItem || restoring) return;
+    if (!hasActiveDraft) {
+      await runRestore();
       return;
     }
     confirmingRestore = true;
@@ -137,6 +175,7 @@
   }
 
   async function handleCancelConfirm(): Promise<void> {
+    if (restoring) return;
     confirmingRestore = false;
     await tick();
     restoreBtn?.focus();
@@ -144,9 +183,7 @@
   }
 
   async function handleConfirmRestore(): Promise<void> {
-    if (!selectedItem) return;
-    confirmingRestore = false;
-    await onRestore(selectedItem.rev, safeIndex === 0);
+    await runRestore();
   }
 </script>
 
@@ -198,17 +235,17 @@
                   {item.date.primary}
                 </time>
                 {#if idx === 0}
-                  <span class="sr-only">, </span>
+                  <span class="sr-only">,&nbsp;</span>
                   <span class="current-badge">Current</span>
                 {/if}
               </span>
               {#if item.rev.comment}
-                <span class="sr-only">, </span>
+                <span class="sr-only">,&nbsp;</span>
                 <span class="rev-comment">{item.rev.comment}</span>
               {/if}
               <span class="rev-cats">
                 {#each item.diff.categories as cat (cat)}
-                  <span class="sr-only">, </span>
+                  <span class="sr-only">,&nbsp;</span>
                   <span class="cat-chip">{cat}</span>
                 {/each}
               </span>
@@ -218,7 +255,7 @@
       </ul>
     </nav>
 
-    <section class="hist-detail" aria-label="Version changes">
+    <section class="hist-detail" aria-label="Version changes" bind:this={detailEl}>
       {#if revisions.length > 1}
         <div class="mobile-back-bar">
           <button
@@ -247,6 +284,7 @@
           <RecipeRevisionDiff
             revision={selectedItem.rev}
             diff={selectedItem.diff}
+            {recipeMap}
           />
         {/if}
       </div>
@@ -264,6 +302,7 @@
             <button
               type="button"
               class="btn btn-danger btn-sm"
+              disabled={restoring}
               aria-describedby={confirmMsgId}
               onclick={() => void handleConfirmRestore()}
             >
@@ -273,6 +312,7 @@
               type="button"
               bind:this={cancelConfirmBtn}
               class="btn btn-ghost btn-sm"
+              disabled={restoring}
               aria-describedby={confirmMsgId}
               onclick={() => void handleCancelConfirm()}
             >
@@ -284,6 +324,7 @@
             type="button"
             bind:this={restoreBtn}
             class="btn btn-primary btn-sm"
+            disabled={restoring}
             onclick={() => void handleRestoreClick()}
           >
             Restore

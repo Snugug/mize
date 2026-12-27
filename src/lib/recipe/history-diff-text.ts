@@ -19,11 +19,12 @@ export type CollapsedIngredientDiffItem =
   | IngredientLineDiff
   | { kind: 'collapsed'; count: number };
 
-const WORD_DIFF_MAX_TOKENS = 400;
+const WORD_DIFF_MAX_TOKENS = 800;
+const INGREDIENT_DIFF_MAX_LINES = 400;
 
 function tokenizeWords(text: string): string[] {
   if (!text) return [];
-  return text.match(/\S+\s*|\s+/g) ?? [text];
+  return text.match(/\S+|\s+/g) ?? [text];
 }
 
 function mergeSegments(segments: TextDiffSegment[]): TextDiffSegment[] {
@@ -134,10 +135,36 @@ export function diffIngredientLines(
 ): IngredientLineDiff[] {
   const normA = before.map((s) => s.trim()).filter(Boolean);
   const normB = after.map((s) => s.trim()).filter(Boolean);
-  return dpLcsDiff(normA, normB, (x, y) => x === y).map((op) => ({
-    kind: op.kind,
-    text: op.value,
-  }));
+
+  let start = 0;
+  while (start < normA.length && start < normB.length && normA[start] === normB[start]) {
+    start += 1;
+  }
+  let endA = normA.length;
+  let endB = normB.length;
+  while (endA > start && endB > start && normA[endA - 1] === normB[endB - 1]) {
+    endA -= 1;
+    endB -= 1;
+  }
+
+  const out: IngredientLineDiff[] = [];
+  for (let i = 0; i < start; i += 1) {
+    out.push({ kind: 'same', text: normA[i] });
+  }
+  const midA = normA.slice(start, endA);
+  const midB = normB.slice(start, endB);
+  if (midA.length > INGREDIENT_DIFF_MAX_LINES || midB.length > INGREDIENT_DIFF_MAX_LINES) {
+    for (const text of midA) out.push({ kind: 'del', text });
+    for (const text of midB) out.push({ kind: 'add', text });
+  } else {
+    for (const op of dpLcsDiff(midA, midB, (x, y) => x === y)) {
+      out.push({ kind: op.kind, text: op.value });
+    }
+  }
+  for (let i = endA; i < normA.length; i += 1) {
+    out.push({ kind: 'same', text: normA[i] });
+  }
+  return out;
 }
 
 export function collapseUnchangedIngredientDiffs(

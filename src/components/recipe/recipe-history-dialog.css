@@ -74,6 +74,7 @@
   inline-size: 100%;
   text-align: start;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 0.3rem;
   padding: 0.6rem 0.65rem;
   border: 1px solid var(--border);
@@ -120,6 +121,7 @@
 .hist-dlg .rev-comment {
   font-size: 0.83rem;
   color: var(--ink);
+  overflow-wrap: anywhere;
   display: -webkit-box;
   -webkit-line-clamp: 2;
   line-clamp: 2;
@@ -140,6 +142,10 @@
   border: 1px solid var(--border);
   color: var(--ink-muted);
   font-size: 0.7rem;
+}
+
+.hist-dlg .rev-item.selected .cat-chip {
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
 }
 
 .hist-dlg .hist-detail {
@@ -262,8 +268,12 @@
     padding: 0.45rem var(--space-3);
   }
 
+  .hist-dlg .mobile-back-bar {
+    padding-block: 0.3rem;
+  }
+
   .hist-dlg .hist-foot {
-    min-block-size: 3.25rem;
+    min-block-size: 3.75rem;
     padding-block: 0.35rem;
   }
 }

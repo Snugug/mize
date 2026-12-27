@@ -72,7 +72,19 @@ describe('history diff text & list helpers', () => {
     expect(longDiff.some((s) => s.kind === 'add' && s.text.trim() === 'spicy')).toBe(true);
     expect(longDiff.some((s) => s.kind === 'same')).toBe(true);
 
-    // Changed middle exceeding 400 tokens falls back cleanly to whole-block del/add
+    // Appending/deleting trailing words does NOT falsely delete the last unchanged word
+    const appended = diffWords('Add salt', 'Add salt and pepper');
+    expect(appended).toEqual([
+      { kind: 'same', text: 'Add salt' },
+      { kind: 'add', text: ' and pepper' },
+    ]);
+    const trimmed = diffWords('Stir well', 'Stir');
+    expect(trimmed).toEqual([
+      { kind: 'same', text: 'Stir' },
+      { kind: 'del', text: ' well' },
+    ]);
+
+    // Changed middle exceeding 800 tokens falls back cleanly to whole-block del/add
     const hugeA = Array.from({ length: 420 }, (_, i) => `alpha${i}`).join(' ');
     const hugeB = Array.from({ length: 420 }, (_, i) => `beta${i}`).join(' ');
     const fallback = diffWords(hugeA, hugeB);
@@ -367,5 +379,30 @@ describe('diffRecipeSnapshots', () => {
     const reorderDiff = diffRecipeSnapshots(sameAnchorA, sameAnchorB);
     expect(reorderDiff.variantChanges).toHaveLength(1);
     expect(reorderDiff.categories).toContain('Variants');
+
+    // Parity: blank ingredient lines, untrimmed yield unit, and variant list order match snapshotsEqual
+    const parityA = makeSnapshot({
+      yield: { min: 4, unit: 'servings' },
+      variants: [
+        { id: 'v-a', name: 'A', overrides: {}, skippedGroupIds: [], insertedGroups: [] },
+        { id: 'v-b', name: 'B', overrides: {}, skippedGroupIds: [], insertedGroups: [] },
+      ],
+    });
+    const parityB = makeSnapshot({
+      yield: { min: 4, unit: '  servings  ' },
+      groups: [
+        {
+          ...parityA.groups[0],
+          ingredients: [
+            ...parityA.groups[0].ingredients,
+            { id: 'blank', raw: '   ', name: '', canonicalKey: '', scalable: false },
+          ],
+        },
+        parityA.groups[1],
+      ],
+      variants: [...parityA.variants!].reverse(),
+    });
+    expect(snapshotsEqual(parityA, parityB)).toBe(true);
+    expect(diffRecipeSnapshots(parityA, parityB).categories).toEqual(['Note']);
   });
 });

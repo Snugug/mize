@@ -2,6 +2,7 @@
  * Bounded defensive sanitizer for synced/imported RecipeRevision[] history arrays.
  */
 import {
+  isValidTimestamp,
   MAX_RECIPE_HISTORY,
   normalizeRevisionComment,
 } from '$lib/recipe/history';
@@ -77,6 +78,8 @@ function sanitizeSnapshot(
   return snapshot;
 }
 
+const MAX_RAW_HISTORY_SCAN = 2000;
+
 export function sanitizeRecipeHistory(
   value: unknown,
   helpers: SnapshotSanitizers,
@@ -88,13 +91,18 @@ export function sanitizeRecipeHistory(
     string,
     { id: string; savedAt: number; raw: Record<string, unknown> }
   >();
-  for (const entry of value) {
+  const scanLimit = Math.min(value.length, MAX_RAW_HISTORY_SCAN);
+  for (let i = 0; i < scanLimit; i += 1) {
+    const entry = value[i];
     if (!isRecord(entry)) continue;
     if (
       !isSafeId(entry.id) ||
-      typeof entry.savedAt !== 'number' ||
-      !Number.isFinite(entry.savedAt) ||
-      entry.savedAt <= 0
+      !isValidTimestamp(entry.savedAt) ||
+      entry.savedAt <= 0 ||
+      !isRecord(entry.snapshot) ||
+      typeof entry.snapshot.name !== 'string' ||
+      !Array.isArray(entry.snapshot.groups) ||
+      !isRecord(entry.snapshot.yield)
     ) {
       continue;
     }

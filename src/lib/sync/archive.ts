@@ -83,7 +83,7 @@ export function computeDelta(
   );
 
   const deltaRecipes = recipes.filter((r) => {
-    const at = peerRecipes[r.id];
+    const at = Object.hasOwn(peerRecipes, r.id) ? peerRecipes[r.id] : undefined;
     if (!(typeof at === 'number' && at >= r.updatedAt)) return true;
     if (
       !r.deletedAt &&
@@ -91,7 +91,10 @@ export function computeDelta(
       r.history &&
       r.history.length > 0
     ) {
-      return peerHistory[r.id] !== computeHistoryDigest(r.history);
+      const peerDigest = Object.hasOwn(peerHistory, r.id)
+        ? peerHistory[r.id]
+        : undefined;
+      return peerDigest !== computeHistoryDigest(r.history);
     }
     return false;
   });

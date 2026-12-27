@@ -309,6 +309,25 @@ describe('native IndexedDB storage operations', () => {
       'rev-old',
     ]);
 
+    // Merging older incoming that backfills a comment on an existing revision persists the comment
+    const commentBackfill: RecipeRecord = makeRecipe({
+      id,
+      updatedAt: 1500,
+      name: 'Tart Remote Older',
+      history: [
+        {
+          id: 'rev-old',
+          savedAt: 1000,
+          comment: 'Backfilled note',
+          snapshot: { ...baseSnap, name: 'Tart Old', imageHash: 'img-hist' },
+        },
+      ],
+    });
+    const mergeBackfill = await mergeArchive({ recipes: [commentBackfill], meals: [], images: [] });
+    expect(mergeBackfill.recipesMerged).toBe(1);
+    const afterBackfill = await getRecipe(id);
+    expect(afterBackfill?.history?.find((r) => r.id === 'rev-old')?.comment).toBe('Backfilled note');
+
     // Merging newer incoming from an older client (no history) keeps live incoming at history[0]
     const newerOlderClient: RecipeRecord = makeRecipe({
       id,

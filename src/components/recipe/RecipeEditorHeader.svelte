@@ -52,6 +52,7 @@
 <header
   class="ed-head"
   style:--ed-actions-w={actionsWidth ? `${actionsWidth}px` : undefined}
+  style:--ed-actions-fallback={showHistory ? '20rem' : '14.5rem'}
 >
   <h1 class="ed-title">
     {headingParts[0]}<span class="ed-tail"
@@ -256,8 +257,8 @@
     }
 
     .ed-actions .btn-exit {
-      min-inline-size: auto;
-      padding-inline: 0.55rem;
+      min-inline-size: 4.3rem;
+      padding-inline: 0.5rem;
     }
   }
 </style>

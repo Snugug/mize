@@ -268,6 +268,30 @@ describe('sanitizeRecipe', () => {
     );
     expect(tomb?.deletedAt).toBe(5000);
     expect('history' in tomb!).toBe(false);
+
+    // Out-of-range timestamps and 120 corrupted high-timestamp entries cannot wipe valid revisions
+    const corruptEntries = Array.from({ length: 120 }, (_, i) => ({
+      id: `bad-${i}`,
+      savedAt: 9_000_000_000_000 + i,
+      snapshot: null,
+    }));
+    const resilient = sanitizeRecipe(
+      makeRawRecipe({
+        imageHash: 'toString',
+        history: [
+          ...corruptEntries,
+          { id: 'too-big-ts', savedAt: 1e20, snapshot: { name: 'Bad', groups: [], yield: { min: 1, unit: 'x' } } },
+          {
+            id: 'rev-valid',
+            savedAt: 4000,
+            snapshot: { name: 'Survivor', groups: [], yield: { min: 2, unit: 'servings' } },
+          },
+        ],
+      }),
+    );
+    expect('imageHash' in resilient!).toBe(false);
+    expect(resilient?.history?.map((r) => r.id)).toEqual(['rev-valid']);
+    expect(sanitizeRecipe(makeRawRecipe({ updatedAt: 1e20 }))).toBeUndefined();
   });
 });
 

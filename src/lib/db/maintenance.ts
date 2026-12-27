@@ -47,7 +47,12 @@ export async function mergeArchive(input: MergeInput): Promise<MergeSummary> {
       recipeStore.get(incoming.id),
     );
     if (!existing) {
-      recipeStore.put(incoming);
+      if (incoming.deletedAt !== undefined && 'history' in incoming) {
+        const { history: _stripped, ...cleanTomb } = incoming;
+        recipeStore.put(cleanTomb);
+      } else {
+        recipeStore.put(incoming);
+      }
       recipesMerged += 1;
       continue;
     }
@@ -80,11 +85,18 @@ export async function mergeArchive(input: MergeInput): Promise<MergeSummary> {
       effectiveHistoryForMerge(winner),
       effectiveHistoryForMerge(loser),
     );
-    const existingIds = new Set((existing.history ?? []).map((r) => r.id));
+    const existingHist = existing.history ?? [];
     const historyChanged = Boolean(
       mergedHistory &&
-        (mergedHistory.length !== (existing.history?.length ?? 0) ||
-          mergedHistory.some((r) => !existingIds.has(r.id))),
+        (mergedHistory.length !== existingHist.length ||
+          mergedHistory.some((r, idx) => {
+            const cur = existingHist[idx];
+            return (
+              !cur ||
+              cur.id !== r.id ||
+              (cur.comment ?? '') !== (r.comment ?? '')
+            );
+          })),
     );
 
     if (incomingWins || historyChanged) {

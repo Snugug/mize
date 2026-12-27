@@ -4,6 +4,7 @@
  */
 import type { RecipeGroup, RecipeRecord, RecipeVariant } from '$lib/types';
 import {
+  buildStepSnapshotMeta,
   diffEquipmentLists,
   diffStepBodies,
   stepDisplayLabel,
@@ -83,6 +84,7 @@ export function diffVariant(
         title: `Override: ${stepDisplayLabel(cOv)}`,
         ingredientDiffs: [],
         addedSnapshot: { id: baseId, ...cOv },
+        snapshotMeta: buildStepSnapshotMeta(cOv, recipeMap),
       });
     } else if (pOv && !cOv) {
       stepChanges.push({
@@ -91,6 +93,7 @@ export function diffVariant(
         title: `Reset override: ${labelBaseStep(baseId)}`,
         ingredientDiffs: [],
         removedSnapshot: { id: baseId, ...pOv },
+        snapshotMeta: buildStepSnapshotMeta(pOv, recipeMap),
       });
     } else if (pOv && cOv) {
       const mod = diffStepBodies(baseId, pOv, cOv, undefined, recipeMap);
@@ -119,6 +122,7 @@ export function diffVariant(
         title: stepDisplayLabel(ins.group, idx),
         ingredientDiffs: [],
         addedSnapshot: ins.group,
+        snapshotMeta: buildStepSnapshotMeta(ins.group, recipeMap),
       });
       continue;
     }
@@ -164,6 +168,7 @@ export function diffVariant(
         title: stepDisplayLabel(ins.group, idx),
         ingredientDiffs: [],
         removedSnapshot: ins.group,
+        snapshotMeta: buildStepSnapshotMeta(ins.group, recipeMap),
       });
     }
   }
