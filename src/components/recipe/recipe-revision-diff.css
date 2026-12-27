@@ -185,7 +185,7 @@
 .rev-diff .proc-list {
   list-style: none;
   margin: 0;
-  padding: 0 0 0 1.05rem;
+  padding: 0;
   display: grid;
   gap: 0.3rem;
 }
@@ -204,7 +204,7 @@
 
 .rev-diff .diff-row {
   position: relative;
-  padding: 0.2rem 0.5rem;
+  padding: 0.2rem 0.5rem 0.2rem 1.35rem;
   border-inline-start: 2.5px solid transparent;
   border-radius: 0 var(--radius-md) var(--radius-md) 0;
   overflow-wrap: anywhere;
@@ -212,7 +212,7 @@
 
 .rev-diff .diff-row .marker {
   position: absolute;
-  inset-inline-start: -1.05rem;
+  inset-inline-start: 0.3rem;
   inset-block-start: 0.2rem;
   inline-size: 0.85rem;
   text-align: center;
