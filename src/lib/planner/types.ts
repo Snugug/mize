@@ -68,6 +68,7 @@ export interface PrepTask {
   allowedDayRange: [number, number];
   reasons: TaskReason[];
   conflict?: ConflictNotice;
+  order?: number;
   overridden: boolean;
 }
 

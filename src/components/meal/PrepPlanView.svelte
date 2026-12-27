@@ -23,6 +23,11 @@
     batchShared?: boolean;
     onToggleBatchShared?: (next: boolean) => void;
     onSetOverride: (taskId: string, next: MealStepOverride | null) => void;
+    onReorderWindow: (
+      windowTaskIds: readonly string[],
+      taskId: string,
+      direction: 'up' | 'down',
+    ) => void;
     onToggleStepAll: (entryKey: string, group: RecipeGroup, scale: number) => void;
     onToggleIngredient: (entryKey: string, ingredientId: string, scale: number) => void;
     onToggleProcedureLine: (entryKey: string, lineKey: string, scale: number) => void;
@@ -38,6 +43,7 @@
     batchShared = true,
     onToggleBatchShared,
     onSetOverride,
+    onReorderWindow,
     onToggleStepAll,
     onToggleIngredient,
     onToggleProcedureLine,
@@ -46,16 +52,29 @@
 
   let planRoot = $state<HTMLElement>();
 
-  async function handleSetOverride(
-    taskId: string,
-    next: MealStepOverride | null,
-  ): Promise<void> {
-    onSetOverride(taskId, next);
+  async function restoreTaskFocus(taskId: string): Promise<void> {
     await tick();
     const target = planRoot?.querySelector<HTMLButtonElement>(
       `[data-task-tune="${CSS.escape(taskId)}"]`,
     );
     target?.focus();
+  }
+
+  async function handleSetOverride(
+    taskId: string,
+    next: MealStepOverride | null,
+  ): Promise<void> {
+    onSetOverride(taskId, next);
+    await restoreTaskFocus(taskId);
+  }
+
+  async function handleReorderWindow(
+    windowTaskIds: readonly string[],
+    taskId: string,
+    direction: 'up' | 'down',
+  ): Promise<void> {
+    onReorderWindow(windowTaskIds, taskId, direction);
+    await restoreTaskFocus(taskId);
   }
 </script>
 
@@ -89,6 +108,7 @@
           {sessionsByRecipe}
           {serveDate}
           onSetOverride={handleSetOverride}
+          onReorderWindow={handleReorderWindow}
           {onToggleStepAll}
           {onToggleIngredient}
           {onToggleProcedureLine}

@@ -114,8 +114,19 @@ export function dayZeroWindowChoices(
   return choices;
 }
 
+function compareManualOrder(a: PrepTask, b: PrepTask): number {
+  const oa = a.order;
+  const ob = b.order;
+  if (oa !== undefined && ob !== undefined && oa !== ob) return oa - ob;
+  if (oa !== undefined && ob === undefined) return -1;
+  if (oa === undefined && ob !== undefined) return 1;
+  return 0;
+}
+
 function sortDayZeroTasks(tasks: PrepTask[]): PrepTask[] {
   return [...tasks].sort((a, b) => {
+    const orderCmp = compareManualOrder(a, b);
+    if (orderCmp !== 0) return orderCmp;
     const sa = a.startMinutesBeforeServe ?? 0;
     const sb = b.startMinutesBeforeServe ?? 0;
     if (sa !== sb) return sb - sa;
@@ -133,6 +144,8 @@ function sortEarlierDayTasks(tasks: PrepTask[]): PrepTask[] {
     if (wait > prev) maxWaitByRecipe.set(t.entryKey, wait);
   }
   return [...tasks].sort((a, b) => {
+    const orderCmp = compareManualOrder(a, b);
+    if (orderCmp !== 0) return orderCmp;
     const wa = maxWaitByRecipe.get(a.entryKey) ?? 0;
     const wb = maxWaitByRecipe.get(b.entryKey) ?? 0;
     if (wa !== wb) return wb - wa;

@@ -60,6 +60,13 @@ export function normalizeMealPlan(raw: unknown): MealPlanConfig {
       ) {
         entry.minutesBeforeServe = Math.round(val.minutesBeforeServe);
       }
+      if (
+        typeof val.order === 'number' &&
+        Number.isFinite(val.order) &&
+        val.order >= 0
+      ) {
+        entry.order = Math.round(val.order);
+      }
       if (val.dismissed === true) {
         entry.dismissed = true;
       }
@@ -84,7 +91,11 @@ export function normalizeMealPlan(raw: unknown): MealPlanConfig {
   return out;
 }
 
-function toPrepTask(step: ScheduledStep): PrepTask {
+function toPrepTask(
+  step: ScheduledStep,
+  overrides: Record<string, MealStepOverride>,
+): PrepTask {
+  const order = overrides[step.id]?.order;
   return {
     id: step.id,
     entryKey: step.entryKey,
@@ -118,6 +129,7 @@ function toPrepTask(step: ScheduledStep): PrepTask {
     allowedDayRange: step.allowedDayRange,
     reasons: step.reasons,
     conflict: step.conflict,
+    ...(order !== undefined ? { order } : {}),
     overridden: step.pinnedDay || step.pinnedTime,
   };
 }
@@ -146,7 +158,7 @@ export function buildPrepPlan(input: PlannerInput): PrepPlan {
   const dayAssigned = assignStepDays(analyzedByRecipe, overrides);
   const steps = solveDayZeroSchedule(dayAssigned, overrides);
 
-  const allTasks: PrepTask[] = steps.map(toPrepTask);
+  const allTasks: PrepTask[] = steps.map((step) => toPrepTask(step, overrides));
   const days = groupIntoDaysAndWindows(allTasks, input.serveDate, input.serveTime);
   const conflictCount = allTasks.filter((t) => t.conflict !== undefined).length;
 

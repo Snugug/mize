@@ -201,8 +201,12 @@ test('automatic Prep Plan groups by day & windows, upgrades with optional meal d
   // No Auto/Simple strategy toggle
   await expect(page.getByRole('button', { name: 'Auto' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Simple' })).toHaveCount(0);
-  // 2× scale pill appears on Potato Gratin
-  await expect(page.locator('.scale-pill', { hasText: '2×' }).first()).toBeVisible();
+  // Prep steps do not show a scale pill (scale is already applied to ingredients/timing)
+  await expect(page.locator('.scale-pill')).toHaveCount(0);
+  const gratinSliceCard = page.locator('.task-card', { hasText: 'Slice & Layer' });
+  await gratinSliceCard.locator('.task-toggle').click();
+  await expect(gratinSliceCard).toContainText('6 lb');
+  await gratinSliceCard.locator('.task-toggle').click();
 
   // Optional serve date & time upgrade day headers + clock windows and persist across reload
   const dateInput = page.getByLabel('Serve date');
@@ -284,6 +288,39 @@ test('automatic Prep Plan groups by day & windows, upgrades with optional meal d
 
   // Hot Potato Gratin (350°F) + Roasted Brussels Sprouts (425°F) surface an explicit Oven clash notice
   await expect(page.locator('.conflict-chip', { hasText: 'Oven clash' }).first()).toBeVisible();
+
+  // Reorder tasks within the Final hour window via Move up / Move down in the timing popover
+  const finalWindow = page.locator('.prep-window').filter({ hasText: 'Bake Gratin' });
+  await expect(finalWindow.locator('.task-title')).toHaveText([
+    'Bake Gratin',
+    'High-Heat Roast',
+  ]);
+
+  // First item in window has Move up disabled and Move down enabled
+  await finalWindow.locator('.task-card', { hasText: 'Bake Gratin' }).locator('[data-task-tune]').click();
+  await expect(page.locator('.tune-pop:popover-open').getByRole('button', { name: 'Move up' })).toBeDisabled();
+  await page.locator('.tune-pop:popover-open').getByRole('button', { name: 'Move down' }).click();
+  await expect(finalWindow.locator('.task-title')).toHaveText([
+    'High-Heat Roast',
+    'Bake Gratin',
+  ]);
+
+  // Persists custom list order across reload
+  await page.reload();
+  const finalWindowAfterReload = page.locator('.prep-window').filter({ hasText: 'Bake Gratin' });
+  await expect(finalWindowAfterReload.locator('.task-title')).toHaveText([
+    'High-Heat Roast',
+    'Bake Gratin',
+  ]);
+
+  // Move Bake Gratin back up
+  await finalWindowAfterReload.locator('.task-card', { hasText: 'Bake Gratin' }).locator('[data-task-tune]').click();
+  await expect(page.locator('.tune-pop:popover-open').getByRole('button', { name: 'Move down' })).toBeDisabled();
+  await page.locator('.tune-pop:popover-open').getByRole('button', { name: 'Move up' }).click();
+  await expect(finalWindowAfterReload.locator('.task-title')).toHaveText([
+    'Bake Gratin',
+    'High-Heat Roast',
+  ]);
 
   expect(errors).toEqual([]);
 });

@@ -153,6 +153,8 @@ export interface MealStepOverride {
   dayOffset?: number;
   /** Pinned Day-of start offset in minutes before serve (e.g. 120 = 2 hr before). */
   minutesBeforeServe?: number;
+  /** Manual display order within the step's current day/window list (0-based). */
+  order?: number;
   /** Suppresses a synthetic reminder task (e.g. auto-generated reheat step). */
   dismissed?: boolean;
 }

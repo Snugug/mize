@@ -12,10 +12,20 @@
   interface Props {
     task: PrepTask;
     serveDate?: string;
+    canMoveUp?: boolean;
+    canMoveDown?: boolean;
     onSetOverride: (taskId: string, next: MealStepOverride | null) => void;
+    onMoveOrder?: (direction: 'up' | 'down') => void;
   }
 
-  const { task, serveDate, onSetOverride }: Props = $props();
+  const {
+    task,
+    serveDate,
+    canMoveUp = false,
+    canMoveDown = false,
+    onSetOverride,
+    onMoveOrder,
+  }: Props = $props();
 
   const uid = $props.id();
   const popoverId = `task-pop-${uid}`;
@@ -47,6 +57,11 @@
     closeAndRun(() =>
       onSetOverride(task.id, { dayOffset: 0, minutesBeforeServe }),
     );
+  }
+
+  function moveOrder(direction: 'up' | 'down'): void {
+    if (!onMoveOrder) return;
+    closeAndRun(() => onMoveOrder(direction));
   }
 </script>
 
@@ -102,6 +117,32 @@
             {win.chipLabel}
           </button>
         {/each}
+      </div>
+    </div>
+  {/if}
+
+  {#if onMoveOrder && (canMoveUp || canMoveDown)}
+    <div class="pop-section">
+      <span class="pop-head">Order</span>
+      <div class="order-row" role="group" aria-label="Reorder in list">
+        <button
+          type="button"
+          class="pop-chip order-btn"
+          disabled={!canMoveUp}
+          onclick={() => moveOrder('up')}
+        >
+          <Icon name="arrow-up" size={15} />
+          <span>Move up</span>
+        </button>
+        <button
+          type="button"
+          class="pop-chip order-btn"
+          disabled={!canMoveDown}
+          onclick={() => moveOrder('down')}
+        >
+          <Icon name="arrow-down" size={15} />
+          <span>Move down</span>
+        </button>
       </div>
     </div>
   {/if}
@@ -176,6 +217,19 @@
     gap: 0.3rem;
   }
 
+  .order-row {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.35rem;
+  }
+
+  .order-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.3rem;
+  }
+
   .pop-chip {
     position: relative;
     overflow: hidden;
@@ -202,10 +256,15 @@
     transition: opacity 120ms ease;
   }
 
-  .pop-chip:hover {
+  .pop-chip:hover:not(:disabled) {
     background: var(--surface-bright);
     border-color: var(--accent);
     color: var(--accent);
+  }
+
+  .pop-chip:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
   }
 
   .pop-chip[aria-pressed='true'] {
@@ -218,7 +277,7 @@
     opacity: 1;
   }
 
-  .pop-chip[aria-pressed='true']:hover {
+  .pop-chip[aria-pressed='true']:hover:not(:disabled) {
     background: var(--surface-bright);
     border-color: var(--accent);
     color: var(--accent);

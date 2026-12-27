@@ -20,10 +20,13 @@
     group?: RecipeGroup;
     session?: CookSessionRecord;
     serveDate?: string;
+    canMoveUp?: boolean;
+    canMoveDown?: boolean;
     onToggleStepAll: () => void;
     onToggleIngredient: (ingredientId: string) => void;
     onToggleProcedureLine: (lineKey: string) => void;
     onSetOverride: (taskId: string, next: MealStepOverride | null) => void;
+    onMoveOrder?: (direction: 'up' | 'down') => void;
     onOpenRecipe: (recipeId: string) => void;
   }
 
@@ -32,10 +35,13 @@
     group,
     session,
     serveDate,
+    canMoveUp = false,
+    canMoveDown = false,
     onToggleStepAll,
     onToggleIngredient,
     onToggleProcedureLine,
     onSetOverride,
+    onMoveOrder,
     onOpenRecipe,
   }: Props = $props();
 
@@ -56,12 +62,6 @@
       checkEl.indeterminate = progress.partial;
     }
   });
-
-  const scaleLabel = $derived(
-    task.scale !== 1
-      ? `${Number.isInteger(task.scale) ? task.scale : Number(task.scale.toFixed(2))}×`
-      : undefined,
-  );
 </script>
 
 <article class={['task-card', progress.allDone && 'is-done']}>
@@ -91,9 +91,6 @@
       <span class="task-main">
         <span class="task-top">
           <span class="task-dish">{task.recipeName}</span>
-          {#if scaleLabel}
-            <span class="scale-pill tabular">{scaleLabel}</span>
-          {/if}
           {#if progress.total > 1}
             <span class="step-frac tabular">{progress.done}/{progress.total}</span>
           {/if}
@@ -104,7 +101,14 @@
     </button>
 
     <div class="task-actions">
-      <PrepTaskOverridePopover {task} {serveDate} {onSetOverride} />
+      <PrepTaskOverridePopover
+        {task}
+        {serveDate}
+        {canMoveUp}
+        {canMoveDown}
+        {onSetOverride}
+        {onMoveOrder}
+      />
 
       <button
         type="button"
@@ -224,16 +228,6 @@
     text-transform: uppercase;
     letter-spacing: 0.06em;
     color: var(--accent);
-  }
-
-  .scale-pill {
-    padding: 0.05rem 0.35rem;
-    border: 1px solid var(--border);
-    border-radius: var(--radius-md);
-    background: var(--surface-subtle);
-    color: var(--ink);
-    font-size: 0.7rem;
-    font-weight: var(--font-body-bold-weight);
   }
 
   .step-frac {

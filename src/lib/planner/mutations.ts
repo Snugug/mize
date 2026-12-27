@@ -68,6 +68,7 @@ export function setMealOverride(
               ...sib,
               dayOffset: override.dayOffset,
             };
+            delete nextSib.order;
             if (override.dayOffset < 0) delete nextSib.minutesBeforeServe;
             overrides[siblingKey] = nextSib;
           } else if (i > targetIdx && sib.dayOffset < override.dayOffset) {
@@ -75,6 +76,7 @@ export function setMealOverride(
               ...sib,
               dayOffset: override.dayOffset,
             };
+            delete nextSib.order;
             if (override.dayOffset < 0) delete nextSib.minutesBeforeServe;
             overrides[siblingKey] = nextSib;
           }
@@ -90,4 +92,36 @@ export function setMealOverride(
     delete nextPlan.overrides;
   }
   return withPlan(meal, nextPlan);
+}
+
+/**
+ * Move a prep task up or down one slot within its current window list,
+ * persisting explicit 0-based `order` values for all tasks in that window.
+ */
+export function reorderMealWindowTasks(
+  meal: MealRecord,
+  windowTaskIds: readonly string[],
+  taskId: string,
+  direction: 'up' | 'down',
+): MealRecord {
+  const idx = windowTaskIds.indexOf(taskId);
+  const targetIdx = direction === 'up' ? idx - 1 : idx + 1;
+  if (idx < 0 || targetIdx < 0 || targetIdx >= windowTaskIds.length) {
+    return meal;
+  }
+
+  const reordered = [...windowTaskIds];
+  [reordered[idx], reordered[targetIdx]] = [reordered[targetIdx], reordered[idx]];
+
+  const plan = normalizeMealPlan(meal.plan);
+  const overrides: Record<string, MealStepOverride> = {
+    ...(plan.overrides ?? {}),
+  };
+
+  for (let i = 0; i < reordered.length; i += 1) {
+    const id = reordered[i];
+    overrides[id] = { ...(overrides[id] ?? {}), order: i };
+  }
+
+  return withPlan(meal, { ...plan, overrides });
 }

@@ -5,7 +5,11 @@
     type LinkedShopItem,
   } from '$lib/grocery';
   import { buildMealPrepPlanWithSubRecipes } from '$lib/planner/sub-recipes';
-  import { setMealDateTime, setMealOverride } from '$lib/planner/mutations';
+  import {
+    reorderMealWindowTasks,
+    setMealDateTime,
+    setMealOverride,
+  } from '$lib/planner/mutations';
   import { parsePlanTaskId, recipeEntryKey } from '$lib/recipe/variants';
   import { cookbook, saveMeal } from '$lib/state/cookbook.svelte';
   import { setMealIncludedInGroceryList } from '$lib/state/grocery.svelte';
@@ -209,6 +213,10 @@
                   taskId,
                   ov,
                 ),
+              )}
+            onReorderWindow={(windowTaskIds, taskId, direction) =>
+              mutateMeal((c) =>
+                reorderMealWindowTasks(c, windowTaskIds, taskId, direction),
               )}
             onToggleStepAll={(entryKey, grp, sc) =>
               sessions.toggleStepAll(

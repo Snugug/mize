@@ -19,6 +19,11 @@
     sessionsByRecipe: Record<string, CookSessionRecord>;
     serveDate?: string;
     onSetOverride: (taskId: string, next: MealStepOverride | null) => void;
+    onReorderWindow: (
+      windowTaskIds: readonly string[],
+      taskId: string,
+      direction: 'up' | 'down',
+    ) => void;
     onToggleStepAll: (entryKey: string, group: RecipeGroup, scale: number) => void;
     onToggleIngredient: (entryKey: string, ingredientId: string, scale: number) => void;
     onToggleProcedureLine: (entryKey: string, lineKey: string, scale: number) => void;
@@ -31,6 +36,7 @@
     sessionsByRecipe,
     serveDate,
     onSetOverride,
+    onReorderWindow,
     onToggleStepAll,
     onToggleIngredient,
     onToggleProcedureLine,
@@ -95,12 +101,14 @@
       {/if}
 
       <div class="win-tasks">
-        {#each win.tasks as task (task.id)}
+        {#each win.tasks as task, idx (task.id)}
           <PrepTaskCard
             {task}
             group={lookupGroup(task)}
             session={sessionsByRecipe[task.entryKey]}
             {serveDate}
+            canMoveUp={idx > 0}
+            canMoveDown={idx < win.tasks.length - 1}
             onToggleStepAll={() => {
               const g = lookupGroup(task);
               if (g) onToggleStepAll(task.entryKey, g, task.scale);
@@ -110,6 +118,12 @@
             onToggleProcedureLine={(lineKey) =>
               onToggleProcedureLine(task.entryKey, lineKey, task.scale)}
             {onSetOverride}
+            onMoveOrder={(direction) =>
+              onReorderWindow(
+                win.tasks.map((t) => t.id),
+                task.id,
+                direction,
+              )}
             {onOpenRecipe}
           />
         {/each}

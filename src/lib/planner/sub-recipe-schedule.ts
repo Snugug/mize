@@ -68,10 +68,16 @@ export function scheduleExpandedTracks(opts: {
     }
   }
 
-  const mergedOverrides: Record<string, MealStepOverride> = {
-    ...autoOverrides,
-    ...(opts.mealPlan?.overrides ?? {}),
-  };
+  const mergedOverrides: Record<string, MealStepOverride> = { ...autoOverrides };
+  for (const [id, userOv] of Object.entries(opts.mealPlan?.overrides ?? {})) {
+    const auto = mergedOverrides[id];
+    mergedOverrides[id] =
+      auto &&
+      userOv.dayOffset === undefined &&
+      userOv.minutesBeforeServe === undefined
+        ? { ...auto, ...userOv }
+        : userOv;
+  }
 
   const plan =
     Object.keys(mergedOverrides).length > 0 || opts.mealPlan?.strategy

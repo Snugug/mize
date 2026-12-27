@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { parseIngredientBlock, parseProcedureTimes } from '$lib/nlp';
 import { buildPrepPlan, normalizeMealPlan, pruneMealPlan } from '$lib/planner';
-import { setMealDateTime, setMealOverride } from '$lib/planner/mutations';
+import {
+  reorderMealWindowTasks,
+  setMealDateTime,
+  setMealOverride,
+} from '$lib/planner/mutations';
 import { WINDOW_PIN_MINUTES } from '$lib/planner/windows';
 import type { MealRecord, RecipeGroup, RecipeRecord } from '$lib/types';
 
@@ -534,5 +538,91 @@ describe('meal prep planner schedule & mutations', () => {
     expect(task.inactiveKind).toBe('oven');
     expect(task.restMinMinutes).toBe(15);
     expect(task.restMaxMinutes).toBe(30);
+  });
+
+  it('reorders tasks up and down within Day-of and earlier-day windows while preserving day/time overrides', () => {
+    const dishA = makeRecipe('r-a', 'Apple Tart', [
+      makeGroup('g-a', 'Bake Tart', 'Bake at 350°F for 40 minutes.'),
+    ]);
+    const dishB = makeRecipe('r-b', 'Berry Crisp', [
+      makeGroup('g-b', 'Bake Crisp', 'Bake at 350°F for 35 minutes.'),
+    ]);
+
+    let meal: MealRecord = {
+      id: 'm-order',
+      updatedAt: 1,
+      name: 'Dessert',
+      items: [
+        { recipeId: dishA.id, scale: 1, addedAt: 1 },
+        { recipeId: dishB.id, scale: 1, addedAt: 2 },
+      ],
+      checkedShopKeys: [],
+    };
+
+    const initialPlan = buildPrepPlan({
+      items: [
+        { recipe: dishA, scale: 1 },
+        { recipe: dishB, scale: 1 },
+      ],
+      plan: meal.plan,
+    });
+    const finalWin = initialPlan.days[0].windows[0];
+    expect(finalWin.tasks.map((t) => t.id)).toEqual(['r-a:g-a', 'r-b:g-b']);
+
+    // Move Berry Crisp up ahead of Apple Tart
+    meal = reorderMealWindowTasks(
+      meal,
+      finalWin.tasks.map((t) => t.id),
+      'r-b:g-b',
+      'up',
+    );
+    expect(normalizeMealPlan(meal.plan).overrides).toEqual({
+      'r-b:g-b': { order: 0 },
+      'r-a:g-a': { order: 1 },
+    });
+
+    const reorderedPlan = buildPrepPlan({
+      items: [
+        { recipe: dishA, scale: 1 },
+        { recipe: dishB, scale: 1 },
+      ],
+      plan: meal.plan,
+    });
+    expect(reorderedPlan.days[0].windows[0].tasks.map((t) => t.id)).toEqual([
+      'r-b:g-b',
+      'r-a:g-a',
+    ]);
+
+    // Move both to Day -1, reorder them there, and verify dayOffset stays preserved
+    meal = setMealOverride(meal, dishA, 'r-a:g-a', { dayOffset: -1 });
+    meal = setMealOverride(meal, dishB, 'r-b:g-b', { dayOffset: -1 });
+    // Moving to a new day clears stale order from Day 0
+    expect(meal.plan?.overrides?.['r-a:g-a']).toEqual({ dayOffset: -1 });
+
+    const earlierPlan = buildPrepPlan({
+      items: [
+        { recipe: dishA, scale: 1 },
+        { recipe: dishB, scale: 1 },
+      ],
+      plan: meal.plan,
+    });
+    const earlierIds = earlierPlan.days[0].windows[0].tasks.map((t) => t.id);
+    expect(earlierIds).toEqual(['r-a:g-a', 'r-b:g-b']);
+
+    meal = reorderMealWindowTasks(meal, earlierIds, 'r-a:g-a', 'down');
+    expect(meal.plan?.overrides?.['r-a:g-a']).toEqual({ dayOffset: -1, order: 1 });
+    expect(meal.plan?.overrides?.['r-b:g-b']).toEqual({ dayOffset: -1, order: 0 });
+
+    const earlierReordered = buildPrepPlan({
+      items: [
+        { recipe: dishA, scale: 1 },
+        { recipe: dishB, scale: 1 },
+      ],
+      plan: meal.plan,
+    });
+    expect(earlierReordered.days[0].windows[0].tasks.map((t) => t.id)).toEqual([
+      'r-b:g-b',
+      'r-a:g-a',
+    ]);
   });
 });
