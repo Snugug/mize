@@ -75,6 +75,10 @@ describe('variant key & ID helpers', () => {
     expect(isSafeId('')).toBe(false);
     expect(isSafeId('with space')).toBe(false);
     expect(isSafeId(123)).toBe(false);
+    expect(isSafeId('constructor')).toBe(false);
+    expect(isSafeId('toString')).toBe(false);
+    expect(isSafeId('a'.repeat(129))).toBe(false);
+    expect(isSafeId('a'.repeat(128))).toBe(true);
   });
 
   it('round-trips recipeEntryKey and parseRecipeEntryKey with v1 compatibility', () => {

@@ -13,7 +13,13 @@ export const VARIANT_KEY_SEP = '::';
 export const SAFE_ID_RE = /^[a-z0-9-]+$/i;
 
 export function isSafeId(value: unknown): value is string {
-  return typeof value === 'string' && value.length > 0 && SAFE_ID_RE.test(value);
+  return (
+    typeof value === 'string' &&
+    value.length > 0 &&
+    value.length <= 128 &&
+    SAFE_ID_RE.test(value) &&
+    !Object.hasOwn(Object.prototype, value)
+  );
 }
 
 export function recipeEntryKey(recipeId: string, variantId?: string): string {

@@ -96,6 +96,28 @@ export interface RecipeVariant {
   insertedGroups: RecipeVariantInsertedStep[];
 }
 
+export interface RecipeSnapshot {
+  name: string;
+  source: string;
+  yield: YieldSpec;
+  difficulty: Difficulty;
+  equipment: string[];
+  imageHash?: string;
+  groups: RecipeGroup[];
+  variants?: RecipeVariant[];
+}
+
+export interface RecipeRevision {
+  /** Safe ID matching /^[a-z0-9-]+$/i (<= 128 chars): UUID v4 or deterministic baseline ID. */
+  id: string;
+  /** Epoch milliseconds when this revision was saved. */
+  savedAt: number;
+  /** Optional trimmed save comment (omitted when empty; max 500 chars). */
+  comment?: string;
+  /** Full editable recipe content at the time of save. */
+  snapshot: RecipeSnapshot;
+}
+
 export interface RecipeRecord {
   id: string;
   updatedAt: number;
@@ -110,6 +132,7 @@ export interface RecipeRecord {
   favorite: boolean;
   groups: RecipeGroup[];
   variants?: RecipeVariant[];
+  history?: RecipeRevision[];
 }
 
 export interface MealRecipeEntry {
@@ -254,6 +277,7 @@ export interface SyncIndex {
   version: 1;
   mode?: 'push';
   recipes: Record<string, number>;
+  recipeHistory?: Record<string, string>;
   meals: Record<string, number>;
   images: string[];
   groceryUpdatedAt?: number;
