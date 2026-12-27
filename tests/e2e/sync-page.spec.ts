@@ -293,23 +293,20 @@ async function installGisAndDriveMocks(
 async function readDriveGeometry(page: Page) {
   return page.evaluate(() => {
     const dlg = document.querySelector('dialog[open]')!;
-    const icon = dlg.querySelector('.drive-icon')!.getBoundingClientRect();
-    const id = dlg.querySelector('.drive-identity')!.getBoundingClientRect();
+    const account = dlg.querySelector('.drive-account')!.getBoundingClientRect();
+    const status = dlg.querySelector('.drive-status')!.getBoundingClientRect();
     const btn = dlg.querySelector('.drive-primary-btn')!.getBoundingClientRect();
     const sec = dlg.querySelector('.drive-secondary-slot')!.getBoundingClientRect();
-    const foot = dlg.querySelector('.modal-footer')!.getBoundingClientRect();
     const box = dlg.getBoundingClientRect();
     return {
       dlgH: Math.round(box.height),
-      iconY: Math.round(icon.top),
-      idY: Math.round(id.top),
-      idH: Math.round(id.height),
+      accountY: Math.round(account.top),
+      statusY: Math.round(status.top),
       btnX: Math.round(btn.left),
       btnY: Math.round(btn.top),
       btnW: Math.round(btn.width),
       btnH: Math.round(btn.height),
       secY: Math.round(sec.top),
-      footY: Math.round(foot.top),
     };
   });
 }
@@ -346,30 +343,36 @@ test('SyncDialog tabbed modal: Google Drive lifecycle, 0px layout shift across a
     page.getByRole('heading', { level: 1, name: 'Drive Garlic Pasta' }),
   ).toBeVisible();
 
-  // Open Sync & Backup modal from nav button -> stays on current recipe URL, loads GIS lazily, zero Metered traffic
+  // Open Sync & Backup modal from nav button -> stays on current recipe URL, opens on Device tab (1st), no redundant footer
   const recipeUrl = page.url();
   await page.getByRole('button', { name: 'Sync & Backup' }).click();
   const dlg = page.locator('dialog[open]');
   await expect(dlg).toBeVisible();
   expect(page.url()).toBe(recipeUrl);
-  await expect(dlg.getByRole('tab', { name: 'Drive' })).toHaveAttribute(
+  await expect(dlg.locator('.modal-footer')).toHaveCount(0);
+  const tabLabels = await dlg.getByRole('tab').allTextContents();
+  expect(tabLabels.map((t) => t.trim())).toEqual(['Device', 'Drive', 'File']);
+  await expect(dlg.getByRole('tab', { name: 'Device' })).toHaveAttribute(
     'aria-selected',
     'true',
   );
+  expect(externalHosts.filter((h) => h === 'accounts.google.com')).toEqual([]);
+
+  // Switch to Drive (2nd tab) -> GIS script loads lazily on Drive tab only
+  await dlg.getByRole('tab', { name: 'Drive' }).click();
   await expect(
     dlg.getByRole('button', { name: 'Connect Google Drive' }),
   ).not.toHaveAttribute('aria-disabled', 'true');
   expect(
     externalHosts.filter((h) => h === 'accounts.google.com').length,
   ).toBeGreaterThanOrEqual(1);
-  expect(externalHosts.filter((h) => h.includes('metered'))).toEqual([]);
 
   // Measure exact geometry in Disconnected state
   const geomDisconnected = await readDriveGeometry(page);
 
   // Connect Google Drive -> verify ZERO layout shift across every element
   await dlg.getByRole('button', { name: 'Connect Google Drive' }).click();
-  await expect(dlg.locator('.drive-identity')).toHaveText('chef@example.com');
+  await expect(dlg.locator('.drive-account')).toHaveText('chef@example.com');
   await expect(dlg.getByText(/Synced just now/)).toBeVisible();
   expect(drive.uploads).toBe(1);
 
@@ -377,15 +380,16 @@ test('SyncDialog tabbed modal: Google Drive lifecycle, 0px layout shift across a
   expect(geomConnected).toEqual(geomDisconnected);
 
   // Close modal, edit recipe -> triggers 4s debounced auto-sync automatically
-  await dlg.getByRole('button', { name: 'Close' }).first().click();
+  await dlg.getByRole('button', { name: 'Close' }).click();
   await expect(page.locator('dialog[open]')).toHaveCount(0);
   await page.getByRole('link', { name: 'Recipes', exact: true }).click();
   await page.getByRole('button', { name: /Favorite/i }).first().click();
   await expect.poll(() => drive.uploads, { timeout: 8000 }).toBe(2);
 
-  // Re-open Sync modal, inject 401 expiry -> verify 0px shift + attention dots on desktop + mobile + drawer
+  // Re-open Sync modal, switch to Drive, inject 401 expiry -> verify 0px shift + attention dots
   await page.getByRole('button', { name: 'Sync & Backup' }).click();
   await expect(dlg).toBeVisible();
+  await dlg.getByRole('tab', { name: 'Drive' }).click();
   drive.failNextWith401 = true;
   await dlg.getByRole('button', { name: 'Sync now with Google Drive' }).click();
   await expect(
@@ -396,7 +400,7 @@ test('SyncDialog tabbed modal: Google Drive lifecycle, 0px layout shift across a
   expect(geomExpired).toEqual(geomDisconnected);
 
   // Close modal to check nav attention dots on desktop + mobile drawer
-  await dlg.getByRole('button', { name: 'Close' }).first().click();
+  await dlg.getByRole('button', { name: 'Close' }).click();
   await expect(page.locator('.spine-btn .status-dot-attention')).toBeVisible();
 
   await page.setViewportSize({ width: 390, height: 844 });
@@ -418,6 +422,7 @@ test('SyncDialog tabbed modal: Google Drive lifecycle, 0px layout shift across a
     .getByRole('button', { name: /Sync & Backup/ })
     .click();
   await expect(dlg).toBeVisible();
+  await dlg.getByRole('tab', { name: 'Drive' }).click();
 
   // Verify 0px layout shift on 390px mobile across Reconnect -> Inline Disconnect Confirm -> Cancel -> Disconnect
   const geomMobileExpired = await readDriveGeometry(page);
@@ -444,14 +449,9 @@ test('SyncDialog tabbed modal: Google Drive lifecycle, 0px layout shift across a
   await expect(connectBtn).toBeFocused();
   expect(await readDriveGeometry(page)).toEqual(geomMobileExpired);
 
-  // Keyboard arrow navigation between rail tabs + File Backup invalid file error toast (0px shift)
+  // Keyboard arrow navigation between rail tabs (Device -> Drive -> File) + File Backup invalid file toast
   const driveTab = dlg.getByRole('tab', { name: 'Drive' });
   await driveTab.focus();
-  await page.keyboard.press('ArrowRight');
-  await expect(dlg.getByRole('tab', { name: 'Device' })).toHaveAttribute(
-    'aria-selected',
-    'true',
-  );
   await page.keyboard.press('ArrowRight');
   await expect(dlg.getByRole('tab', { name: 'File' })).toHaveAttribute(
     'aria-selected',

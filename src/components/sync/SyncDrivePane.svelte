@@ -1,11 +1,12 @@
 <script lang="ts">
   /**
-   * Flat, fixed-geometry Google Drive pane for SyncDialog.
-   * Every row reserves constant dimensions so transitioning between disconnected,
-   * connecting, connected, syncing, expired, error, and disconnect-confirm states
-   * produces zero layout shift.
+   * Minimal, fixed-geometry Google Drive pane for SyncDialog.
+   * No decorative icon-over-title-over-button stack: the Drive rail tab already
+   * identifies Google Drive. Reserved constant-height slots guarantee 0px shift
+   * across disconnected, connecting, connected, syncing, expired, and disconnect states.
    */
-  import { tick } from 'svelte';
+  import { onMount, tick } from 'svelte';
+  import { formatRelativeSyncTime } from '$lib/sync/format-summary';
   import {
     connectGoogleDrive,
     disconnectGoogleDrive,
@@ -20,6 +21,14 @@
   let primaryBtnEl = $state<HTMLButtonElement>();
   let cancelDisconnectBtnEl = $state<HTMLButtonElement>();
   let confirmingDisconnect = $state(false);
+  let nowTick = $state(Date.now());
+
+  onMount(() => {
+    const interval = setInterval(() => {
+      nowTick = Date.now();
+    }, 60_000);
+    return () => clearInterval(interval);
+  });
 
   const isBusy = $derived(
     driveState.status === 'connecting' || driveState.status === 'syncing',
@@ -77,6 +86,63 @@
     }
   });
 
+  const hasError = $derived(Boolean(driveState.error || driveState.gisError));
+
+  const statusInfo = $derived.by<{
+    text: string;
+    tone: 'muted' | 'warn';
+  }>(() => {
+    if (driveState.status === 'connecting') {
+      return { text: '', tone: 'muted' };
+    }
+    if (driveState.status === 'syncing') {
+      if (
+        typeof driveState.progress?.total === 'number' &&
+        driveState.progress.total > 0
+      ) {
+        return {
+          text: `${driveState.progress.completed ?? 0}/${driveState.progress.total} photos`,
+          tone: 'muted',
+        };
+      }
+      return { text: '', tone: 'muted' };
+    }
+    if (!driveState.linked) {
+      if (driveState.offline) return { text: 'Offline', tone: 'muted' };
+      if (!hasError && driveState.notice) {
+        return { text: driveState.notice, tone: 'muted' };
+      }
+      return { text: '', tone: 'muted' };
+    }
+    if (driveState.status === 'reconnect_needed') {
+      return {
+        text: driveState.offline ? 'Offline · session expired' : 'Session expired',
+        tone: 'warn',
+      };
+    }
+    if (driveState.offline) {
+      return {
+        text: driveState.hasPendingChanges
+          ? 'Offline · changes pending'
+          : 'Offline',
+        tone: 'muted',
+      };
+    }
+    if (driveState.hasPendingChanges) {
+      return { text: 'Changes pending', tone: 'muted' };
+    }
+    if (!hasError && driveState.notice) {
+      return { text: driveState.notice, tone: 'muted' };
+    }
+    if (driveState.lastSyncedAt) {
+      return {
+        text: `Synced ${formatRelativeSyncTime(driveState.lastSyncedAt, nowTick)}`,
+        tone: 'muted',
+      };
+    }
+    return { text: '', tone: 'muted' };
+  });
+
   $effect(() => {
     if (!driveState.linked && confirmingDisconnect) {
       confirmingDisconnect = false;
@@ -127,16 +193,22 @@
 </script>
 
 <div class="drive-pane">
-  <div class={['drive-icon', driveState.linked && 'is-linked']} aria-hidden="true">
-    <Icon name="cloud" size={32} />
+  <div class="drive-meta">
+    <p
+      class="drive-account tabular"
+      title={driveState.linked && driveState.email ? driveState.email : undefined}
+    >
+      {driveState.linked ? driveState.email : ''}
+    </p>
+    <p
+      class={['drive-status tabular', statusInfo.tone === 'warn' && 'is-warn']}
+      role="status"
+      aria-live="polite"
+      aria-atomic="true"
+    >
+      {statusInfo.text}
+    </p>
   </div>
-
-  <p
-    class="drive-identity tabular"
-    title={driveState.linked && driveState.email ? driveState.email : undefined}
-  >
-    {driveState.linked && driveState.email ? driveState.email : 'Google Drive'}
-  </p>
 
   <button
     bind:this={primaryBtnEl}
@@ -196,29 +268,39 @@
     text-align: center;
   }
 
-  .drive-icon {
-    block-size: 2rem;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    color: var(--ink-muted);
-    transition: color 120ms ease;
-  }
-
-  .drive-icon.is-linked {
-    color: var(--accent);
-  }
-
-  .drive-identity {
+  .drive-meta {
     inline-size: min(100%, 22rem);
-    block-size: 1.5rem;
-    line-height: 1.5rem;
-    font-size: 0.96rem;
+    display: grid;
+    gap: 0.15rem;
+    justify-items: center;
+  }
+
+  .drive-account {
+    inline-size: 100%;
+    block-size: 1.45rem;
+    line-height: 1.45rem;
+    font-size: 0.94rem;
     font-weight: var(--font-body-bold-weight);
     color: var(--ink);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+
+  .drive-status {
+    inline-size: 100%;
+    block-size: 1.3rem;
+    line-height: 1.3rem;
+    font-size: 0.84rem;
+    color: var(--ink-muted);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .drive-status.is-warn {
+    color: var(--danger);
+    font-weight: var(--font-body-bold-weight);
   }
 
   .drive-primary-btn {

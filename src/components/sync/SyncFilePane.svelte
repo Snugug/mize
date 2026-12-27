@@ -1,7 +1,8 @@
 <script lang="ts">
   /**
    * Flat File Backup pane for SyncDialog matching ImportFileStep's clean drop-target aesthetic.
-   * Status and errors surface through SyncDialog's shared zero-shift footer.
+   * Busy progress and error toast surface on SyncDialog's edge overlays; status stays in a
+   * reserved 1-line slot for zero layout shift.
    */
   import { loadCookbook } from '$lib/state/cookbook.svelte';
   import { formatMergeSummary } from '$lib/sync/format-summary';
@@ -10,7 +11,6 @@
 
   export interface FilePaneState {
     busy: boolean;
-    status: string;
     error: string;
   }
 
@@ -21,41 +21,35 @@
   const { onStateChange }: Props = $props();
 
   let busy = $state(false);
+  let status = $state('');
   let dragging = $state(false);
 
-  function publish(next: FilePaneState): void {
+  function publish(next: FilePaneState, nextStatus = ''): void {
     busy = next.busy;
+    status = nextStatus;
     onStateChange(next);
   }
 
   async function handleExport(): Promise<void> {
     if (busy) return;
-    publish({ busy: true, status: 'Exporting backup…', error: '' });
+    publish({ busy: true, error: '' }, 'Exporting…');
     try {
       await exportRecipeBook();
-      publish({ busy: false, status: 'Backup exported.', error: '' });
+      publish({ busy: false, error: '' }, 'Backup exported.');
     } catch {
-      publish({ busy: false, status: '', error: 'Export failed.' });
+      publish({ busy: false, error: 'Export failed.' }, '');
     }
   }
 
   async function runImport(file: File): Promise<void> {
     if (busy) return;
-    publish({ busy: true, status: 'Importing backup…', error: '' });
+    publish({ busy: true, error: '' }, 'Importing…');
     try {
       const summary = await importRecipeBook(file);
       await loadCookbook();
-      publish({
-        busy: false,
-        status: `Imported ${formatMergeSummary(summary)}.`,
-        error: '',
-      });
+      publish({ busy: false, error: '' }, `Imported ${formatMergeSummary(summary)}.`);
     } catch {
-      publish({
-        busy: false,
-        status: '',
-        error: 'Invalid backup or recipe file.',
-      });
+      publish({ busy: false, error: 'Invalid backup or recipe file.' }, '');
     }
   }
 
@@ -119,6 +113,15 @@
       />
     </label>
   </div>
+
+  <p
+    class={['file-status tabular', !busy && status && 'is-ok']}
+    role="status"
+    aria-live="polite"
+    aria-atomic="true"
+  >
+    {status}
+  </p>
 </div>
 
 <style>
@@ -126,8 +129,11 @@
     container-type: inline-size;
     flex: 1 1 auto;
     min-block-size: 0;
-    display: grid;
-    place-items: center;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: safe center;
+    gap: var(--space-3);
   }
 
   .file-tiles {
@@ -200,6 +206,23 @@
     outline: 2px solid var(--ink);
     outline-offset: 2px;
     box-shadow: 0 0 0 4px var(--surface);
+  }
+
+  .file-status {
+    inline-size: min(100%, 24rem);
+    block-size: 1.35rem;
+    line-height: 1.35rem;
+    font-size: 0.84rem;
+    color: var(--ink-muted);
+    text-align: center;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .file-status.is-ok {
+    color: var(--accent);
+    font-weight: var(--font-body-bold-weight);
   }
 
   @container (inline-size < 18rem) {
