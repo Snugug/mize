@@ -126,7 +126,7 @@
     font-size: var(--ed-title-size);
     line-height: 1.36;
     min-block-size: var(--ed-btn-h);
-    text-wrap: wrap;
+    text-wrap: balance;
     overflow-wrap: break-word;
   }
 
