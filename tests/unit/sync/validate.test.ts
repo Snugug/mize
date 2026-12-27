@@ -171,6 +171,104 @@ describe('sanitizeRecipe', () => {
     expect(clean).toBeDefined();
     expect('variants' in clean!).toBe(false);
   });
+
+  it('sanitizes recipe history, preserves :alt: ingredient IDs, rejects malformed entries, and strips history on tombstones', () => {
+    const clean = sanitizeRecipe(
+      makeRawRecipe({
+        groups: [
+          {
+            id: 'g-1',
+            ingredients: [
+              null,
+              { raw: 42 },
+              {
+                id: 'ing-1',
+                raw: '1 cup milk or cream',
+                name: 'milk',
+                canonicalKey: 'milk',
+                scalable: true,
+                alternatives: [
+                  {
+                    id: 'ing-1:alt:1',
+                    raw: '1 cup cream',
+                    name: 'cream',
+                    canonicalKey: 'cream',
+                    scalable: true,
+                  },
+                ],
+              },
+            ],
+            procedure: 'Stir.',
+            times: { active: { minMinutes: 5 }, inactive: { minMinutes: 'bad' } },
+            makeAhead: { daysAhead: 1, note: 123 },
+          },
+        ],
+        history: [
+          {
+            id: 'rev-old',
+            savedAt: 1000,
+            comment: '  Old note  ',
+            snapshot: {
+              name: 'Old Name',
+              source: '',
+              yield: { min: 4, max: 2, unit: '' },
+              difficulty: 'invalid-diff',
+              equipment: ['Skillet', 'skillet', 99],
+              groups: [
+                { id: 'g-1', ingredients: [], procedure: 'A', times: {} },
+                { id: 'g-1', ingredients: [], procedure: 'Dup', times: {} },
+              ],
+            },
+          },
+          {
+            id: 'rev-new',
+            savedAt: 2000,
+            comment: 'x'.repeat(600),
+            snapshot: {
+              name: 'New Name',
+              source: 'Book',
+              yield: { min: 6, unit: 'servings' },
+              difficulty: 'hard',
+              equipment: ['Oven'],
+              groups: [{ id: 'g-1', ingredients: [], procedure: 'B', times: {} }],
+            },
+          },
+          { id: 'constructor', savedAt: 3000, snapshot: { name: 'Proto' } },
+          { id: 'rev-new', savedAt: 2000, snapshot: { name: 'Dup' } },
+        ],
+      }),
+    );
+
+    expect(clean?.groups[0].ingredients).toHaveLength(1);
+    expect(clean?.groups[0].ingredients[0].alternatives?.[0].id).toBe('ing-1:alt:1');
+    expect(clean?.groups[0].times).toEqual({ active: { minMinutes: 5 } });
+    expect(clean?.groups[0].makeAhead).toEqual({ daysAhead: 1 });
+
+    expect(clean?.history).toHaveLength(2);
+    expect(clean?.history?.[0].id).toBe('rev-new');
+    expect(clean?.history?.[0].comment).toHaveLength(500);
+    expect(clean?.history?.[1].id).toBe('rev-old');
+    expect(clean?.history?.[1].comment).toBe('Old note');
+    expect(clean?.history?.[1].snapshot.yield).toEqual({ min: 4, unit: 'servings' });
+    expect(clean?.history?.[1].snapshot.difficulty).toBe('medium');
+    expect(clean?.history?.[1].snapshot.equipment).toEqual(['Skillet']);
+    expect(clean?.history?.[1].snapshot.groups).toHaveLength(1);
+
+    // Malformed non-array history is deleted cleanly
+    const badHist = sanitizeRecipe(makeRawRecipe({ history: 'not-an-array' }));
+    expect(badHist).toBeDefined();
+    expect('history' in badHist!).toBe(false);
+
+    // Tombstones strip history
+    const tomb = sanitizeRecipe(
+      makeRawRecipe({
+        deletedAt: 5000,
+        history: clean?.history,
+      }),
+    );
+    expect(tomb?.deletedAt).toBe(5000);
+    expect('history' in tomb!).toBe(false);
+  });
 });
 
 describe('sanitizeMeal and sanitizeGroceryList with variants & optional exclusions', () => {

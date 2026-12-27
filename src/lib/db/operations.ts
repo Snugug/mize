@@ -53,8 +53,9 @@ export async function deleteRecipe(
   const store = tx.objectStore(STORES.recipes);
   const existing = await result<RecipeRecord | undefined>(store.get(id));
   if (existing) {
+    const { history: _strippedHistory, ...rest } = existing;
     store.put({
-      ...existing,
+      ...rest,
       deletedAt: now,
       updatedAt: Math.max(now, existing.updatedAt + 1),
     });

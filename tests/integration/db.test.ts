@@ -15,6 +15,7 @@ import {
   getRecipe,
   getSession,
   mergeArchive,
+  pruneOrphanImages,
   putDraft,
   putGroceryList,
   putImage,
@@ -233,5 +234,100 @@ describe('native IndexedDB storage operations', () => {
       recipes: [],
       manualItems: [],
     });
+  });
+
+  it('strips history on deleteRecipe tombstones, unions histories in mergeArchive, and retains historical photos in pruneOrphanImages', async () => {
+    const id = '00000000-0000-4000-8000-000000000099';
+    const baseSnap = {
+      name: 'Tart',
+      source: '',
+      yield: { min: 4, unit: 'servings' },
+      difficulty: 'easy' as const,
+      equipment: ['Skillet'],
+      groups: [],
+    };
+    const local: RecipeRecord = makeRecipe({
+      id,
+      updatedAt: 2000,
+      name: 'Tart Local',
+      imageHash: 'img-live',
+      history: [
+        {
+          id: 'rev-local',
+          savedAt: 2000,
+          comment: 'Local edit',
+          snapshot: { ...baseSnap, name: 'Tart Local', imageHash: 'img-live' },
+        },
+        {
+          id: 'rev-old',
+          savedAt: 1000,
+          snapshot: { ...baseSnap, name: 'Tart Old', imageHash: 'img-hist' },
+        },
+      ],
+    });
+    await putRecipe(local);
+
+    const makeImg = (hash: string): ImageRecord => ({
+      hash,
+      blob: new Blob([new Uint8Array([1, 2, 3])], { type: 'image/webp' }),
+      mimeType: 'image/webp',
+      width: 10,
+      height: 10,
+      byteLength: 3,
+    });
+    await putImage(makeImg('img-live'));
+    await putImage(makeImg('img-hist'));
+    await putImage(makeImg('img-orphan'));
+
+    // pruneOrphanImages keeps both live and historical image blobs, removes true orphan
+    const pruned = await pruneOrphanImages();
+    expect(pruned).toBe(1);
+    expect(await allImageHashes()).toEqual(['img-hist', 'img-live']);
+
+    // Merging older incoming with its own history unions into local without bumping local updatedAt
+    const olderRemote: RecipeRecord = makeRecipe({
+      id,
+      updatedAt: 1500,
+      name: 'Tart Remote Older',
+      history: [
+        {
+          id: 'rev-remote-offline',
+          savedAt: 1500,
+          comment: 'Remote offline edit',
+          snapshot: { ...baseSnap, name: 'Tart Remote Older' },
+        },
+      ],
+    });
+    const merge1 = await mergeArchive({ recipes: [olderRemote], meals: [], images: [] });
+    expect(merge1.recipesMerged).toBe(1);
+    const after1 = await getRecipe(id);
+    expect(after1?.name).toBe('Tart Local');
+    expect(after1?.updatedAt).toBe(2000);
+    expect(after1?.history?.map((r) => r.id)).toEqual([
+      'rev-local',
+      'rev-remote-offline',
+      'rev-old',
+    ]);
+
+    // Merging newer incoming from an older client (no history) keeps live incoming at history[0]
+    const newerOlderClient: RecipeRecord = makeRecipe({
+      id,
+      updatedAt: 3000,
+      name: 'Tart From Legacy Client',
+    });
+    const merge2 = await mergeArchive({ recipes: [newerOlderClient], meals: [], images: [] });
+    expect(merge2.recipesMerged).toBe(1);
+    const after2 = await getRecipe(id);
+    expect(after2?.name).toBe('Tart From Legacy Client');
+    expect(after2?.history?.[0].snapshot.name).toBe('Tart From Legacy Client');
+    expect(after2?.history?.some((r) => r.id === 'rev-local')).toBe(true);
+
+    // Tombstone strips history and allows historical image blobs to be pruned
+    await deleteRecipe(id, 4000);
+    const tomb = await getRecipe(id);
+    expect(tomb?.deletedAt).toBe(4000);
+    expect('history' in tomb!).toBe(false);
+    expect(await pruneOrphanImages()).toBe(2);
+    expect(await allImageHashes()).toEqual([]);
   });
 });

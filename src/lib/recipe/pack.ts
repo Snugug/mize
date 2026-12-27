@@ -35,7 +35,8 @@ export async function packSingleRecipe(
   recipe: RecipeRecord,
   image?: ImageRecord,
 ): Promise<string> {
-  const { deletedAt: _ignored, ...cleanRecipe } = recipe;
+  const { deletedAt: _ignoredDeleted, history: _ignoredHistory, ...cleanRecipe } =
+    recipe;
   const images: SerializedImageRecord[] = [];
 
   if (image) {

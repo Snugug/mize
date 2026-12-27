@@ -1,6 +1,10 @@
 /**
  * LWW archive merging (recipes, meals, images, global grocery list) and orphan image cleanup.
  */
+import {
+  effectiveHistoryForMerge,
+  mergeRecipeHistory,
+} from '$lib/recipe/history';
 import type {
   GroceryListRecord,
   ImageRecord,
@@ -42,8 +46,55 @@ export async function mergeArchive(input: MergeInput): Promise<MergeSummary> {
     const existing = await result<RecipeRecord | undefined>(
       recipeStore.get(incoming.id),
     );
-    if (!existing || incoming.updatedAt > existing.updatedAt) {
+    if (!existing) {
       recipeStore.put(incoming);
+      recipesMerged += 1;
+      continue;
+    }
+
+    const incomingWins = incoming.updatedAt > existing.updatedAt;
+    const winner = incomingWins ? incoming : existing;
+    const loser = incomingWins ? existing : incoming;
+
+    if (winner.deletedAt !== undefined) {
+      if (incomingWins) {
+        const { history: _stripped, ...cleanTomb } = winner;
+        recipeStore.put(cleanTomb);
+        recipesMerged += 1;
+      }
+      continue;
+    }
+
+    const eitherHasHistory = Boolean(
+      existing.history?.length || incoming.history?.length,
+    );
+    if (!eitherHasHistory) {
+      if (incomingWins) {
+        recipeStore.put(incoming);
+        recipesMerged += 1;
+      }
+      continue;
+    }
+
+    const mergedHistory = mergeRecipeHistory(
+      effectiveHistoryForMerge(winner),
+      effectiveHistoryForMerge(loser),
+    );
+    const existingIds = new Set((existing.history ?? []).map((r) => r.id));
+    const historyChanged = Boolean(
+      mergedHistory &&
+        (mergedHistory.length !== (existing.history?.length ?? 0) ||
+          mergedHistory.some((r) => !existingIds.has(r.id))),
+    );
+
+    if (incomingWins || historyChanged) {
+      const next: RecipeRecord = { ...winner };
+      if (mergedHistory && mergedHistory.length > 0) {
+        next.history = mergedHistory;
+      } else {
+        delete next.history;
+      }
+      recipeStore.put(next);
       recipesMerged += 1;
     }
   }
@@ -99,7 +150,11 @@ export async function pruneOrphanImages(): Promise<number> {
 
   const keep = new Set<string>();
   for (const r of recipes) {
-    if (!r.deletedAt && r.imageHash) keep.add(r.imageHash);
+    if (r.deletedAt) continue;
+    if (r.imageHash) keep.add(r.imageHash);
+    for (const rev of r.history ?? []) {
+      if (rev.snapshot.imageHash) keep.add(rev.snapshot.imageHash);
+    }
   }
   for (const d of drafts) {
     if (d.imageHash) keep.add(d.imageHash);

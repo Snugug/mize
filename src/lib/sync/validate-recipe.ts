@@ -1,12 +1,10 @@
 /**
  * Defensive sanitizer for synced/imported RecipeRecord payloads, including
- * optional steps and embedded step-level recipe variants.
+ * optional steps, embedded step-level recipe variants, and revision history.
  */
 import { isSafeId } from '$lib/recipe/variants';
 import type {
-  GroupTimes,
   IngredientItem,
-  MakeAheadSpec,
   RecipeGroup,
   RecipeRecord,
   RecipeVariant,
@@ -14,28 +12,30 @@ import type {
   RecipeVariantStepOverride,
   SubRecipeRef,
 } from '$lib/types';
+import {
+  sanitizeDifficulty,
+  sanitizeEquipmentList,
+  sanitizeGroupTimes,
+  sanitizeIngredient,
+  sanitizeMakeAhead,
+  sanitizeYield,
+} from './validate-recipe-fields';
+import { sanitizeRecipeHistory } from './validate-recipe-history';
+
+export {
+  sanitizeDifficulty,
+  sanitizeEquipmentList,
+  sanitizeGroupTimes,
+  sanitizeIngredient,
+  sanitizeMakeAhead,
+  sanitizeYield,
+};
 
 const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
-function sanitizeEquipmentList(value: unknown): string[] {
-  if (!Array.isArray(value)) return [];
-  const seen = new Set<string>();
-  const out: string[] = [];
-  for (const item of value) {
-    if (typeof item !== 'string') continue;
-    const trimmed = item.trim();
-    if (!trimmed) continue;
-    const key = trimmed.toLowerCase();
-    if (seen.has(key)) continue;
-    seen.add(key);
-    out.push(trimmed);
-  }
-  return out;
 }
 
 function sanitizeStepBody(value: unknown): RecipeVariantStepOverride | undefined {
@@ -48,16 +48,21 @@ function sanitizeStepBody(value: unknown): RecipeVariantStepOverride | undefined
     return undefined;
   }
 
+  const ingredients = value.ingredients
+    .map((ing) => sanitizeIngredient(ing))
+    .filter((i): i is IngredientItem => i !== undefined);
+
   const out: RecipeVariantStepOverride = {
-    ingredients: value.ingredients as IngredientItem[],
+    ingredients,
     procedure: value.procedure,
-    times: value.times as GroupTimes,
+    times: sanitizeGroupTimes(value.times),
   };
   if (typeof value.title === 'string') {
     out.title = value.title;
   }
-  if (isRecord(value.makeAhead)) {
-    out.makeAhead = value.makeAhead as MakeAheadSpec;
+  const makeAhead = sanitizeMakeAhead(value.makeAhead);
+  if (makeAhead) {
+    out.makeAhead = makeAhead;
   }
   if (value.optional === true) {
     out.optional = true;
@@ -80,14 +85,14 @@ function sanitizeStepBody(value: unknown): RecipeVariantStepOverride | undefined
   return out;
 }
 
-function sanitizeGroup(value: unknown): RecipeGroup | undefined {
+export function sanitizeGroup(value: unknown): RecipeGroup | undefined {
   if (!isRecord(value) || !isSafeId(value.id)) return undefined;
   const body = sanitizeStepBody(value);
   if (!body) return undefined;
   return { id: value.id, ...body };
 }
 
-function sanitizeVariant(value: unknown): RecipeVariant | undefined {
+export function sanitizeVariant(value: unknown): RecipeVariant | undefined {
   if (!isRecord(value) || !isSafeId(value.id)) return undefined;
   const name = typeof value.name === 'string' ? value.name.trim() : '';
   if (!name) return undefined;
@@ -142,6 +147,7 @@ function sanitizeVariant(value: unknown): RecipeVariant | undefined {
 
 export function sanitizeRecipe(value: unknown): RecipeRecord | undefined {
   if (!isRecord(value)) return undefined;
+  const cleanYield = sanitizeYield(value.yield);
   if (
     typeof value.id !== 'string' ||
     !UUID_RE.test(value.id) ||
@@ -150,14 +156,16 @@ export function sanitizeRecipe(value: unknown): RecipeRecord | undefined {
     typeof value.name !== 'string' ||
     !Array.isArray(value.groups) ||
     !Array.isArray(value.equipment) ||
-    !isRecord(value.yield) ||
-    typeof value.yield.min !== 'number' ||
-    !Number.isFinite(value.yield.min)
+    !cleanYield
   ) {
     return undefined;
   }
 
   const copy = { ...(value as unknown as RecipeRecord) };
+  copy.source = typeof value.source === 'string' ? value.source : '';
+  copy.yield = cleanYield;
+  copy.difficulty = sanitizeDifficulty(value.difficulty);
+  copy.equipment = sanitizeEquipmentList(value.equipment);
 
   if ('deletedAt' in copy) {
     if (typeof value.deletedAt === 'number' && Number.isFinite(value.deletedAt)) {
@@ -193,6 +201,20 @@ export function sanitizeRecipe(value: unknown): RecipeRecord | undefined {
     }
   } else if ('variants' in copy) {
     delete copy.variants;
+  }
+
+  if (copy.deletedAt !== undefined) {
+    delete copy.history;
+  } else {
+    const cleanHistory = sanitizeRecipeHistory(value.history, {
+      sanitizeGroup,
+      sanitizeVariant,
+    });
+    if (cleanHistory) {
+      copy.history = cleanHistory;
+    } else {
+      delete copy.history;
+    }
   }
 
   return copy;

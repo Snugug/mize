@@ -287,4 +287,61 @@ describe('sync index, delta filtering, and archive round-trip', () => {
       grocery: undefined,
     });
   });
+
+  it('always emits recipeHistory in buildIndex, converges history bidirectionally, and syncs historical imageHashes', () => {
+    // Even with zero history, new builds emit recipeHistory: {} so peers distinguish new vs legacy builds
+    const emptyPeerIdx = buildIndex([recipeA], [], ['hash1']);
+    expect(JSON.parse(emptyPeerIdx).recipeHistory).toEqual({});
+
+    const localWithHistory: RecipeRecord = {
+      ...recipeA,
+      updatedAt: 1000, // older updatedAt than peer!
+      imageHash: 'hash-live',
+      history: [
+        {
+          id: 'rev-a',
+          savedAt: 1000,
+          comment: 'Local offline edit',
+          snapshot: {
+            name: recipeA.name,
+            source: recipeA.source,
+            yield: recipeA.yield,
+            difficulty: recipeA.difficulty,
+            equipment: recipeA.equipment,
+            imageHash: 'hash-historical',
+            groups: [],
+          },
+        },
+      ],
+    };
+
+    const peerNewerNoHistory = buildIndex(
+      [{ ...recipeA, updatedAt: 2000 }],
+      [],
+      ['hash-live'],
+    );
+    const delta = computeDelta(
+      [localWithHistory],
+      [],
+      ['hash-live', 'hash-historical'],
+      peerNewerNoHistory,
+    );
+    expect(delta.recipes).toHaveLength(1);
+    expect(delta.missingImageHashes).toContain('hash-historical');
+
+    // Legacy v1 peer without recipeHistory falls back cleanly to LWW updatedAt
+    const legacyPeerIdx = JSON.stringify({
+      version: 1,
+      recipes: { [recipeA.id]: 2000 },
+      meals: {},
+      images: ['hash-live'],
+    });
+    const legacyDelta = computeDelta(
+      [localWithHistory],
+      [],
+      ['hash-live', 'hash-historical'],
+      legacyPeerIdx,
+    );
+    expect(legacyDelta.recipes).toHaveLength(0);
+  });
 });
