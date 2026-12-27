@@ -55,7 +55,7 @@ export function mirrorRecipeSession(
       ...(excluded && excluded.length > 0
         ? { excludedOptionalGroupIds: [...excluded] }
         : {}),
-      updatedAt: Date.now(),
+      updatedAt: Math.max(Date.now(), (existing?.updatedAt ?? 0) + 1),
     };
     await database.putSession(next);
   });

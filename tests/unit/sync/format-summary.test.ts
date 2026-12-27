@@ -23,6 +23,16 @@ describe('format-summary', () => {
         groceryMerged: true,
       }),
     ).toBe('3 recipes · 0 meals · 4 photos · grocery list updated');
+
+    expect(
+      formatMergeSummary({
+        recipesMerged: 0,
+        mealsMerged: 1,
+        imagesMerged: 0,
+        groceryMerged: false,
+        sessionsMerged: 2,
+      }),
+    ).toBe('0 recipes · 1 meal · 0 photos · cook progress updated');
   });
 
   it('formats relative sync timestamps across seconds, minutes, hours, and days', () => {

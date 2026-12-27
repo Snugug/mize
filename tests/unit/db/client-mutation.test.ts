@@ -88,8 +88,25 @@ describe('database mutation subscription', () => {
       recipes: [],
       manualItems: [],
     });
+    await database.putSession({
+      key: `recipe:${sampleRecipe.id}`,
+      scale: 1,
+      checkedIngredientIds: [],
+      checkedGroupIds: ['g1:0'],
+      checkedShopKeys: [],
+      updatedAt: 1000,
+    });
+    await database.deleteSession(`recipe:${sampleRecipe.id}`);
     await database.mergeArchive({ recipes: [sampleRecipe], meals: [], images: [] });
-    expect(count).toBe(6);
+    nextMergeSummary = {
+      recipesMerged: 0,
+      mealsMerged: 0,
+      imagesMerged: 0,
+      groceryMerged: false,
+      sessionsMerged: 1,
+    };
+    await database.mergeArchive({ recipes: [], meals: [], images: [], sessions: [] });
+    expect(count).toBe(9);
 
     // Local-only writes and remote merges must NOT fire onCookbookMutated
     await database.putImage({
@@ -112,14 +129,6 @@ describe('database mutation subscription', () => {
       favorite: false,
       groups: [],
     });
-    await database.putSession({
-      key: sampleRecipe.id,
-      scale: 1,
-      checkedIngredientIds: [],
-      checkedGroupIds: [],
-      checkedShopKeys: [],
-      updatedAt: 1000,
-    });
     await database.putSecret('gdrive-token', '{}');
     await database.mergeArchiveRemote({
       recipes: [sampleRecipe],
@@ -133,12 +142,13 @@ describe('database mutation subscription', () => {
       mealsMerged: 0,
       imagesMerged: 0,
       groceryMerged: false,
+      sessionsMerged: 0,
     };
     await database.mergeArchive({ recipes: [], meals: [], images: [] });
-    expect(count).toBe(6);
+    expect(count).toBe(9);
 
     unsub();
     await database.putRecipe(sampleRecipe);
-    expect(count).toBe(6);
+    expect(count).toBe(9);
   });
 });

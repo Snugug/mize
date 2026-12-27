@@ -50,7 +50,8 @@ function hasMerged(s: MergeSummary): boolean {
     s.recipesMerged > 0 ||
     s.mealsMerged > 0 ||
     s.imagesMerged > 0 ||
-    Boolean(s.groceryMerged)
+    Boolean(s.groceryMerged) ||
+    (s.sessionsMerged ?? 0) > 0
   );
 }
 

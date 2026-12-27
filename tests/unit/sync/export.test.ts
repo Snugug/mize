@@ -2,12 +2,26 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { readArchive } from '$lib/sync/archive';
 
+import type { CookSessionRecord } from '$lib/types';
+
+const mockSessions: CookSessionRecord[] = [
+  {
+    key: 'meal:aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa:11111111-1111-4111-8111-111111111111',
+    scale: 1,
+    checkedIngredientIds: ['ing-1'],
+    checkedGroupIds: ['g-brine:0', 'g-brine:1'],
+    checkedShopKeys: [],
+    updatedAt: 5000,
+  },
+];
+
 vi.mock('$lib/db/client', () => ({
   database: {
     allRecipes: vi.fn(async () => []),
     allMeals: vi.fn(async () => []),
     allImageHashes: vi.fn(async () => []),
     getGroceryList: vi.fn(async () => undefined),
+    allSessions: vi.fn(async () => mockSessions),
     getImagesByHashes: vi.fn(async () => []),
   },
 }));
@@ -61,6 +75,7 @@ describe('exportRecipeBook', () => {
     expect(file.name).toMatch(/^mize-cookbook-\d{4}-\d{2}-\d{2}\.recipebook$/);
     const archive = readArchive(await file.text());
     expect(archive.recipes).toEqual([]);
+    expect(archive.sessions).toEqual(mockSessions);
   });
 
   it('does not fall back to a duplicate download when the user cancels the share sheet', async () => {

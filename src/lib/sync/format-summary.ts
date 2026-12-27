@@ -12,6 +12,9 @@ export function formatMergeSummary(summary: MergeSummary): string {
   if (summary.groceryMerged) {
     parts.push('grocery list');
   }
+  if ((summary.sessionsMerged ?? 0) > 0) {
+    parts.push('cook progress');
+  }
   return `${parts.join(' · ')} updated`;
 }
 

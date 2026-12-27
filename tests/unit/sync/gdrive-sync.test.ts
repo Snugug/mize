@@ -485,4 +485,80 @@ describe('gdrive-sync two-way engine', () => {
     expect(server.log).not.toContain(`dlBytes:${staleImgEntry.id}`);
     expect(await ops.getImage(staleImg.hash)).toBeUndefined();
   });
+
+  it('syncs checked meal prep sessions two-way with Google Drive including unchecks', async () => {
+    const server = new FakeDriveServer();
+    await ops.putRecipe(makeRecipe(R1, 'Roast Turkey', 1000));
+    await ops.putMeal(makeMeal(M1, 'Thanksgiving', 1100));
+    const sessionKey = `meal:${M1}:${R1}`;
+    await ops.putSession({
+      key: sessionKey,
+      scale: 1,
+      checkedIngredientIds: ['ing-t1'],
+      checkedGroupIds: ['g-brine:0', 'g-brine:1'],
+      checkedShopKeys: [],
+      updatedAt: 2000,
+    });
+
+    // Device A pushes meal + checked prep steps to Drive
+    const pushRes = await runDriveSyncCycle({
+      token: 'tok',
+      api: server.api(),
+      db,
+      meta: baseMeta({ localDirty: true }),
+    });
+    expect(pushRes.pushed).toBe(true);
+
+    // Fresh Device B pulls from Drive and receives checked prep steps
+    await resetDatabase();
+    const pullRes = await runDriveSyncCycle({
+      token: 'tok',
+      api: server.api(),
+      db,
+      meta: baseMeta({ localDirty: false }),
+    });
+    expect(pullRes.summary.sessionsMerged).toBe(1);
+    const pulled = await ops.getSession(sessionKey);
+    expect(pulled?.checkedGroupIds).toEqual(['g-brine:0', 'g-brine:1']);
+    expect(pulled?.checkedIngredientIds).toEqual(['ing-t1']);
+
+    // Device B unchecks all steps with newer timestamp and pushes back to Drive
+    await ops.putSession({
+      key: sessionKey,
+      scale: 1,
+      checkedIngredientIds: [],
+      checkedGroupIds: [],
+      checkedShopKeys: [],
+      updatedAt: 3000,
+    });
+    const uncheckPush = await runDriveSyncCycle({
+      token: 'tok',
+      api: server.api(),
+      db,
+      meta: baseMeta({
+        cookbookFileId: pullRes.cookbookFileId,
+        lastSyncedRevisionId: pullRes.lastSyncedRevisionId,
+        localDirty: true,
+      }),
+    });
+    expect(uncheckPush.pushed).toBe(true);
+
+    // Device A (still holding older checked session at 2000) syncs and gets cleared steps
+    await ops.putSession({
+      key: sessionKey,
+      scale: 1,
+      checkedIngredientIds: ['ing-t1'],
+      checkedGroupIds: ['g-brine:0', 'g-brine:1'],
+      checkedShopKeys: [],
+      updatedAt: 2000,
+    });
+    const pullUncheck = await runDriveSyncCycle({
+      token: 'tok',
+      api: server.api(),
+      db,
+      meta: baseMeta({ localDirty: false }),
+    });
+    expect(pullUncheck.summary.sessionsMerged).toBe(1);
+    expect((await ops.getSession(sessionKey))?.checkedGroupIds).toEqual([]);
+  });
 });

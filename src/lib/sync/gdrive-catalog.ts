@@ -3,6 +3,7 @@
  * multi-catalog LWW reconciliation, and change detection for Drive `cookbook.json`.
  */
 import type {
+  CookSessionRecord,
   GroceryListRecord,
   MealRecord,
   RecipeRecord,
@@ -12,10 +13,12 @@ import {
   type DriveCatalogPayload,
 } from './gdrive-types';
 import {
+  filterLiveSessions,
   isRecord,
   sanitizeGroceryList,
   sanitizeMeal,
   sanitizeRecipe,
+  sanitizeSessionList,
 } from './validate';
 
 export class UpdateRequiredError extends Error {
@@ -65,6 +68,7 @@ export function serializeDriveCatalog(input: {
   recipes: RecipeRecord[];
   meals: MealRecord[];
   grocery?: GroceryListRecord;
+  sessions?: CookSessionRecord[];
 }): string {
   const payload: DriveCatalogPayload = {
     version: DRIVE_CATALOG_VERSION,
@@ -73,6 +77,14 @@ export function serializeDriveCatalog(input: {
   };
   if (input.grocery && input.grocery.updatedAt > 0) {
     payload.grocery = input.grocery;
+  }
+  const liveSessions = filterLiveSessions(
+    input.sessions ?? [],
+    input.recipes,
+    input.meals,
+  );
+  if (liveSessions.length > 0) {
+    payload.sessions = liveSessions;
   }
   return JSON.stringify(payload);
 }
@@ -112,12 +124,14 @@ export function parseDriveCatalog(text: string): DriveCatalogPayload {
     .map(sanitizeMeal)
     .filter((m): m is MealRecord => m !== undefined);
   const grocery = sanitizeGroceryList(parsed.grocery);
+  const sessions = sanitizeSessionList(parsed.sessions);
 
   return {
     version: DRIVE_CATALOG_VERSION,
     recipes,
     meals,
     ...(grocery ? { grocery } : {}),
+    ...(sessions.length > 0 ? { sessions } : {}),
   };
 }
 
@@ -138,6 +152,7 @@ export function mergeRemoteCatalogs(
 ): DriveCatalogPayload {
   const recipeMap = new Map<string, RecipeRecord>();
   const mealMap = new Map<string, MealRecord>();
+  const sessionMap = new Map<string, CookSessionRecord>();
   let grocery: GroceryListRecord | undefined;
 
   for (const catalog of catalogs) {
@@ -156,14 +171,40 @@ export function mergeRemoteCatalogs(
         grocery = catalog.grocery;
       }
     }
+    for (const s of catalog.sessions ?? []) {
+      const prev = sessionMap.get(s.key);
+      if (!prev || s.updatedAt > prev.updatedAt) {
+        sessionMap.set(s.key, s);
+      }
+    }
   }
 
+  const mergedSessions = [...sessionMap.values()];
   return {
     version: DRIVE_CATALOG_VERSION,
     recipes: [...recipeMap.values()],
     meals: [...mealMap.values()],
     ...(grocery ? { grocery } : {}),
+    ...(mergedSessions.length > 0 ? { sessions: mergedSessions } : {}),
   };
+}
+
+export function selectWinningRemoteRecipes(
+  remoteRecipes: readonly RecipeRecord[],
+  localRecipes: readonly RecipeRecord[],
+): RecipeRecord[] {
+  const localRecipeMap = new Map(localRecipes.map((r) => [r.id, r]));
+  return remoteRecipes.filter((r) => {
+    if (r.deletedAt) return false;
+    const local = localRecipeMap.get(r.id);
+    if (!local || r.updatedAt > local.updatedAt) return true;
+    return (
+      r.updatedAt === local.updatedAt &&
+      !local.deletedAt &&
+      Boolean(r.imageHash) &&
+      local.imageHash === r.imageHash
+    );
+  });
 }
 
 export function hasLocalChangesForRemote(
@@ -171,6 +212,7 @@ export function hasLocalChangesForRemote(
     recipes: RecipeRecord[];
     meals: MealRecord[];
     grocery?: GroceryListRecord;
+    sessions?: CookSessionRecord[];
   },
   remote: DriveCatalogPayload,
 ): boolean {
@@ -196,6 +238,19 @@ export function hasLocalChangesForRemote(
   const remoteGroceryAt = remote.grocery?.updatedAt ?? 0;
   if (localGroceryAt > 0 && localGroceryAt > remoteGroceryAt) {
     return true;
+  }
+
+  const liveLocalSessions = filterLiveSessions(
+    local.sessions ?? [],
+    local.recipes,
+    local.meals,
+  );
+  const remoteSessions = new Map(
+    (remote.sessions ?? []).map((s) => [s.key, s]),
+  );
+  for (const s of liveLocalSessions) {
+    const rem = remoteSessions.get(s.key);
+    if (!rem || s.updatedAt > rem.updatedAt) return true;
   }
 
   return false;

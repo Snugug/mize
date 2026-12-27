@@ -3,6 +3,7 @@
  * Synchronously clears stale state when switching variants or meal dishes,
  * and guards async IndexedDB loads with a monotonic sequence counter.
  */
+import { cookbook } from '$lib/state/cookbook.svelte';
 import {
   setGroceryRecipeExcludedOptional,
   setGroceryRecipeScale,
@@ -27,6 +28,7 @@ export class RecipeViewSession {
 
   private loadedSessionKey = '';
   private loadSeq = 0;
+  private lastUpdatedAt = 0;
 
   get hasCookProgress(): boolean {
     return (
@@ -39,6 +41,7 @@ export class RecipeViewSession {
     controlledScale: boolean,
     controlledExcluded: boolean,
   ): void {
+    this.lastUpdatedAt = saved?.updatedAt ?? 0;
     if (!controlledScale) this.scale = saved?.scale || 1;
     this.checkedIngredientIds = [...(saved?.checkedIngredientIds ?? [])];
     this.checkedGroupIds = [...(saved?.checkedGroupIds ?? [])];
@@ -59,6 +62,7 @@ export class RecipeViewSession {
     controlledExcluded: boolean;
     getCurrentSessionKey: () => string;
   }): void {
+    void cookbook.reloadVersion;
     const { sessionKey, initialSession, controlledScale, controlledExcluded } =
       params;
 
@@ -99,6 +103,8 @@ export class RecipeViewSession {
   }): void {
     this.loadSeq += 1;
     this.loadedSessionKey = params.sessionKey;
+    const nextUpdatedAt = Math.max(Date.now(), this.lastUpdatedAt + 1);
+    this.lastUpdatedAt = nextUpdatedAt;
     const record = buildCookSessionRecord({
       key: params.sessionKey,
       scale: params.scale,
@@ -106,6 +112,7 @@ export class RecipeViewSession {
       checkedGroupIds: this.checkedGroupIds,
       checkedShopKeys: params.checkedShopKeys,
       excludedOptionalGroupIds: params.excludedOptionalGroupIds,
+      updatedAt: nextUpdatedAt,
     });
     persistRecipeViewSession(record, {
       isStandaloneSession: params.isStandaloneSession,

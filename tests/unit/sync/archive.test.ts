@@ -6,6 +6,7 @@ import {
   readArchive,
 } from '$lib/sync/archive';
 import type {
+  CookSessionRecord,
   GroceryListRecord,
   ImageRecord,
   MealRecord,
@@ -285,6 +286,77 @@ describe('sync index, delta filtering, and archive round-trip', () => {
       meals: [],
       missingImageHashes: [],
       grocery: undefined,
+      sessions: [],
     });
+  });
+
+  it('includes cook and meal prep sessions in sync index, delta, and archive round-trip while staying v1 compatible', async () => {
+    const mealSession: CookSessionRecord = {
+      key: `meal:${mealA.id}:${recipeA.id}`,
+      scale: 1,
+      checkedIngredientIds: ['ing-1'],
+      checkedGroupIds: ['g1:0', 'g1:1'],
+      checkedShopKeys: [],
+      updatedAt: 7000,
+    };
+    const recipeSession: CookSessionRecord = {
+      key: `recipe:${recipeA.id}`,
+      scale: 2,
+      checkedIngredientIds: ['ing-2'],
+      checkedGroupIds: ['g2:0'],
+      checkedShopKeys: ['butter'],
+      updatedAt: 4000,
+    };
+
+    // Legacy peer missing sessions in SyncIndex receives all local sessions
+    const legacyPeerIndex = buildIndex([recipeA], [mealA], []);
+    const toLegacy = computeDelta(
+      [recipeA],
+      [mealA],
+      [],
+      legacyPeerIndex,
+      undefined,
+      [mealSession, recipeSession],
+    );
+    expect(toLegacy.sessions).toEqual([mealSession, recipeSession]);
+
+    // Peer with up-to-date recipeSession but older mealSession receives only mealSession
+    const peerIndex = buildIndex(
+      [recipeA],
+      [mealA],
+      [],
+      undefined,
+      [{ ...mealSession, updatedAt: 6000 }, recipeSession],
+    );
+    const delta = computeDelta(
+      [recipeA],
+      [mealA],
+      [],
+      peerIndex,
+      undefined,
+      [mealSession, recipeSession],
+    );
+    expect(delta.sessions).toEqual([mealSession]);
+
+    // Archive round-trip preserves valid sessions and deduplicates/sanitizes invalid entries
+    const packed = await packArchive({
+      recipes: [recipeA],
+      meals: [mealA],
+      images: [],
+      sessions: [mealSession, recipeSession],
+    });
+    const parsed = readArchive(packed);
+    expect(parsed.sessions).toEqual([mealSession, recipeSession]);
+
+    // Legacy v1 archive without sessions parses cleanly with empty sessions
+    const legacy = readArchive(
+      JSON.stringify({
+        version: 1,
+        recipes: [recipeA],
+        meals: [mealA],
+        images: [],
+      }),
+    );
+    expect(legacy.sessions).toEqual([]);
   });
 });

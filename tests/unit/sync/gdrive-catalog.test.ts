@@ -8,6 +8,7 @@ import {
   UpdateRequiredError,
 } from '$lib/sync/gdrive-catalog';
 import type {
+  CookSessionRecord,
   GroceryListRecord,
   MealRecord,
   RecipeRecord,
@@ -187,5 +188,74 @@ describe('gdrive-catalog', () => {
         remote,
       ),
     ).toBe(true);
+  });
+
+  it('round-trips, LWW-reconciles, change-detects, and compacts tombstoned meal/recipe sessions', () => {
+    const mealSession: CookSessionRecord = {
+      key: `meal:${MEAL_ID_1}:${RECIPE_ID_1}`,
+      scale: 1,
+      checkedIngredientIds: ['ing-1'],
+      checkedGroupIds: ['g1:0'],
+      checkedShopKeys: [],
+      updatedAt: 8500,
+    };
+    const deletedMealSession: CookSessionRecord = {
+      key: 'meal:bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb:11111111-1111-4111-8111-111111111111',
+      scale: 1,
+      checkedIngredientIds: [],
+      checkedGroupIds: ['g1:0'],
+      checkedShopKeys: [],
+      updatedAt: 8600,
+    };
+    const deletedMeal = makeMeal({
+      id: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+      updatedAt: 9000,
+      deletedAt: 9000,
+    });
+
+    const json = serializeDriveCatalog({
+      recipes: [makeRecipe()],
+      meals: [makeMeal(), deletedMeal],
+      sessions: [mealSession, deletedMealSession],
+    });
+    const parsed = parseDriveCatalog(json);
+    expect(parsed.sessions).toEqual([mealSession]);
+
+    // No local changes when remote already has equal timestamp (and tombstoned session excluded on both sides)
+    expect(
+      hasLocalChangesForRemote(
+        {
+          recipes: [makeRecipe()],
+          meals: [makeMeal(), deletedMeal],
+          sessions: [mealSession, deletedMealSession],
+        },
+        parsed,
+      ),
+    ).toBe(false);
+
+    // Newer local session triggers push
+    expect(
+      hasLocalChangesForRemote(
+        {
+          recipes: [makeRecipe()],
+          meals: [makeMeal(), deletedMeal],
+          sessions: [{ ...mealSession, checkedGroupIds: [], updatedAt: 9500 }],
+        },
+        parsed,
+      ),
+    ).toBe(true);
+
+    // Duplicate remote catalogs reconcile sessions via LWW
+    const dup = parseDriveCatalog(
+      serializeDriveCatalog({
+        recipes: [makeRecipe()],
+        meals: [makeMeal()],
+        sessions: [{ ...mealSession, checkedGroupIds: ['g1:0', 'g1:1'], updatedAt: 9200 }],
+      }),
+    );
+    const merged = mergeRemoteCatalogs([parsed, dup]);
+    expect(merged.sessions).toEqual([
+      { ...mealSession, checkedGroupIds: ['g1:0', 'g1:1'], updatedAt: 9200 },
+    ]);
   });
 });

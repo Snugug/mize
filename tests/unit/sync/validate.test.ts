@@ -5,6 +5,7 @@ import {
   sanitizeGroceryList,
   sanitizeMeal,
   sanitizeRecipe,
+  sanitizeSession,
 } from '$lib/sync/validate';
 
 const VALID_RECIPE_ID = '11111111-1111-4111-8111-111111111111';
@@ -357,5 +358,132 @@ describe('sanitizeMeal and sanitizeGroceryList with variants & optional exclusio
         excludedOptionalGroupIds: ['ins-1'],
       },
     ]);
+  });
+});
+
+describe('sanitizeSession', () => {
+  it('accepts meal dish, meal variant, shared batch, and standalone recipe sessions and sanitizes arrays', () => {
+    const mealDish = sanitizeSession({
+      key: `meal:${VALID_MEAL_ID}:${VALID_RECIPE_ID}`,
+      scale: 2,
+      checkedIngredientIds: ['ing-1', '', 'ing-1', 42],
+      checkedGroupIds: ['g-brine:0', 'g-brine:0', 'sub--g1:1'],
+      checkedShopKeys: ['salt', null],
+      excludedOptionalGroupIds: ['opt-1', 'bad:id', 'opt-1'],
+      updatedAt: 5000,
+    });
+    expect(mealDish).toEqual({
+      key: `meal:${VALID_MEAL_ID}:${VALID_RECIPE_ID}`,
+      scale: 2,
+      checkedIngredientIds: ['ing-1'],
+      checkedGroupIds: ['g-brine:0', 'sub--g1:1'],
+      checkedShopKeys: ['salt'],
+      excludedOptionalGroupIds: ['opt-1'],
+      updatedAt: 5000,
+    });
+
+    const mealVariant = sanitizeSession({
+      key: `meal:${VALID_MEAL_ID}:${VALID_RECIPE_ID}::v-coffee`,
+      scale: 1,
+      checkedIngredientIds: [],
+      checkedGroupIds: ['g1:0'],
+      checkedShopKeys: [],
+      updatedAt: 5100,
+    });
+    expect(mealVariant?.key).toBe(
+      `meal:${VALID_MEAL_ID}:${VALID_RECIPE_ID}::v-coffee`,
+    );
+    expect('excludedOptionalGroupIds' in mealVariant!).toBe(false);
+
+    const sharedBatch = sanitizeSession({
+      key: `meal:${VALID_MEAL_ID}:batch-${VALID_RECIPE_ID}`,
+      scale: 3,
+      checkedIngredientIds: [],
+      checkedGroupIds: [`batch-${VALID_RECIPE_ID}-s0:0`],
+      checkedShopKeys: [],
+      updatedAt: 5200,
+    });
+    expect(sharedBatch?.key).toBe(
+      `meal:${VALID_MEAL_ID}:batch-${VALID_RECIPE_ID}`,
+    );
+
+    const sharedVariantBatch = sanitizeSession({
+      key: `meal:${VALID_MEAL_ID}:batch-${VALID_RECIPE_ID}--v-coffee`,
+      scale: 1.5,
+      checkedIngredientIds: [],
+      checkedGroupIds: [`batch-${VALID_RECIPE_ID}--v-coffee-s0:0`],
+      checkedShopKeys: [],
+      updatedAt: 5300,
+    });
+    expect(sharedVariantBatch?.key).toBe(
+      `meal:${VALID_MEAL_ID}:batch-${VALID_RECIPE_ID}--v-coffee`,
+    );
+
+    const standalone = sanitizeSession({
+      key: `recipe:${VALID_RECIPE_ID}::v-coffee`,
+      scale: 1,
+      checkedIngredientIds: ['i1'],
+      checkedGroupIds: ['g1:0'],
+      checkedShopKeys: ['beans'],
+      updatedAt: 5400,
+    });
+    expect(standalone?.key).toBe(`recipe:${VALID_RECIPE_ID}::v-coffee`);
+  });
+
+  it('rejects malformed keys, invalid scales, and non-positive timestamps', () => {
+    expect(
+      sanitizeSession({
+        key: 'meal:not-a-uuid:11111111-1111-4111-8111-111111111111',
+        scale: 1,
+        checkedIngredientIds: [],
+        checkedGroupIds: [],
+        checkedShopKeys: [],
+        updatedAt: 5000,
+      }),
+    ).toBeUndefined();
+
+    expect(
+      sanitizeSession({
+        key: `recipe:${VALID_RECIPE_ID}::`,
+        scale: 1,
+        checkedIngredientIds: [],
+        checkedGroupIds: [],
+        checkedShopKeys: [],
+        updatedAt: 5000,
+      }),
+    ).toBeUndefined();
+
+    expect(
+      sanitizeSession({
+        key: `meal:${VALID_MEAL_ID}:batch-${VALID_RECIPE_ID}--`,
+        scale: 1,
+        checkedIngredientIds: [],
+        checkedGroupIds: [],
+        checkedShopKeys: [],
+        updatedAt: 5000,
+      }),
+    ).toBeUndefined();
+
+    expect(
+      sanitizeSession({
+        key: `meal:${VALID_MEAL_ID}:${VALID_RECIPE_ID}`,
+        scale: 0,
+        checkedIngredientIds: [],
+        checkedGroupIds: [],
+        checkedShopKeys: [],
+        updatedAt: 5000,
+      }),
+    ).toBeUndefined();
+
+    expect(
+      sanitizeSession({
+        key: `meal:${VALID_MEAL_ID}:${VALID_RECIPE_ID}`,
+        scale: 1,
+        checkedIngredientIds: [],
+        checkedGroupIds: [],
+        checkedShopKeys: [],
+        updatedAt: 0,
+      }),
+    ).toBeUndefined();
   });
 });

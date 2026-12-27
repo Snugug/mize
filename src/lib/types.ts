@@ -259,6 +259,7 @@ export interface SyncIndex {
   meals: Record<string, number>;
   images: string[];
   groceryUpdatedAt?: number;
+  sessions?: Record<string, number>;
 }
 
 export interface ArchivePayload {
@@ -267,6 +268,7 @@ export interface ArchivePayload {
   meals: MealRecord[];
   images: SerializedImageRecord[];
   grocery?: GroceryListRecord;
+  sessions?: CookSessionRecord[];
 }
 
 export interface MergeSummary {
@@ -274,4 +276,5 @@ export interface MergeSummary {
   mealsMerged: number;
   imagesMerged: number;
   groceryMerged?: boolean;
+  sessionsMerged?: number;
 }

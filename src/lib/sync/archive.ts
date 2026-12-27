@@ -3,6 +3,7 @@
  */
 import type {
   ArchivePayload,
+  CookSessionRecord,
   GroceryListRecord,
   ImageRecord,
   MealRecord,
@@ -17,6 +18,7 @@ import {
   sanitizeGroceryList,
   sanitizeMeal,
   sanitizeRecipe,
+  sanitizeSessionList,
 } from './validate';
 
 const VERSION = 1;
@@ -26,6 +28,7 @@ export function buildIndex(
   meals: MealRecord[],
   imageHashes: string[],
   grocery?: GroceryListRecord,
+  sessions: CookSessionRecord[] = [],
 ): string {
   const idx: SyncIndex = {
     version: VERSION,
@@ -36,6 +39,12 @@ export function buildIndex(
   if (grocery && grocery.updatedAt > 0) {
     idx.groceryUpdatedAt = grocery.updatedAt;
   }
+  const liveSessions = sessions.filter((s) => s.updatedAt > 0);
+  if (liveSessions.length > 0) {
+    idx.sessions = Object.fromEntries(
+      liveSessions.map((s) => [s.key, s.updatedAt]),
+    );
+  }
   return JSON.stringify(idx);
 }
 
@@ -44,6 +53,7 @@ export interface DeltaResult {
   meals: MealRecord[];
   missingImageHashes: string[];
   grocery?: GroceryListRecord;
+  sessions: CookSessionRecord[];
 }
 
 export function computeDelta(
@@ -52,6 +62,7 @@ export function computeDelta(
   localImageHashes: string[],
   peerIndexText: string,
   grocery?: GroceryListRecord,
+  sessions: CookSessionRecord[] = [],
 ): DeltaResult {
   const peer: unknown = JSON.parse(peerIndexText);
   if (!isRecord(peer) || peer.version !== VERSION) {
@@ -63,10 +74,12 @@ export function computeDelta(
       meals: [],
       missingImageHashes: [],
       grocery: undefined,
+      sessions: [],
     };
   }
   const peerRecipes = isRecord(peer.recipes) ? peer.recipes : {};
   const peerMeals = isRecord(peer.meals) ? peer.meals : {};
+  const peerSessions = isRecord(peer.sessions) ? peer.sessions : {};
   const peerImages = new Set(
     Array.isArray(peer.images)
       ? peer.images.filter((h): h is string => typeof h === 'string')
@@ -99,11 +112,18 @@ export function computeDelta(
       ? grocery
       : undefined;
 
+  const deltaSessions = sessions.filter((s) => {
+    if (s.updatedAt <= 0) return false;
+    const at = peerSessions[s.key];
+    return !(typeof at === 'number' && at >= s.updatedAt);
+  });
+
   return {
     recipes: deltaRecipes,
     meals: deltaMeals,
     missingImageHashes,
     grocery: deltaGrocery,
+    sessions: deltaSessions,
   };
 }
 
@@ -112,6 +132,7 @@ export async function packArchive(input: {
   meals: MealRecord[];
   images: ImageRecord[];
   grocery?: GroceryListRecord;
+  sessions?: CookSessionRecord[];
 }): Promise<string> {
   const serializedImages: SerializedImageRecord[] = await Promise.all(
     input.images.map(async (img) => {
@@ -136,6 +157,10 @@ export async function packArchive(input: {
   if (input.grocery && input.grocery.updatedAt > 0) {
     payload.grocery = input.grocery;
   }
+  const validSessions = (input.sessions ?? []).filter((s) => s.updatedAt > 0);
+  if (validSessions.length > 0) {
+    payload.sessions = validSessions;
+  }
   return JSON.stringify(payload);
 }
 
@@ -144,6 +169,7 @@ export function readArchive(text: string): {
   meals: MealRecord[];
   images: ImageRecord[];
   grocery?: GroceryListRecord;
+  sessions: CookSessionRecord[];
 } {
   const parsed: unknown = JSON.parse(text);
   if (!isRecord(parsed) || parsed.version !== VERSION) {
@@ -161,6 +187,7 @@ export function readArchive(text: string): {
     .map(sanitizeMeal)
     .filter((m): m is MealRecord => m !== undefined);
   const grocery = sanitizeGroceryList(parsed.grocery);
+  const sessions = sanitizeSessionList(parsed.sessions);
   const images: ImageRecord[] = [];
 
   for (const entry of rawImages) {
@@ -180,5 +207,5 @@ export function readArchive(text: string): {
     }
   }
 
-  return { recipes, meals, images, grocery };
+  return { recipes, meals, images, grocery, sessions };
 }

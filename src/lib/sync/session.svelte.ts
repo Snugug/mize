@@ -31,6 +31,7 @@ import {
 import { check, prove } from './secret';
 import type { Signal } from './signal';
 import { Disconnected, Outdated, Unverified, exchange } from './transfer';
+import { filterLiveSessions } from './validate';
 
 const REALM = 'recipes:';
 const EXPIRY = 600000;
@@ -110,18 +111,22 @@ function run(
     signal?.close();
     syncState.phase = 'syncing';
     try {
-      const [recipes, meals, imageHashes, grocery] = await Promise.all([
-        database.allRecipes(true),
-        database.allMeals(true),
-        database.allImageHashes(),
-        database.getGroceryList(),
-      ]);
+      const [recipes, meals, imageHashes, grocery, allSessions] =
+        await Promise.all([
+          database.allRecipes(true),
+          database.allMeals(true),
+          database.allImageHashes(),
+          database.getGroceryList(),
+          database.allSessions(),
+        ]);
+      const sessions = filterLiveSessions(allSessions, recipes, meals);
 
       let mergedSummary: MergeSummary = {
         recipesMerged: 0,
         mealsMerged: 0,
         imagesMerged: 0,
         groceryMerged: false,
+        sessionsMerged: 0,
       };
 
       await exchange({
@@ -130,7 +135,7 @@ function run(
         check: (p) => check(key, pc, p),
         index: async () => {
           clearTimeout(timer);
-          return buildIndex(recipes, meals, imageHashes, grocery);
+          return buildIndex(recipes, meals, imageHashes, grocery, sessions);
         },
         archive: async (peerIndex) => {
           const delta = computeDelta(
@@ -139,6 +144,7 @@ function run(
             imageHashes,
             peerIndex,
             grocery,
+            sessions,
           );
           const images = await database.getImagesByHashes(
             delta.missingImageHashes,
@@ -148,6 +154,7 @@ function run(
             meals: delta.meals,
             images,
             grocery: delta.grocery,
+            sessions: delta.sessions,
           });
         },
         absorb: async (archiveText) => {
@@ -244,14 +251,16 @@ export async function connect(
 }
 
 export async function exportRecipeBook(): Promise<ShareFileOutcome> {
-  const [recipes, meals, imageHashes, grocery] = await Promise.all([
+  const [recipes, meals, imageHashes, grocery, allSessions] = await Promise.all([
     database.allRecipes(true),
     database.allMeals(true),
     database.allImageHashes(),
     database.getGroceryList(),
+    database.allSessions(),
   ]);
+  const sessions = filterLiveSessions(allSessions, recipes, meals);
   const images = await database.getImagesByHashes(imageHashes);
-  const text = await packArchive({ recipes, meals, images, grocery });
+  const text = await packArchive({ recipes, meals, images, grocery, sessions });
   const date = new Date().toISOString().slice(0, 10);
   const filename = `mize-cookbook-${date}.recipebook`;
   return shareOrDownloadFile(text, filename);

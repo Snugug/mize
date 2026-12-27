@@ -75,7 +75,9 @@ export class MealSessionsController {
     );
     const pairs = await Promise.all(
       recipeIds.map(async (rid) => {
-        const saved = await database.getSession(`meal:${mealId}:${rid}`);
+        const key = `meal:${mealId}:${rid}`;
+        await this.writeChains.get(key)?.catch(() => {});
+        const saved = await database.getSession(key);
         return [rid, saved] as const;
       }),
     );
@@ -137,7 +139,7 @@ export class MealSessionsController {
       ...(existing?.excludedOptionalGroupIds?.length
         ? { excludedOptionalGroupIds: [...existing.excludedOptionalGroupIds] }
         : {}),
-      updatedAt: Date.now(),
+      updatedAt: Math.max(Date.now(), (existing?.updatedAt ?? 0) + 1),
     };
     updater(next);
     this.localVersions.set(recipeId, (this.localVersions.get(recipeId) ?? 0) + 1);

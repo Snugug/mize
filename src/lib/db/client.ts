@@ -49,7 +49,8 @@ function hasMergedChanges(res: unknown): boolean {
     (s.recipesMerged ?? 0) > 0 ||
     (s.mealsMerged ?? 0) > 0 ||
     (s.imagesMerged ?? 0) > 0 ||
-    Boolean(s.groceryMerged)
+    Boolean(s.groceryMerged) ||
+    (s.sessionsMerged ?? 0) > 0
   );
 }
 
@@ -115,9 +116,10 @@ export const database: DatabaseClient = {
   getMeal: bind('getMeal'),
   putMeal: bind('putMeal', true, true),
   deleteMeal: bind('deleteMeal', true, true),
+  allSessions: bind('allSessions'),
   getSession: bind('getSession'),
-  putSession: bind('putSession', true),
-  deleteSession: bind('deleteSession', true),
+  putSession: bind('putSession', true, true),
+  deleteSession: bind('deleteSession', true, true),
   getDraft: bind('getDraft'),
   putDraft: bind('putDraft', true),
   deleteDraft: bind('deleteDraft', true),

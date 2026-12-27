@@ -8,6 +8,7 @@
   import { loadCookbook } from '$lib/state/cookbook.svelte';
   import { href } from '$lib/state/router.svelte';
   import { formatCode, formatCodeInput, normalizeCode } from '$lib/sync/code';
+  import { formatMergeSummary } from '$lib/sync/format-summary';
   import { renderQrSvg } from '$lib/sync/qr';
   import { connect, host, stop, syncState } from '$lib/sync/session.svelte';
 
@@ -109,7 +110,7 @@
       <p class="status-ok">Sync complete.</p>
       {#if syncState.summary}
         <p class="status tabular">
-          {syncState.summary.recipesMerged} recipes · {syncState.summary.mealsMerged} meals · {syncState.summary.imagesMerged} photos{#if syncState.summary.groceryMerged}{' '}· grocery list{/if} updated
+          {formatMergeSummary(syncState.summary)}
         </p>
       {/if}
       <button

@@ -100,6 +100,12 @@ export async function deleteMeal(
   await committed(tx);
 }
 
+export async function allSessions(): Promise<CookSessionRecord[]> {
+  const db = await connection();
+  const tx = db.transaction(STORES.sessions, 'readonly');
+  return result<CookSessionRecord[]>(tx.objectStore(STORES.sessions).getAll());
+}
+
 export async function getSession(
   key: string,
 ): Promise<CookSessionRecord | undefined> {

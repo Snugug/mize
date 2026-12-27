@@ -15,6 +15,12 @@ import type {
 } from '$lib/types';
 
 export { sanitizeRecipe } from './validate-recipe';
+export {
+  filterLiveSessions,
+  isValidSessionKey,
+  sanitizeSession,
+  sanitizeSessionList,
+} from './validate-session';
 
 const MAX_SCALE = 20;
 const UUID_RE =

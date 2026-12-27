@@ -1,7 +1,8 @@
 /**
- * LWW archive merging (recipes, meals, images, global grocery list) and orphan image cleanup.
+ * LWW archive merging (recipes, meals, images, global grocery list, cook sessions) and orphan image cleanup.
  */
 import type {
+  CookSessionRecord,
   GroceryListRecord,
   ImageRecord,
   MealRecord,
@@ -17,26 +18,29 @@ export interface MergeInput {
   meals: MealRecord[];
   images: ImageRecord[];
   grocery?: GroceryListRecord;
+  sessions?: CookSessionRecord[];
 }
 
 /**
- * Non-destructively merge incoming recipes, meals, images, and grocery list using LWW timestamps.
+ * Non-destructively merge incoming recipes, meals, images, grocery list, and cook sessions using LWW timestamps.
  */
 export async function mergeArchive(input: MergeInput): Promise<MergeSummary> {
   const db = await connection();
   const tx = db.transaction(
-    [STORES.recipes, STORES.meals, STORES.images, STORES.grocery],
+    [STORES.recipes, STORES.meals, STORES.images, STORES.grocery, STORES.sessions],
     'readwrite',
   );
   const recipeStore = tx.objectStore(STORES.recipes);
   const mealStore = tx.objectStore(STORES.meals);
   const imageStore = tx.objectStore(STORES.images);
   const groceryStore = tx.objectStore(STORES.grocery);
+  const sessionStore = tx.objectStore(STORES.sessions);
 
   let recipesMerged = 0;
   let mealsMerged = 0;
   let imagesMerged = 0;
   let groceryMerged = false;
+  let sessionsMerged = 0;
 
   for (const incoming of input.recipes) {
     const existing = await result<RecipeRecord | undefined>(
@@ -90,8 +94,25 @@ export async function mergeArchive(input: MergeInput): Promise<MergeSummary> {
     }
   }
 
+  for (const incoming of input.sessions ?? []) {
+    if (incoming.updatedAt <= 0) continue;
+    const existing = await result<CookSessionRecord | undefined>(
+      sessionStore.get(incoming.key),
+    );
+    if (!existing || incoming.updatedAt > existing.updatedAt) {
+      sessionStore.put(incoming);
+      sessionsMerged += 1;
+    }
+  }
+
   await committed(tx);
-  return { recipesMerged, mealsMerged, imagesMerged, groceryMerged };
+  return {
+    recipesMerged,
+    mealsMerged,
+    imagesMerged,
+    groceryMerged,
+    sessionsMerged,
+  };
 }
 
 /**

@@ -6,6 +6,7 @@ import {
   allImageHashes,
   allMeals,
   allRecipes,
+  allSessions,
   deleteDraft,
   deleteMeal,
   deleteRecipe,
@@ -233,5 +234,40 @@ describe('native IndexedDB storage operations', () => {
       recipes: [],
       manualItems: [],
     });
+  });
+
+  it('lists all sessions and LWW-merges cook and meal prep sessions in mergeArchive', async () => {
+    const key =
+      'meal:aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa:11111111-1111-4111-8111-111111111111';
+    const local = {
+      key,
+      scale: 1,
+      checkedIngredientIds: ['ing-1'],
+      checkedGroupIds: ['g1:0'],
+      checkedShopKeys: [],
+      updatedAt: 2000,
+    };
+    await putSession(local);
+    expect(await allSessions()).toEqual([local]);
+
+    // Stale incoming session does not overwrite
+    const stale = await mergeArchive({
+      recipes: [],
+      meals: [],
+      images: [],
+      sessions: [{ ...local, checkedGroupIds: [], updatedAt: 1500 }],
+    });
+    expect(stale.sessionsMerged).toBe(0);
+    expect((await getSession(key))?.checkedGroupIds).toEqual(['g1:0']);
+
+    // Newer incoming session overwrites (including unchecking)
+    const newer = await mergeArchive({
+      recipes: [],
+      meals: [],
+      images: [],
+      sessions: [{ ...local, checkedGroupIds: [], updatedAt: 3000 }],
+    });
+    expect(newer.sessionsMerged).toBe(1);
+    expect((await getSession(key))?.checkedGroupIds).toEqual([]);
   });
 });

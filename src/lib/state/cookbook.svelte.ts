@@ -29,6 +29,7 @@ export const cookbook = $state<{
   grocery: GroceryListRecord;
   draftKeys: string[];
   imageUrls: Record<string, string>;
+  reloadVersion: number;
 }>({
   ready: false,
   recipes: [],
@@ -36,6 +37,7 @@ export const cookbook = $state<{
   grocery: structuredClone(EMPTY_GROCERY_LIST),
   draftKeys: [],
   imageUrls: {},
+  reloadVersion: 0,
 });
 
 const pendingImages = new Set<string>();
@@ -75,6 +77,7 @@ export function loadCookbook(): Promise<void> {
       );
       cookbook.draftKeys = draftKeys;
       cookbook.grocery = grocery ?? structuredClone(EMPTY_GROCERY_LIST);
+      cookbook.reloadVersion += 1;
       cookbook.ready = true;
 
       for (const r of recipes) {

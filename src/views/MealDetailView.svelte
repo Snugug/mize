@@ -50,14 +50,14 @@
   );
 
   const sessionLoadKey = $derived(
-    `${meal?.id ?? ''}|${[
+    `${meal?.id ?? ''}|${cookbook.reloadVersion}|${[
       ...resolvedItems.map((i) => i.entryKey),
       ...subPlan.batchTrackKeys,
     ].join(',')}`,
   );
 
   $effect(() => {
-    const [mId, idList] = sessionLoadKey.split('|');
+    const [mId, , idList] = sessionLoadKey.split('|');
     const keys = idList ? idList.split(',').filter(Boolean) : [];
     void sessions.load(mId, keys);
   });

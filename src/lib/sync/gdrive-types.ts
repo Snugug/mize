@@ -2,6 +2,7 @@
  * Shared types and typed error classes for serverless Google Drive (`drive.appdata`) sync.
  */
 import type {
+  CookSessionRecord,
   GroceryListRecord,
   MealRecord,
   MergeSummary,
@@ -56,6 +57,7 @@ export interface DriveCatalogPayload {
   recipes: RecipeRecord[];
   meals: MealRecord[];
   grocery?: GroceryListRecord;
+  sessions?: CookSessionRecord[];
 }
 
 export type DriveApiErrorKind =

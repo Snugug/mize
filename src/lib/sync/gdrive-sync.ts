@@ -9,6 +9,7 @@ import {
   hasLocalChangesForRemote,
   mergeRemoteCatalogs,
   parseDriveCatalog,
+  selectWinningRemoteRecipes,
   serializeDriveCatalog,
 } from './gdrive-catalog';
 import { isAbortError } from './gdrive-http';
@@ -62,6 +63,7 @@ function emptySummary(): MergeSummary {
     mealsMerged: 0,
     imagesMerged: 0,
     groceryMerged: false,
+    sessionsMerged: 0,
   };
 }
 
@@ -70,6 +72,7 @@ function addSummary(acc: MergeSummary, next: MergeSummary): void {
   acc.mealsMerged += next.mealsMerged;
   acc.imagesMerged += next.imagesMerged;
   acc.groceryMerged = Boolean(acc.groceryMerged || next.groceryMerged);
+  acc.sessionsMerged = (acc.sessionsMerged ?? 0) + (next.sessionsMerged ?? 0);
 }
 
 function checkAborted(signal?: AbortSignal): void {
@@ -164,18 +167,10 @@ export async function runDriveSyncCycle(
       db.allRecipes(true),
       db.allImageHashes(),
     ]);
-    const localRecipeMap = new Map(existingLocalRecipes.map((r) => [r.id, r]));
-    const winningRemoteRecipes = remoteMerged.recipes.filter((r) => {
-      if (r.deletedAt) return false;
-      const local = localRecipeMap.get(r.id);
-      if (!local || r.updatedAt > local.updatedAt) return true;
-      return (
-        r.updatedAt === local.updatedAt &&
-        !local.deletedAt &&
-        Boolean(r.imageHash) &&
-        local.imageHash === r.imageHash
-      );
-    });
+    const winningRemoteRecipes = selectWinningRemoteRecipes(
+      remoteMerged.recipes,
+      existingLocalRecipes,
+    );
     const { images: downloadedImages, incomplete: incompleteDownload } =
       await downloadMissingPhotos({
         token,
@@ -192,7 +187,8 @@ export async function runDriveSyncCycle(
       remoteMerged.recipes.length > 0 ||
       remoteMerged.meals.length > 0 ||
       downloadedImages.length > 0 ||
-      Boolean(remoteMerged.grocery);
+      Boolean(remoteMerged.grocery) ||
+      (remoteMerged.sessions?.length ?? 0) > 0;
     if (hasRemoteData) {
       checkAborted(signal);
       const merged = await db.mergeArchiveRemote({
@@ -200,18 +196,20 @@ export async function runDriveSyncCycle(
         meals: remoteMerged.meals,
         images: downloadedImages,
         grocery: remoteMerged.grocery,
+        sessions: remoteMerged.sessions,
       });
       addSummary(totalSummary, merged);
     }
 
     // Read post-merge local snapshot and upload missing local photos BEFORE updating cookbook.json
     checkAborted(signal);
-    const [localRecipes, localMeals, postImageHashes, localGrocery] =
+    const [localRecipes, localMeals, postImageHashes, localGrocery, localSessions] =
       await Promise.all([
         db.allRecipes(true),
         db.allMeals(true),
         db.allImageHashes(),
         db.getGroceryList(),
+        db.allSessions(),
       ]);
 
     const { incomplete: incompleteUpload } = await uploadMissingPhotos({
@@ -229,7 +227,12 @@ export async function runDriveSyncCycle(
       catalogFiles.length === 0 ||
       duplicateCatalogs.length > 0 ||
       hasLocalChangesForRemote(
-        { recipes: localRecipes, meals: localMeals, grocery: localGrocery },
+        {
+          recipes: localRecipes,
+          meals: localMeals,
+          grocery: localGrocery,
+          sessions: localSessions,
+        },
         remoteMerged,
       );
 
@@ -259,6 +262,7 @@ export async function runDriveSyncCycle(
         recipes: localRecipes,
         meals: localMeals,
         grocery: localGrocery,
+        sessions: localSessions,
       });
 
       finalFile = canonical
