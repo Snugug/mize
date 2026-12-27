@@ -21,14 +21,19 @@
 
   const { initialCode }: Props = $props();
 
-  // Snapshot deep-link ordering once so replacing /sync/:code with /sync never unmounts DeviceSyncSection
-  const startedFromDeepLink = untrack(() => Boolean(initialCode));
-  const deepLinkCode = untrack(() => initialCode);
+  // Latch deep-link ordering once entered so replacing /sync/:code with /sync never unmounts DeviceSyncSection
+  let startedFromDeepLink = $state(untrack(() => Boolean(initialCode)));
 
   let pageHeadingEl = $state<HTMLHeadingElement>();
   let deviceSectionRef = $state<ReturnType<typeof DeviceSyncSection>>();
 
   const hasFeatured = $derived(startedFromDeepLink || driveState.configured);
+
+  $effect(() => {
+    if (initialCode && !startedFromDeepLink) {
+      startedFromDeepLink = true;
+    }
+  });
 
   $effect(() => {
     if (
@@ -73,10 +78,7 @@
 
   <div class={['sync-grid', hasFeatured && 'has-featured']}>
     {#if startedFromDeepLink}
-      <DeviceSyncSection
-        bind:this={deviceSectionRef}
-        initialCode={deepLinkCode}
-      />
+      <DeviceSyncSection bind:this={deviceSectionRef} {initialCode} />
       {#if driveState.configured}
         <GoogleDriveSection />
       {/if}
@@ -85,7 +87,7 @@
       {#if driveState.configured}
         <GoogleDriveSection />
       {/if}
-      <DeviceSyncSection bind:this={deviceSectionRef} />
+      <DeviceSyncSection bind:this={deviceSectionRef} {initialCode} />
       <FileBackupSection />
     {/if}
   </div>
@@ -108,11 +110,6 @@
 
   .head h1 {
     font-size: clamp(1.8rem, 3.4vw, 2.5rem);
-  }
-
-  .head h1:focus-visible {
-    outline: var(--focus-ring);
-    outline-offset: var(--focus-offset);
   }
 
   .sync-grid {

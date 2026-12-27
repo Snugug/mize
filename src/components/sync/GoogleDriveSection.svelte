@@ -37,7 +37,11 @@
 
   $effect(() => {
     const current = driveState.status;
-    if (prevStatus === 'syncing' && current === 'connected') {
+    if (current === 'syncing' || current === 'disconnected') {
+      politeAnnouncement = '';
+    } else if (prevStatus !== 'reconnect_needed' && current === 'reconnect_needed') {
+      politeAnnouncement = 'Google Drive session expired. Reconnect to sync.';
+    } else if (prevStatus === 'syncing' && current === 'connected') {
       if (driveState.lastSummary) {
         politeAnnouncement = `Google Drive synced. ${formatMergeSummary(driveState.lastSummary)}.`;
       } else if (driveState.lastSyncWasManual) {
@@ -175,18 +179,23 @@
   <div class="drive-inner">
     <div class="drive-head">
       <h2 id="drive-heading">Google Drive</h2>
-      {#if driveState.linked}
-        <span class="drive-account tabular" title={driveState.email || undefined}>
-          {driveState.email}
-        </span>
-      {/if}
+      <span
+        class="drive-account tabular"
+        aria-hidden={!driveState.linked || undefined}
+        title={driveState.linked && driveState.email ? driveState.email : undefined}
+      >
+        {driveState.linked ? driveState.email : ''}
+      </span>
     </div>
 
     <div class="drive-actions">
       <button
         bind:this={primaryBtnEl}
         type="button"
-        class={['btn btn-primary', driveState.linked && 'drive-primary-linked']}
+        class={[
+          'btn btn-primary',
+          driveState.linked ? 'drive-primary-linked' : 'drive-primary-unlinked',
+        ]}
         aria-disabled={primaryDisabled ? 'true' : undefined}
         aria-label={primaryAriaLabel}
         onclick={handlePrimaryClick}
@@ -213,6 +222,11 @@
           aria-label="Syncing with Google Drive"
           value={hasPhotoProgress ? driveState.progress?.completed : undefined}
           max={hasPhotoProgress ? driveState.progress?.total : undefined}
+        ></progress>
+      {:else if driveState.status === 'connecting'}
+        <progress
+          class="progress-bar"
+          aria-label="Connecting to Google Drive"
         ></progress>
       {:else if statusText}
         <span class="sync-status-muted sync-status-text">

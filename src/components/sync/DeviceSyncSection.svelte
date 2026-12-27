@@ -5,25 +5,37 @@
   import { formatCode, formatCodeInput, normalizeCode } from '$lib/sync/code';
   import { formatMergeSummary } from '$lib/sync/format-summary';
   import { renderQrSvg } from '$lib/sync/qr';
-  import { connect, host, stop, syncState } from '$lib/sync/session.svelte';
+  import {
+    connect,
+    host,
+    stop,
+    syncState,
+    type SyncPhase,
+  } from '$lib/sync/session.svelte';
   import { suppressPointerFocusIfNeeded } from '$lib/ui/focus-modality';
   import Icon from '$components/ui/Icon.svelte';
 
   interface Props {
     initialCode?: string;
-    onSessionEnd?: () => void;
   }
 
-  const { initialCode, onSessionEnd }: Props = $props();
+  const { initialCode }: Props = $props();
 
+  let sectionEl = $state<HTMLElement>();
   let headingEl = $state<HTMLHeadingElement>();
   let pairBtnEl = $state<HTMLButtonElement>();
+  let codeInputEl = $state<HTMLInputElement>();
   let cancelBtnEl = $state<HTMLButtonElement>();
+  let retryBtnEl = $state<HTMLButtonElement>();
+  let viewRecipesEl = $state<HTMLAnchorElement>();
+
   let peerCode = $state('');
   let offline = $state(typeof navigator !== 'undefined' && !navigator.onLine);
   let lastMode = $state<'host' | 'connect'>('host');
-  let lastCode = $state('');
+  let politeStatus = $state('');
   let deepLinkActive = false;
+  let lastHandledCode = '';
+  let prevPhase: SyncPhase = syncState.phase;
 
   export function focusHeading(): void {
     if (!headingEl) return;
@@ -31,10 +43,15 @@
     suppressPointerFocusIfNeeded(headingEl);
   }
 
+  function focusSafely(el: HTMLElement | undefined): void {
+    if (!el) return;
+    el.focus();
+    suppressPointerFocusIfNeeded(el);
+  }
+
   function clearDeepLinkUrl(): void {
     if (!deepLinkActive) return;
     deepLinkActive = false;
-    onSessionEnd?.();
     navigate('/sync', { replace: true });
   }
 
@@ -52,17 +69,6 @@
     };
     window.addEventListener('online', onOnline);
     window.addEventListener('offline', onOffline);
-
-    if (initialCode) {
-      deepLinkActive = true;
-      peerCode = formatCode(initialCode);
-      lastMode = 'connect';
-      lastCode = initialCode;
-      if (!offline) {
-        void connect(initialCode, handleSynced);
-      }
-    }
-
     return () => {
       window.removeEventListener('online', onOnline);
       window.removeEventListener('offline', onOffline);
@@ -71,6 +77,64 @@
 
   onDestroy(() => {
     stop();
+  });
+
+  $effect(() => {
+    const incoming = initialCode?.trim() ?? '';
+    if (!incoming || incoming === lastHandledCode) return;
+    lastHandledCode = incoming;
+    deepLinkActive = true;
+    peerCode = formatCode(incoming);
+    lastMode = 'connect';
+    if (!offline) {
+      void connect(incoming, handleSynced);
+    }
+  });
+
+  $effect(() => {
+    const phase = syncState.phase;
+    if (phase === prevPhase) return;
+    const wasFocusedInside = Boolean(
+      sectionEl &&
+        (sectionEl.contains(document.activeElement) ||
+          document.activeElement === document.body),
+    );
+    const prev = prevPhase;
+    prevPhase = phase;
+
+    if (phase === 'waiting') politeStatus = 'Pairing code ready.';
+    else if (phase === 'finding') politeStatus = 'Looking for device.';
+    else if (phase === 'connecting') politeStatus = 'Connecting to device.';
+    else if (phase === 'syncing') politeStatus = 'Syncing cookbook.';
+    else if (phase === 'done') {
+      politeStatus = syncState.summary
+        ? `Device sync complete. ${formatMergeSummary(syncState.summary)}.`
+        : 'Device sync complete.';
+    } else if (phase === 'idle') {
+      politeStatus = '';
+    }
+
+    if (phase === 'failed' && deepLinkActive) {
+      clearDeepLinkUrl();
+    }
+
+    if (wasFocusedInside && prev !== 'idle') {
+      void tick().then(() => {
+        if (phase === 'done') focusSafely(viewRecipesEl ?? headingEl);
+        else if (phase === 'failed') {
+          focusSafely(lastMode === 'connect' ? codeInputEl : retryBtnEl);
+        } else if (
+          phase === 'waiting' ||
+          phase === 'finding' ||
+          phase === 'connecting' ||
+          phase === 'syncing'
+        ) {
+          focusSafely(cancelBtnEl);
+        } else {
+          focusSafely(pairBtnEl);
+        }
+      });
+    }
   });
 
   const shareLink = $derived(
@@ -106,63 +170,41 @@
   async function startHost(): Promise<void> {
     if (offline) return;
     lastMode = 'host';
-    lastCode = '';
     void host(handleSynced);
     await tick();
-    if (cancelBtnEl) {
-      cancelBtnEl.focus();
-      suppressPointerFocusIfNeeded(cancelBtnEl);
-    }
+    focusSafely(cancelBtnEl);
   }
 
   async function handleConnect(e: SubmitEvent): Promise<void> {
     e.preventDefault();
     if (offline || normalizeCode(peerCode).length < 4) return;
     lastMode = 'connect';
-    lastCode = peerCode;
     void connect(peerCode, handleSynced);
     await tick();
-    if (cancelBtnEl) {
-      cancelBtnEl.focus();
-      suppressPointerFocusIfNeeded(cancelBtnEl);
-    }
+    focusSafely(cancelBtnEl);
   }
 
   async function handleCancel(): Promise<void> {
     stop();
     clearDeepLinkUrl();
     await tick();
-    if (pairBtnEl) {
-      pairBtnEl.focus();
-      suppressPointerFocusIfNeeded(pairBtnEl);
-    }
+    focusSafely(pairBtnEl);
   }
 
-  async function handleRetry(): Promise<void> {
+  async function handleRetryHost(): Promise<void> {
     if (offline) return;
-    if (lastMode === 'connect' && normalizeCode(peerCode || lastCode).length >= 4) {
-      const target = peerCode || lastCode;
-      lastCode = target;
-      void connect(target, handleSynced);
-    } else {
-      lastMode = 'host';
-      void host(handleSynced);
-    }
+    lastMode = 'host';
+    void host(handleSynced);
     await tick();
-    if (cancelBtnEl) {
-      cancelBtnEl.focus();
-      suppressPointerFocusIfNeeded(cancelBtnEl);
-    }
+    focusSafely(cancelBtnEl);
   }
-
-  $effect(() => {
-    if (syncState.phase === 'failed' && deepLinkActive) {
-      clearDeepLinkUrl();
-    }
-  });
 </script>
 
-<section class="sync-card device-card" aria-labelledby="device-sync-heading">
+<section
+  bind:this={sectionEl}
+  class="sync-card device-card"
+  aria-labelledby="device-sync-heading"
+>
   <h2 id="device-sync-heading" bind:this={headingEl} tabindex="-1">
     Device Sync
   </h2>
@@ -183,6 +225,7 @@
       <form class="connect-form" onsubmit={handleConnect}>
         <label class="sr-only" for="sync-code-input">Other device code</label>
         <input
+          bind:this={codeInputEl}
           id="sync-code-input"
           type="text"
           class="field code-input"
@@ -204,42 +247,29 @@
         </button>
       </form>
     </div>
-  {:else if syncState.phase === 'waiting'}
-    <div class="pair-box">
-      <div class="code-display">
-        <span
-          class="code-text tabular"
-          aria-label={`Pairing code ${formatCode(syncState.code)}`}
-        >
-          {formatCode(syncState.code)}
-        </span>
-        {#if qrSvg}
-          <div class="qr">{@html qrSvg}</div>
-        {/if}
-      </div>
-      <div class="device-actions">
-        <button
-          bind:this={cancelBtnEl}
-          type="button"
-          class="btn btn-sm"
-          onclick={handleCancel}
-        >
-          Cancel
-        </button>
-      </div>
-    </div>
   {:else if isActive}
-    <div class="active-box">
-      <progress class="progress-bar" aria-label="Syncing with device"></progress>
-      <p class="sync-status-muted">
-        {#if syncState.phase === 'finding'}
-          Looking for device…
-        {:else if syncState.phase === 'connecting'}
-          Connecting…
-        {:else}
-          Syncing cookbook…
-        {/if}
-      </p>
+    <div class="pair-box">
+      {#if syncState.phase === 'waiting'}
+        <div class="code-display">
+          <p class="code-text tabular">
+            <span class="sr-only">Pairing code </span>{formatCode(syncState.code)}
+          </p>
+          {#if qrSvg}
+            <div class="qr">{@html qrSvg}</div>
+          {/if}
+        </div>
+      {:else}
+        <progress class="progress-bar" aria-label="Syncing with device"></progress>
+        <p class="sync-status-muted">
+          {#if syncState.phase === 'finding'}
+            Looking for device…
+          {:else if syncState.phase === 'connecting'}
+            Connecting…
+          {:else}
+            Syncing cookbook…
+          {/if}
+        </p>
+      {/if}
       <div class="device-actions">
         <button
           bind:this={cancelBtnEl}
@@ -260,11 +290,33 @@
         </p>
       {/if}
       <div class="device-actions">
-        <a href={href('/')} class="btn btn-sm btn-primary">View Recipes</a>
+        <a
+          bind:this={viewRecipesEl}
+          href={href('/')}
+          class="btn btn-sm btn-primary"
+        >
+          View Recipes
+        </a>
         <button type="button" class="btn btn-sm" onclick={handleCancel}>
           Sync Again
         </button>
       </div>
+    </div>
+  {:else if syncState.phase === 'failed'}
+    <div class="device-actions">
+      <button
+        bind:this={retryBtnEl}
+        type="button"
+        class="btn btn-sm btn-primary"
+        aria-label="Retry device sync"
+        disabled={offline}
+        onclick={handleRetryHost}
+      >
+        Retry
+      </button>
+      <button type="button" class="btn btn-sm" onclick={handleCancel}>
+        Cancel
+      </button>
     </div>
   {/if}
 
@@ -277,20 +329,7 @@
     </p>
   </div>
 
-  {#if syncState.phase === 'failed'}
-    <div class="device-actions">
-      <button
-        type="button"
-        class="btn btn-sm btn-primary"
-        aria-label="Retry device sync"
-        disabled={offline}
-        onclick={handleRetry}
-      >
-        Retry
-      </button>
-      <button type="button" class="btn btn-sm" onclick={handleCancel}>
-        Cancel
-      </button>
-    </div>
-  {/if}
+  <p class="sr-only" aria-live="polite" aria-atomic="true">
+    {politeStatus}
+  </p>
 </section>

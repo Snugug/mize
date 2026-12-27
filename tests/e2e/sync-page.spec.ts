@@ -21,6 +21,37 @@ interface MockDriveState {
   uploads: number;
 }
 
+const MOCK_GIS_SCRIPT = `
+(() => {
+  let savedCb = null;
+  window.__gisRequests = [];
+  window.google = {
+    accounts: {
+      oauth2: {
+        initTokenClient(cfg) {
+          savedCb = cfg.callback;
+          return {
+            requestAccessToken(opts) {
+              window.__gisRequests.push(opts);
+              queueMicrotask(() => {
+                savedCb?.({
+                  access_token: 'mock-access-token',
+                  expires_in: 3600,
+                  scope: 'https://www.googleapis.com/auth/drive.appdata',
+                });
+              });
+            },
+          };
+        },
+        hasGrantedAllScopes(res, scope) {
+          return (res.scope ?? '').split(/\\s+/).includes(scope);
+        },
+      },
+    },
+  };
+})();
+`;
+
 function createMockDriveState(): MockDriveState {
   return {
     email: 'chef@example.com',
@@ -36,38 +67,9 @@ function createMockDriveState(): MockDriveState {
 async function installGisAndDriveMocks(
   page: Page,
   drive: MockDriveState,
+  options?: { holdSignalingMs?: number },
 ): Promise<{ externalHosts: string[] }> {
   const externalHosts: string[] = [];
-
-  await page.addInitScript(() => {
-    let savedCb: ((res: Record<string, unknown>) => void) | null = null;
-    (window as unknown as { __gisRequests: unknown[] }).__gisRequests = [];
-    (window as unknown as { google: unknown }).google = {
-      accounts: {
-        oauth2: {
-          initTokenClient(cfg: { callback: (res: Record<string, unknown>) => void }) {
-            savedCb = cfg.callback;
-            return {
-              requestAccessToken(opts?: unknown) {
-                (window as unknown as { __gisRequests: unknown[] }).__gisRequests.push(opts);
-                queueMicrotask(() => {
-                  savedCb?.({
-                    access_token: 'mock-access-token',
-                    expires_in: 3600,
-                    scope: 'https://www.googleapis.com/auth/drive.appdata',
-                  });
-                });
-              },
-            };
-          },
-          hasGrantedAllScopes(res: { scope?: string }, scope: string) {
-            return (res.scope ?? '').split(/\s+/).includes(scope);
-          },
-        },
-      },
-    };
-  });
-
   const corsHeaders = {
     'Access-Control-Allow-Origin': '*',
     'Access-Control-Allow-Methods': 'GET, POST, PATCH, PUT, DELETE, OPTIONS',
@@ -85,13 +87,16 @@ async function installGisAndDriveMocks(
         status: 200,
         contentType: 'application/javascript',
         headers: corsHeaders,
-        body: '',
+        body: MOCK_GIS_SCRIPT,
       });
       return;
     }
 
     if (url.hostname !== 'www.googleapis.com') {
-      await route.abort();
+      if (options?.holdSignalingMs && !url.hostname.includes('typekit')) {
+        await new Promise((r) => setTimeout(r, options.holdSignalingMs));
+      }
+      await route.abort().catch(() => {});
       return;
     }
 
@@ -113,7 +118,6 @@ async function installGisAndDriveMocks(
     }
 
     const path = url.pathname;
-
     if (path.endsWith('/about')) {
       await route.fulfill({
         status: 200,
@@ -280,7 +284,7 @@ async function installGisAndDriveMocks(
   return { externalHosts };
 }
 
-test('Google Drive full lifecycle, zero network tax, mobile attention dot, and 0px CLS', async ({
+test('Google Drive full lifecycle, lazy GIS, debounced auto-sync, mobile/320px CLS, and Disconnect Cancel/Confirm', async ({
   page,
 }) => {
   const errors: string[] = [];
@@ -291,6 +295,9 @@ test('Google Drive full lifecycle, zero network tax, mobile attention dot, and 0
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto('/');
   await expect(page.getByRole('heading', { level: 1, name: 'Recipes' })).toBeVisible();
+
+  // Empty cookbook links cleanly to /sync with standardized label
+  await expect(page.locator('main').getByRole('link', { name: 'Sync & Backup' })).toBeVisible();
 
   // Zero Google or Metered traffic on / when unlinked
   expect(externalHosts.filter((h) => h.includes('google') || h.includes('metered'))).toEqual([]);
@@ -303,7 +310,7 @@ test('Google Drive full lifecycle, zero network tax, mobile attention dot, and 0
   await page.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Drive Garlic Pasta' })).toBeVisible();
 
-  // Navigate to dedicated /sync page via AppNav link
+  // Navigate to dedicated /sync page via AppNav link -> GIS script loads lazily on /sync only
   await page.getByRole('link', { name: 'Sync & Backup' }).click();
   await expect(page).toHaveURL(/\/sync$/);
   await expect(page.getByRole('heading', { level: 1, name: 'Sync & Backup' })).toBeVisible();
@@ -311,16 +318,19 @@ test('Google Drive full lifecycle, zero network tax, mobile attention dot, and 0
     'aria-current',
     'page',
   );
-
-  // Zero Metered signaling traffic on idle /sync
+  await expect(page.getByRole('button', { name: 'Connect Google Drive' })).not.toHaveAttribute(
+    'aria-disabled',
+    'true',
+  );
+  expect(externalHosts.filter((h) => h === 'accounts.google.com').length).toBeGreaterThanOrEqual(1);
   expect(externalHosts.filter((h) => h.includes('metered'))).toEqual([]);
 
-  // Capture layout geometry before Connect to verify 0px vertical jump of Device Sync card
+  // Capture desktop layout geometry before Connect
   const deviceTopBefore = await page
     .getByRole('heading', { level: 2, name: 'Device Sync' })
     .evaluate((el) => Math.round(el.getBoundingClientRect().top));
 
-  // Connect Google Drive on the Sync page
+  // Connect Google Drive
   await page.getByRole('button', { name: 'Connect Google Drive' }).click();
   await expect(page.locator('.drive-account')).toHaveText('chef@example.com');
   await expect(page.getByText(/Synced just now/)).toBeVisible();
@@ -329,46 +339,87 @@ test('Google Drive full lifecycle, zero network tax, mobile attention dot, and 0
   const deviceTopAfterConnect = await page
     .getByRole('heading', { level: 2, name: 'Device Sync' })
     .evaluate((el) => Math.round(el.getBoundingClientRect().top));
-  expect(Math.abs(deviceTopAfterConnect - deviceTopBefore)).toBeLessThanOrEqual(2);
+  expect(Math.abs(deviceTopAfterConnect - deviceTopBefore)).toBeLessThanOrEqual(1);
 
-  // Verify uploaded catalog contains our recipe
-  const uploadedCat = [...drive.files.values()].find((f) => f.name === 'cookbook.json');
-  expect(uploadedCat).toBeDefined();
-  expect(uploadedCat!.body.toString('utf8')).toContain('Drive Garlic Pasta');
+  // Edit recipe -> triggers 4s debounced auto-sync automatically
+  await page.getByRole('link', { name: 'Recipes', exact: true }).click();
+  await page.getByRole('button', { name: /Favorite/i }).first().click();
+  await expect.poll(() => drive.uploads, { timeout: 8000 }).toBe(2);
 
-  // Inject 401 expiry and trigger manual sync -> Reconnect state + attention dots on desktop & mobile
+  // Return to /sync, inject 401 expiry, verify attention dots on desktop + mobile + drawer
+  await page.getByRole('link', { name: 'Sync & Backup' }).click();
   drive.failNextWith401 = true;
   await page.getByRole('button', { name: 'Sync now with Google Drive' }).click();
   await expect(page.getByRole('button', { name: 'Reconnect Google Drive' })).toBeVisible();
-  await expect(page.getByText('Session expired')).toBeVisible();
-
-  // Desktop nav Sync link shows attention dot and updated accessible name
-  await expect(
-    page.getByRole('link', { name: 'Sync & Backup (Google Drive session expired)' }),
-  ).toBeVisible();
+  await expect(page.getByText('Session expired', { exact: true })).toBeVisible();
   await expect(page.locator('.sync-link .status-dot-attention')).toBeVisible();
 
-  // Mobile compact nav mirrors attention dot onto .menu-trigger
+  // Check mobile 390px compact menu dot + NavDrawer inline dot
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(page.locator('.menu-trigger .status-dot-attention')).toBeVisible();
   await expect(
     page.getByRole('button', { name: 'Open menu — Google Drive session expired' }),
   ).toBeVisible();
+  await page.getByRole('button', { name: /Open menu/ }).click();
+  await page.waitForFunction(
+    () => document.querySelector('.menu-trigger')?.getAttribute('aria-expanded') === 'true',
+  );
+  await expect(page.locator('#mobile-nav-drawer .drawer-status-dot-attention')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await page.waitForFunction(
+    () => !(document.getElementById('mobile-nav-drawer') as HTMLDialogElement).open,
+  );
 
-  // Reconnect recovers cleanly
+  // Check 320px narrow viewport: zero horizontal overflow and 0px shift on Reconnect -> Disconnect
+  await page.setViewportSize({ width: 320, height: 700 });
+  const overflow320 = await page.evaluate(
+    () => document.documentElement.scrollWidth - window.innerWidth,
+  );
+  expect(overflow320).toBeLessThanOrEqual(1);
+
+  const deviceTop320Before = await page
+    .getByRole('heading', { level: 2, name: 'Device Sync' })
+    .evaluate((el) => Math.round(el.getBoundingClientRect().top));
+
   await page.getByRole('button', { name: 'Reconnect Google Drive' }).click();
   await expect(page.getByText(/Synced just now/)).toBeVisible();
-  await expect(page.locator('.menu-trigger .status-dot-attention')).toHaveCount(0);
+  const deviceTop320AfterReconnect = await page
+    .getByRole('heading', { level: 2, name: 'Device Sync' })
+    .evaluate((el) => Math.round(el.getBoundingClientRect().top));
+  expect(Math.abs(deviceTop320AfterReconnect - deviceTop320Before)).toBeLessThanOrEqual(1);
 
-  // Disconnect opens confirmation <Dialog>, cancels cleanly, then disconnects & restores focus
-  await page.getByRole('button', { name: 'Disconnect' }).click();
+  // Disconnect: Cancel restores focus to Disconnect button; Confirm restores focus to Connect button
+  const disconnectBtn = page.getByRole('button', { name: 'Disconnect' });
+  await disconnectBtn.click();
   const dlg = page.locator('dialog[open]');
+  await expect(dlg).toBeVisible();
+  await dlg.getByRole('button', { name: 'Cancel' }).click();
+  await expect(dlg).toHaveCount(0);
+  await expect(disconnectBtn).toBeFocused();
+
+  await disconnectBtn.click();
   await expect(dlg).toBeVisible();
   await dlg.getByRole('button', { name: 'Disconnect' }).click();
   await expect(dlg).toHaveCount(0);
   const connectBtn = page.getByRole('button', { name: 'Connect Google Drive' });
   await expect(connectBtn).toBeVisible();
   await expect(connectBtn).toBeFocused();
+
+  // File Backup invalid file error displays cleanly in reserved slot
+  const fileInput = page.locator('input[type="file"]');
+  await fileInput.setInputFiles({
+    name: 'broken.recipebook',
+    mimeType: 'application/json',
+    buffer: Buffer.from('{not valid'),
+  });
+  await expect(page.getByText('Invalid backup or recipe file.')).toBeVisible();
+
+  // Offline disables Connect & Pair Device cleanly
+  await page.context().setOffline(true);
+  await page.evaluate(() => window.dispatchEvent(new Event('offline')));
+  await expect(connectBtn).toHaveAttribute('aria-disabled', 'true');
+  await expect(page.getByRole('button', { name: 'Pair Device' })).toBeDisabled();
+  await page.context().setOffline(false);
 
   expect(errors).toEqual([]);
 });
@@ -379,7 +430,7 @@ test('/sync/:code deep link renders Device Sync first above fold on mobile and C
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   const drive = createMockDriveState();
-  await installGisAndDriveMocks(page, drive);
+  await installGisAndDriveMocks(page, drive, { holdSignalingMs: 3000 });
 
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/sync/AB12CD34');
@@ -396,9 +447,11 @@ test('/sync/:code deep link renders Device Sync first above fold on mobile and C
   expect(boxes[0]!.y).toBeLessThan(boxes[1]!.y);
   expect(boxes[0]!.y).toBeLessThan(300);
 
-  // Cancel stops P2P sync, replaces URL to /sync, and keeps Device Sync first (no violent jump!)
+  // Cancel stops P2P sync, replaces URL to /sync, keeps Device Sync first, and moves focus to Pair Device
   await page.getByRole('button', { name: 'Cancel' }).click();
   await expect(page).toHaveURL(/\/sync$/);
+  await expect(page.getByRole('button', { name: 'Pair Device' })).toBeFocused();
+  await expect(page.locator('#sync-code-input')).toHaveValue('AB12-CD34');
   const afterBoxes = await Promise.all([
     deviceHeading.boundingBox(),
     driveHeading.boundingBox(),

@@ -168,13 +168,14 @@ export function createDriveApiClient(options?: {
         });
       }
 
+      const safeMime = input.mimeType.replace(/[\r\n]/g, '').trim() || 'application/octet-stream';
       const boundary = `mize_${crypto.randomUUID().replace(/-/g, '')}`;
       const prefix =
         `--${boundary}\r\n` +
         `Content-Type: application/json; charset=UTF-8\r\n\r\n` +
         `${JSON.stringify(metadata)}\r\n` +
         `--${boundary}\r\n` +
-        `Content-Type: ${input.mimeType}\r\n\r\n`;
+        `Content-Type: ${safeMime}\r\n\r\n`;
       const multipartBody = new Blob([prefix, blob, `\r\n--${boundary}--\r\n`]);
       const url = `${DRIVE_UPLOAD_BASE}/files?uploadType=multipart&fields=${encodeURIComponent(FILE_FIELDS)}`;
       const res = await request(

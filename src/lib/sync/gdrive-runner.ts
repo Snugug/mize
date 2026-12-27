@@ -61,19 +61,21 @@ export async function executeDriveSync(
   const { background, force } = options;
   if (background && hooks.isQuotaPaused()) return;
 
+  const startEpoch = hooks.getEpoch();
   let token = hooks.getToken();
   if (!isFresh(token)) {
     token = await readCachedToken();
+    if (hooks.getEpoch() !== startEpoch) return;
     hooks.setToken(token);
   }
   if (!isFresh(token) || !token) {
     hooks.setToken(null);
     await clearCachedToken();
+    if (hooks.getEpoch() !== startEpoch) return;
     hooks.patchState({ status: 'reconnect_needed', progress: null });
     return;
   }
 
-  const startEpoch = hooks.getEpoch();
   await withDriveSyncLock(background, async () => {
     const freshMeta = readDriveMeta();
     const activeToken = hooks.getToken();
@@ -154,6 +156,7 @@ export async function executeDriveSync(
       if (formatted.kind === 'auth_expired') {
         hooks.setToken(null);
         await clearCachedToken();
+        if (hooks.getEpoch() !== startEpoch) return;
         hooks.patchState({ status: 'reconnect_needed', error: '' });
       } else {
         if (formatted.kind === 'quota_exceeded') hooks.setQuotaPaused(true);
@@ -212,7 +215,9 @@ export async function applyDriveBroadcast(
       hooks.patchState({
         linked: true,
         email: meta.email ?? '',
-        status: 'connected',
+        lastSyncedAt: meta.lastSyncedAt ?? null,
+        hasPendingChanges: meta.localDirty,
+        ...(hooks.getStatus() !== 'syncing' ? { status: 'connected' } : {}),
         error: '',
       });
     }

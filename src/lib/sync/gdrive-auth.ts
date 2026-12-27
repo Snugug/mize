@@ -164,24 +164,6 @@ function loadGisScript(timeoutMs: number): Promise<void> {
     }
 
     let settled = false;
-    const finish = (err?: DriveAuthError): void => {
-      if (settled) return;
-      settled = true;
-      clearTimeout(timer);
-      if (err) {
-        loadPromise = null;
-        reject(err);
-      } else {
-        resolve();
-      }
-    };
-
-    const timer = setTimeout(() => {
-      finish(
-        new DriveAuthError('gis_load_failed', 'Timed out loading Google sign-in'),
-      );
-    }, timeoutMs);
-
     const existing = document.querySelector<HTMLScriptElement>(
       `script[src="${GIS_SCRIPT_URL}"]`,
     );
@@ -197,11 +179,31 @@ function loadGisScript(timeoutMs: number): Promise<void> {
       }
     };
     const onError = (): void => {
-      script.remove();
       finish(
         new DriveAuthError('gis_load_failed', 'Could not load Google sign-in'),
       );
     };
+
+    const finish = (err?: DriveAuthError): void => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      script.removeEventListener('load', onLoad);
+      script.removeEventListener('error', onError);
+      if (err) {
+        script.remove();
+        loadPromise = null;
+        reject(err);
+      } else {
+        resolve();
+      }
+    };
+
+    const timer = setTimeout(() => {
+      finish(
+        new DriveAuthError('gis_load_failed', 'Timed out loading Google sign-in'),
+      );
+    }, timeoutMs);
 
     script.addEventListener('load', onLoad, { once: true });
     script.addEventListener('error', onError, { once: true });

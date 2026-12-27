@@ -1,24 +1,23 @@
 <script lang="ts">
-  import { tick } from 'svelte';
   import { loadCookbook } from '$lib/state/cookbook.svelte';
   import { href } from '$lib/state/router.svelte';
   import { formatMergeSummary } from '$lib/sync/format-summary';
   import { exportRecipeBook, importRecipeBook } from '$lib/sync/session.svelte';
-  import { suppressPointerFocusIfNeeded } from '$lib/ui/focus-modality';
   import Icon from '$components/ui/Icon.svelte';
 
-  let fileInputEl = $state<HTMLInputElement>();
   let exporting = $state(false);
   let importing = $state(false);
   let backupError = $state('');
   let importSummary = $state('');
 
   const busy = $derived(exporting || importing);
+  const visibleSummary = $derived(backupError ? '' : importSummary);
 
   async function handleExport(): Promise<void> {
     if (busy) return;
     exporting = true;
     backupError = '';
+    importSummary = '';
     try {
       await exportRecipeBook();
     } catch {
@@ -26,6 +25,10 @@
     } finally {
       exporting = false;
     }
+  }
+
+  function handleImportClick(e: MouseEvent): void {
+    if (busy) e.preventDefault();
   }
 
   async function handleImport(e: Event): Promise<void> {
@@ -40,20 +43,19 @@
       await loadCookbook();
       importSummary = `Imported ${formatMergeSummary(summary)}.`;
     } catch {
-      backupError = 'Invalid .recipebook file.';
+      backupError = 'Invalid backup or recipe file.';
     } finally {
       importing = false;
       input.value = '';
-      await tick();
-      if (document.activeElement === document.body && fileInputEl) {
-        fileInputEl.focus();
-        suppressPointerFocusIfNeeded(fileInputEl);
-      }
     }
   }
 </script>
 
-<section class="sync-card backup-card" aria-labelledby="file-backup-heading">
+<section
+  class="sync-card backup-card"
+  aria-labelledby="file-backup-heading"
+  aria-busy={busy || undefined}
+>
   <h2 id="file-backup-heading">File Backup</h2>
 
   <div class="backup-actions">
@@ -69,30 +71,35 @@
       <span>Export</span>
     </button>
 
-    <label class="btn" title="Import .recipebook">
+    <label class="btn" title="Import .recipebook or .mizerecipe">
       <Icon name="upload" size={16} />
       <span>Import</span>
       <input
-        bind:this={fileInputEl}
         type="file"
         accept=".recipebook,.mizerecipe,application/json"
         aria-label="Import .recipebook or .mizerecipe"
+        aria-disabled={busy ? 'true' : undefined}
         class="sr-only"
-        disabled={busy}
+        onclick={handleImportClick}
         onchange={handleImport}
       />
     </label>
   </div>
 
   <div class="backup-footer">
-    <div class="sync-feedback-slot">
-      <p class="sync-status-err" role="alert">{backupError}</p>
-      <p class="sync-status-ok tabular" aria-live="polite" aria-atomic="true">
-        {importSummary}
+    <div class="sync-feedback-slot backup-feedback">
+      <p class="sync-status-err sync-status-text" role="alert">{backupError}</p>
+      <p
+        class="sync-status-ok sync-status-text tabular"
+        title={visibleSummary || undefined}
+        aria-live="polite"
+        aria-atomic="true"
+      >
+        {visibleSummary}
       </p>
     </div>
 
-    {#if importSummary}
+    {#if visibleSummary}
       <a href={href('/')} class="btn btn-sm">View Recipes</a>
     {/if}
   </div>
@@ -110,7 +117,13 @@
     align-items: center;
     justify-content: space-between;
     gap: var(--space-2);
-    min-block-size: 2.25rem;
+    min-block-size: 2.75rem;
+    flex-wrap: nowrap;
+  }
+
+  .backup-feedback {
+    flex: 1 1 0;
+    min-inline-size: 0;
   }
 
   @container (inline-size < 14rem) {

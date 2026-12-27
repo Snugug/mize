@@ -8,7 +8,7 @@ import { DriveApiError, DriveAuthError } from './gdrive-types';
 const LOCK_NAME = 'mize-gdrive-sync';
 
 let inTabTail: Promise<void> = Promise.resolve();
-let inTabBusy = false;
+let inTabPending = 0;
 
 export async function withDriveSyncLock<T>(
   ifAvailable: boolean,
@@ -35,23 +35,23 @@ export async function withDriveSyncLock<T>(
     return result;
   }
 
-  if (ifAvailable && inTabBusy) {
+  if (ifAvailable && inTabPending > 0) {
     return { ran: false };
   }
 
+  inTabPending += 1;
   const previous = inTabTail;
   let release!: () => void;
   inTabTail = new Promise<void>((resolve) => {
     release = resolve;
   });
 
-  await previous;
-  inTabBusy = true;
   try {
+    await previous;
     const value = await fn();
     return { ran: true, value };
   } finally {
-    inTabBusy = false;
+    inTabPending -= 1;
     release();
   }
 }

@@ -178,7 +178,7 @@ export function hasLocalChangesForRemote(
   for (const r of local.recipes) {
     const rem = remoteRecipes.get(r.id);
     if (!rem || r.updatedAt > rem.updatedAt) return true;
-    if (r.updatedAt === rem.updatedAt && Boolean(r.deletedAt) !== Boolean(rem.deletedAt)) {
+    if (r.updatedAt === rem.updatedAt && Boolean(r.deletedAt) && !rem.deletedAt) {
       return true;
     }
   }
@@ -187,7 +187,7 @@ export function hasLocalChangesForRemote(
   for (const m of local.meals) {
     const rem = remoteMeals.get(m.id);
     if (!rem || m.updatedAt > rem.updatedAt) return true;
-    if (m.updatedAt === rem.updatedAt && Boolean(m.deletedAt) !== Boolean(rem.deletedAt)) {
+    if (m.updatedAt === rem.updatedAt && Boolean(m.deletedAt) && !rem.deletedAt) {
       return true;
     }
   }

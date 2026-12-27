@@ -347,4 +347,87 @@ describe('gdrive-session store & auto-sync scheduler', () => {
     expect(driveState.status).toBe('disconnected');
     peer.close();
   });
+
+  it('keeps mid-sync edits dirty, schedules follow-up sync, and handles visibility/online/token_updated', async () => {
+    secrets.set(
+      'gdrive-token',
+      JSON.stringify({ accessToken: 'tok-1', expiresAt: Date.now() + 3_600_000 }),
+    );
+    writeDriveMeta({
+      linked: true,
+      email: 'alice@example.com',
+      localDirty: true,
+      mutationSeq: 1,
+      pendingPhotoSync: false,
+    });
+
+    let resolveFirst!: (v: unknown) => void;
+    mockRunSync
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            resolveFirst = resolve;
+          }),
+      )
+      .mockResolvedValue({
+        cookbookFileId: 'f-1',
+        lastSyncedRevisionId: 'rev-2',
+        pendingPhotoSync: false,
+        incompleteUpload: false,
+        summary: { recipesMerged: 0, mealsMerged: 0, imagesMerged: 0 },
+        pushed: true,
+      });
+
+    cleanup = initDriveSync();
+    await vi.advanceTimersByTimeAsync(10);
+    expect(driveState.status).toBe('syncing');
+
+    // Mutate mid-sync -> bumps mutationSeq while first sync is in flight
+    for (const cb of mutationListeners) cb();
+
+    resolveFirst({
+      cookbookFileId: 'f-1',
+      lastSyncedRevisionId: 'rev-1',
+      pendingPhotoSync: false,
+      incompleteUpload: false,
+      summary: { recipesMerged: 0, mealsMerged: 0, imagesMerged: 0 },
+      pushed: true,
+    });
+    await vi.advanceTimersByTimeAsync(10);
+    // Still dirty because mutation occurred mid-sync
+    expect(readDriveMeta()?.localDirty).toBe(true);
+
+    // 4s follow-up debounce runs second sync and clears dirty
+    await vi.advanceTimersByTimeAsync(4100);
+    expect(mockRunSync).toHaveBeenCalledTimes(2);
+    expect(readDriveMeta()?.localDirty).toBe(false);
+
+    // Offline -> online resumes dirty sync
+    window.dispatchEvent(new Event('offline'));
+    expect(driveState.offline).toBe(true);
+    for (const cb of mutationListeners) cb();
+    window.dispatchEvent(new Event('online'));
+    await vi.advanceTimersByTimeAsync(10);
+    expect(mockRunSync).toHaveBeenCalledTimes(3);
+
+    // Token expires while backgrounded -> visibilitychange transitions to reconnect_needed without popup
+    await vi.advanceTimersByTimeAsync(3_700_000);
+    Object.defineProperty(document, 'visibilityState', {
+      value: 'visible',
+      configurable: true,
+    });
+    document.dispatchEvent(new Event('visibilitychange'));
+    expect(driveState.status).toBe('reconnect_needed');
+
+    // Peer tab updates token -> BroadcastChannel token_updated restores connected status
+    secrets.set(
+      'gdrive-token',
+      JSON.stringify({ accessToken: 'tok-fresh', expiresAt: Date.now() + 3_600_000 }),
+    );
+    const peer = new FakeBroadcastChannel('mize-gdrive-sync');
+    peer.postMessage({ type: 'token_updated' });
+    await vi.advanceTimersByTimeAsync(10);
+    expect(driveState.status).toBe('connected');
+    peer.close();
+  });
 });

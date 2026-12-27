@@ -20,11 +20,6 @@
   margin: 0;
 }
 
-.sync-card h2:focus-visible {
-  outline: var(--focus-ring);
-  outline-offset: var(--focus-offset);
-}
-
 .sync-feedback-slot {
   display: grid;
   min-block-size: 1.5rem;
@@ -132,7 +127,11 @@
 }
 
 .drive-primary-linked {
-  min-inline-size: 8.5rem;
+  min-inline-size: 9.5rem;
+}
+
+.drive-primary-unlinked {
+  min-inline-size: 13.5rem;
 }
 
 .disconnect-btn {
@@ -160,6 +159,22 @@
 
   .drive-account {
     max-inline-size: 100%;
+  }
+}
+
+@container (inline-size < 19rem) {
+  .drive-actions {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .drive-primary-linked,
+  .drive-primary-unlinked {
+    min-inline-size: 0;
+  }
+
+  .disconnect-btn {
+    margin-inline-start: 0;
   }
 }
 

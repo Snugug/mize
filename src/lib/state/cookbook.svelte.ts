@@ -45,12 +45,14 @@ let loadSeq = 0;
 function bumpLoadEpoch(): boolean {
   const hadInFlight = Boolean(inFlightLoad);
   loadSeq += 1;
+  inFlightLoad = undefined;
   return hadInFlight;
 }
 
 export function loadCookbook(): Promise<void> {
   const seq = ++loadSeq;
-  const current = (async () => {
+  let current!: Promise<void>;
+  current = (async () => {
     try {
       const [recipes, meals, draftKeys, grocery] = await Promise.all([
         database.allRecipes(),
@@ -74,7 +76,7 @@ export function loadCookbook(): Promise<void> {
       if (loadSeq !== seq) return;
       cookbook.ready = true;
     } finally {
-      if (loadSeq === seq) {
+      if (inFlightLoad === current) {
         inFlightLoad = undefined;
       }
     }

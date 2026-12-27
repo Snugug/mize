@@ -206,14 +206,22 @@
   border: 2px solid var(--spine-gold-bright);
 }
 
-.nav-drawer .drawer-link[aria-current='page'] .drawer-status-dot-attention,
-.nav-drawer .drawer-link:hover .drawer-status-dot-attention {
+.nav-drawer .drawer-link[aria-current='page'] .drawer-status-dot-attention {
   border-color: var(--spine-surface);
 }
 
-.nav-drawer .drawer-link[aria-current='page'] .drawer-status-dot-syncing,
-.nav-drawer .drawer-link:hover .drawer-status-dot-syncing {
+.nav-drawer .drawer-link[aria-current='page'] .drawer-status-dot-syncing {
   background: var(--spine-surface);
+}
+
+@media (hover: hover) {
+  .nav-drawer .drawer-link:hover .drawer-status-dot-attention {
+    border-color: var(--spine-surface);
+  }
+
+  .nav-drawer .drawer-link:hover .drawer-status-dot-syncing {
+    background: var(--spine-surface);
+  }
 }
 
 @media (forced-colors: active) {

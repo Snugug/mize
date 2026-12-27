@@ -11,6 +11,7 @@ import {
   parseDriveCatalog,
   serializeDriveCatalog,
 } from './gdrive-catalog';
+import { isAbortError } from './gdrive-http';
 import {
   downloadMissingPhotos,
   extractImageHashFromName,
@@ -158,14 +159,29 @@ export async function runDriveSyncCycle(
       remoteMerged = mergeRemoteCatalogs(parsedCatalogs);
     }
 
-    // Download missing remote photos needed by live remote recipes
-    const initialLocalImageHashes = new Set(await db.allImageHashes());
+    // Download only missing remote photos for remote recipes that win LWW over local
+    const [existingLocalRecipes, existingLocalImageHashes] = await Promise.all([
+      db.allRecipes(true),
+      db.allImageHashes(),
+    ]);
+    const localRecipeMap = new Map(existingLocalRecipes.map((r) => [r.id, r]));
+    const winningRemoteRecipes = remoteMerged.recipes.filter((r) => {
+      if (r.deletedAt) return false;
+      const local = localRecipeMap.get(r.id);
+      if (!local || r.updatedAt > local.updatedAt) return true;
+      return (
+        r.updatedAt === local.updatedAt &&
+        !local.deletedAt &&
+        Boolean(r.imageHash) &&
+        local.imageHash === r.imageHash
+      );
+    });
     const { images: downloadedImages, incomplete: incompleteDownload } =
       await downloadMissingPhotos({
         token,
         api,
-        remoteRecipes: remoteMerged.recipes,
-        localImageHashes: initialLocalImageHashes,
+        remoteRecipes: winningRemoteRecipes,
+        localImageHashes: new Set(existingLocalImageHashes),
         remoteImages,
         signal,
         onProgress,
@@ -221,10 +237,18 @@ export async function runDriveSyncCycle(
     let pushed = false;
 
     if (needsCatalogPush) {
-      // Best-effort optimistic concurrency check before patching existing canonical catalog
-      if (canonical && attempt < MAX_CONFLICT_RETRIES) {
+      // Optimistic concurrency check on every attempt (final conflict throws instead of overwriting)
+      if (canonical) {
         const expectedRev = revisionToken(canonical);
-        const fresh = await api.getFileMetadata(token, canonical.id, signal);
+        let fresh: DriveFileEntry;
+        try {
+          fresh = await api.getFileMetadata(token, canonical.id, signal);
+        } catch (err) {
+          if (err instanceof DriveApiError && err.kind === 'not_found') {
+            continue;
+          }
+          throw err;
+        }
         if (expectedRev && revisionToken(fresh) !== expectedRev) {
           continue;
         }
@@ -255,22 +279,14 @@ export async function runDriveSyncCycle(
           );
       pushed = true;
 
-      // Best-effort cleanup of duplicate catalogs and duplicate img-<hash> entries
+      // Best-effort cleanup of duplicate catalogs
       let remainingDuplicates = 0;
       for (const dup of duplicateCatalogs) {
         try {
           await api.deleteFile(token, dup.id, signal);
-        } catch {
+        } catch (err) {
+          if (isAbortError(err)) throw err;
           remainingDuplicates += 1;
-        }
-      }
-      for (const entries of remoteImages.values()) {
-        for (const dupImg of entries.slice(1)) {
-          try {
-            await api.deleteFile(token, dupImg.id, signal);
-          } catch {
-            // Best-effort duplicate image cleanup
-          }
         }
       }
 
@@ -291,6 +307,17 @@ export async function runDriveSyncCycle(
           serverNowMs,
           signal,
         });
+      }
+    }
+
+    // Best-effort cleanup of duplicate img-<hash> entries on both push and pull syncs
+    for (const entries of remoteImages.values()) {
+      for (const dupImg of entries.slice(1)) {
+        try {
+          await api.deleteFile(token, dupImg.id, signal);
+        } catch (err) {
+          if (isAbortError(err)) throw err;
+        }
       }
     }
 

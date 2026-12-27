@@ -405,4 +405,84 @@ describe('gdrive-sync two-way engine', () => {
     expect(server.files.has(oldOrphan.id)).toBe(false);
     expect(server.files.has(freshOrphan.id)).toBe(true);
   });
+
+  it('marks incompleteUpload and pendingPhotoSync when a photo upload fails transiently', async () => {
+    const server = new FakeDriveServer();
+    const img = await makeImage(new Uint8Array([11, 22, 33, 44]));
+    await ops.putImage(img);
+    await ops.putRecipe(makeRecipe(R1, 'Upload Retry Dish', 3000, { imageHash: img.hash }));
+    server.failNextImageUpload = true;
+
+    const failed = await runDriveSyncCycle({
+      token: 'tok',
+      api: server.api(),
+      db,
+      meta: baseMeta({ localDirty: true }),
+    });
+    expect(failed.incompleteUpload).toBe(true);
+    expect(failed.pendingPhotoSync).toBe(true);
+    expect(failed.lastSyncedRevisionId).toBe('');
+  });
+
+  it('throws conflict error on 3 consecutive conflicts instead of blindly overwriting remote', async () => {
+    const server = new FakeDriveServer();
+    const cat = server.seedFile(
+      DRIVE_CATALOG_FILENAME,
+      'application/json',
+      serializeDriveCatalog({ recipes: [makeRecipe(R1, 'Remote Original', 1000)], meals: [] }),
+    );
+    await ops.putRecipe(makeRecipe(R2, 'Local Draft', 5000));
+
+    const api = server.api();
+    const origMeta = api.getFileMetadata;
+    api.getFileMetadata = async (t, id, sig) => {
+      const f = server.files.get(cat.id)!;
+      f.entry.headRevisionId = `rev-${server.nextRev++}`;
+      return origMeta(t, id, sig);
+    };
+
+    await expect(
+      runDriveSyncCycle({ token: 'tok', api, db, meta: baseMeta({ localDirty: true }) }),
+    ).rejects.toMatchObject({ kind: 'transient' });
+    // Remote catalog was NOT blindly overwritten with R2
+    expect(new TextDecoder().decode(server.files.get(cat.id)!.bytes)).not.toContain('Local Draft');
+  });
+
+  it('resolves equal-updatedAt tombstone over live without ping-pong and skips photos of locally superseded recipes', async () => {
+    const server = new FakeDriveServer();
+    const staleImg = await makeImage(new Uint8Array([77, 88, 99]));
+    const staleImgEntry = server.seedFile(
+      `${DRIVE_IMAGE_PREFIX}${staleImg.hash}`,
+      'image/webp',
+      new Uint8Array([77, 88, 99]),
+    );
+    // Remote has tombstone for R1 at updatedAt=5000 and older live R2 at updatedAt=1000 with photo
+    server.seedFile(
+      DRIVE_CATALOG_FILENAME,
+      'application/json',
+      serializeDriveCatalog({
+        recipes: [
+          makeRecipe(R1, '', 5000, { deletedAt: 5000 }),
+          makeRecipe(R2, 'Old Remote R2', 1000, { imageHash: staleImg.hash }),
+        ],
+        meals: [],
+      }),
+    );
+
+    // Local has live R1 at equal updatedAt=5000 and newer deleted R2 at updatedAt=9000
+    await ops.putRecipe(makeRecipe(R1, 'Live Equal Tie', 5000));
+    await ops.putRecipe(makeRecipe(R2, 'Deleted Locally', 9000, { deletedAt: 9000 }));
+
+    const res = await runDriveSyncCycle({
+      token: 'tok',
+      api: server.api(),
+      db,
+      meta: baseMeta({ localDirty: true }),
+    });
+    expect(res.summary.recipesMerged).toBe(1);
+    expect((await ops.getRecipe(R1))?.deletedAt).toBe(5000);
+    // Stale photo for locally-superseded R2 was NEVER downloaded
+    expect(server.log).not.toContain(`dlBytes:${staleImgEntry.id}`);
+    expect(await ops.getImage(staleImg.hash)).toBeUndefined();
+  });
 });

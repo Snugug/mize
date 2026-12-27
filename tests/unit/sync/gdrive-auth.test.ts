@@ -10,8 +10,8 @@ vi.mock('$lib/db/client', async () => {
   };
 });
 
+import { database } from '$lib/db/client';
 import { resetDatabase } from '$lib/db/idb';
-import * as ops from '$lib/db/operations';
 import {
   _resetGisForTests,
   clearCachedToken,
@@ -150,11 +150,41 @@ describe('gdrive-auth', () => {
     await clearCachedToken();
     expect(await readCachedToken()).toBeNull();
 
-    // Non-throwing putSecret { ok: false } returns false
+    // Non-throwing putSecret { ok: false } returns false cleanly
     const spy = vi
-      .spyOn(ops, 'putSecret')
+      .spyOn(database, 'putSecret')
       .mockResolvedValueOnce({ ok: false, reason: 'crypto_unavailable' });
-    // Re-verify behavior via mocked database when putSecret returns ok:false
+    expect(await saveCachedToken(fresh)).toBe(false);
     spy.mockRestore();
+  });
+
+  it('removes dead script tag on preloadGis timeout so subsequent retry appends fresh script', async () => {
+    vi.useFakeTimers();
+    const appended: HTMLScriptElement[] = [];
+    vi.spyOn(document.head, 'appendChild').mockImplementation(<T extends Node>(node: T): T => {
+      appended.push(node as unknown as HTMLScriptElement);
+      return node;
+    });
+
+    const p1 = preloadGis({ timeoutMs: 100 });
+    const handled = p1.catch((e) => e);
+    await vi.advanceTimersByTimeAsync(150);
+    const err = await handled;
+    expect(err).toMatchObject({ kind: 'gis_load_failed' });
+    expect(document.head.querySelector('script')).toBeNull();
+
+    const p2 = preloadGis({ timeoutMs: 1000 });
+    expect(appended).toHaveLength(2);
+    (globalThis as { google?: unknown }).google = {
+      accounts: {
+        oauth2: {
+          initTokenClient: vi.fn(() => ({ requestAccessToken: vi.fn() })),
+          hasGrantedAllScopes: () => true,
+        },
+      },
+    };
+    appended[1].dispatchEvent(new Event('load'));
+    await expect(p2).resolves.toBeUndefined();
+    vi.useRealTimers();
   });
 });

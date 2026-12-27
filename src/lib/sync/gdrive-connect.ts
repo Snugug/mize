@@ -48,11 +48,27 @@ export async function verifyAndPersistDriveAuth(input: {
       input.priorMeta?.email &&
       identity.email &&
       input.priorMeta.email.toLowerCase() !== identity.email.toLowerCase();
+    const permMatch = Boolean(
+      input.priorMeta?.permissionId &&
+        identity.permissionId &&
+        input.priorMeta.permissionId === identity.permissionId,
+    );
+    const emailMatch = Boolean(
+      input.priorMeta?.email &&
+        identity.email &&
+        input.priorMeta.email.toLowerCase() === identity.email.toLowerCase(),
+    );
     if (permMismatch || emailMismatch) {
       throw new DriveAuthError('account_mismatch', 'Wrong Google account', {
         actualEmail: identity.email,
         expectedEmail: input.priorMeta?.email,
       });
+    }
+    if (!permMatch && !emailMatch) {
+      throw new DriveAuthError(
+        'identity_unavailable',
+        'Could not verify Google account',
+      );
     }
   }
 

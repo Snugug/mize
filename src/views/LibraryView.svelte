@@ -183,7 +183,7 @@
         </button>
         <a href={href('/sync')} class="btn">
           <Icon name="sync" size={17} />
-          <span>Sync / Import</span>
+          <span>Sync &amp; Backup</span>
         </a>
       </div>
     </div>

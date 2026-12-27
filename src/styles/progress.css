@@ -10,7 +10,7 @@ progress.progress-bar {
   inline-size: 100%;
   max-inline-size: 14rem;
   block-size: 0.5rem;
-  border: 1px solid var(--border);
+  border: 1px solid var(--ink-muted);
   border-radius: var(--progress-bar-radius);
   background: var(--surface-subtle);
   box-shadow: inset 0 1px 2px rgb(36 21 11 / 0.14);
@@ -52,7 +52,7 @@ progress.progress-bar::-moz-progress-bar {
   from,
   to {
     inline-size: var(--progress-bar-indeterminate-size);
-    margin-right: auto;
+    margin-inline-end: auto;
   }
   from {
     translate: -100%;

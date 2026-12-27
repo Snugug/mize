@@ -62,7 +62,7 @@ input[type='checkbox']:not(.sr-only):indeterminate::before {
   transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
 }
 
-.btn:hover:not(:disabled):not([aria-disabled='true']):not(:has(:disabled)) {
+.btn:hover:not(:disabled):not([aria-disabled='true']):not(:has(:disabled)):not(:has([aria-disabled='true'])) {
   background: var(--surface-bright);
   border-color: var(--accent);
   color: var(--accent);
@@ -70,9 +70,19 @@ input[type='checkbox']:not(.sr-only):indeterminate::before {
 
 .btn:disabled,
 .btn[aria-disabled='true'],
-label.btn:has(:disabled) {
+label.btn:has(:disabled),
+label.btn:has([aria-disabled='true']) {
   opacity: 0.45;
   cursor: not-allowed;
+}
+
+@media (forced-colors: active) {
+  .btn[aria-disabled='true'],
+  label.btn:has([aria-disabled='true']) {
+    color: GrayText;
+    border-color: GrayText;
+    opacity: 1;
+  }
 }
 
 label.btn {

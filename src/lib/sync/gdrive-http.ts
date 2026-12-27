@@ -15,12 +15,13 @@ export function isAbortError(err: unknown): boolean {
 }
 
 function parseRetryAfterMs(header: string | null): number | undefined {
-  if (!header) return undefined;
-  const seconds = Number(header);
+  const trimmed = header?.trim();
+  if (!trimmed) return undefined;
+  const seconds = Number(trimmed);
   if (Number.isFinite(seconds) && seconds >= 0) {
     return Math.min(seconds * 1000, MAX_RETRY_DELAY_MS);
   }
-  const dateMs = Date.parse(header);
+  const dateMs = Date.parse(trimmed);
   if (Number.isFinite(dateMs)) {
     return Math.min(Math.max(0, dateMs - Date.now()), MAX_RETRY_DELAY_MS);
   }
@@ -59,6 +60,11 @@ async function classifyHttpError(response: Response): Promise<DriveApiError> {
   }
   if (status === 403) {
     const reason = await parseErrorReason(response);
+    if (reason === 'insufficientPermissions') {
+      return new DriveApiError('auth_expired', 'Google Drive permission expired', {
+        status,
+      });
+    }
     if (reason === 'storageQuotaExceeded') {
       return new DriveApiError('quota_exceeded', 'Google Drive storage is full', {
         status,
@@ -125,7 +131,10 @@ export function createDriveRequester(options?: {
       try {
         response = await fetchImpl(url, { ...init, headers, signal });
       } catch (err) {
-        if (isAbortError(err) || signal?.aborted) throw err;
+        if (isAbortError(err)) throw err;
+        if (signal?.aborted) {
+          throw new DOMException('Aborted', 'AbortError');
+        }
         throw new DriveApiError('transient', 'Network error contacting Google Drive');
       }
 
@@ -179,6 +188,15 @@ export async function uploadResumableMedia(
   const uploadUri = startRes.headers.get('Location');
   if (!uploadUri) {
     throw new DriveApiError('transient', 'Missing resumable upload session URI');
+  }
+  let parsedUploadUrl: URL;
+  try {
+    parsedUploadUrl = new URL(uploadUri);
+  } catch {
+    throw new DriveApiError('transient', 'Invalid resumable upload session URI');
+  }
+  if (parsedUploadUrl.origin !== 'https://www.googleapis.com') {
+    throw new DriveApiError('transient', 'Untrusted resumable upload session URI');
   }
 
   const uploadRes = await request(

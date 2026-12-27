@@ -10,8 +10,8 @@
   import { attachWakeLockVisibility } from '$lib/pwa/wakelock.svelte';
   import { loadCookbook } from '$lib/state/cookbook.svelte';
   import { initRouter, router } from '$lib/state/router.svelte';
+  import { href } from '$lib/state/routes';
   import { driveState, initDriveSync } from '$lib/sync/gdrive-session.svelte';
-  import { syncState } from '$lib/sync/session.svelte';
   import AppNav from '$components/ui/AppNav.svelte';
   import UpdatePrompt from '$components/ui/UpdatePrompt.svelte';
   import LibraryView from '$views/LibraryView.svelte';
@@ -78,8 +78,7 @@
   const showUpdatePrompt = $derived(
     swState.needRefresh &&
       router.route.name !== 'sync' &&
-      driveState.status !== 'syncing' &&
-      syncState.phase !== 'syncing',
+      driveState.status !== 'syncing',
   );
 </script>
 
@@ -108,6 +107,15 @@
           <p class="sync-load-err" role="alert">
             Could not load Sync &amp; Backup.
           </p>
+          <div>
+            <button
+              type="button"
+              class="btn btn-sm"
+              onclick={ensureSyncViewLoaded}
+            >
+              Retry
+            </button>
+          </div>
         </section>
       {:else}
         <section class="sync-loading" aria-busy="true">
@@ -144,8 +152,8 @@
 
   <footer class="site-footer">
     <nav class="footer-nav" aria-label="About and legal">
-      <a href="/about">About Mize</a>
-      <a href="/privacy">Privacy Policy</a>
+      <a href={href('/about')}>About Mize</a>
+      <a href={href('/privacy')}>Privacy Policy</a>
     </nav>
   </footer>
 </div>
@@ -231,6 +239,14 @@
   .footer-nav a:hover {
     color: var(--accent);
     text-decoration: underline;
+  }
+
+  @media (max-width: 719px), (pointer: coarse) {
+    .footer-nav a {
+      display: inline-flex;
+      align-items: center;
+      min-block-size: 2.75rem;
+    }
   }
 
   @media (max-width: 820px) {

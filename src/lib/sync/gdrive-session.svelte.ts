@@ -44,6 +44,7 @@ let debounceTimer: ReturnType<typeof setTimeout> | undefined;
 let activeAbort: AbortController | null = null;
 let sessionEpoch = 0;
 let autoSyncPausedForQuota = false;
+let gisLoadInFlight: Promise<void> | null = null;
 
 function loadRuntime(): Promise<DriveRuntime> {
   runtimePromise ??= Promise.all([
@@ -52,10 +53,15 @@ function loadRuntime(): Promise<DriveRuntime> {
     import('./gdrive-connect'),
     import('./gdrive-runner'),
     import('./gdrive-lock'),
-  ]).then(([auth, api, connect, runner, lock]) => {
-    loadedAuth = auth;
-    return { auth, api, connect, runner, lock };
-  });
+  ])
+    .then(([auth, api, connect, runner, lock]) => {
+      loadedAuth = auth;
+      return { auth, api, connect, runner, lock };
+    })
+    .catch((err) => {
+      runtimePromise = null;
+      throw err;
+    });
   return runtimePromise;
 }
 
@@ -138,19 +144,24 @@ async function handleBroadcastMessage(msg: DriveBroadcastMessage): Promise<void>
   });
 }
 
-export async function prepareGoogleSignIn(): Promise<void> {
+export function prepareGoogleSignIn(): Promise<void> {
   driveState.configured = isDriveConfigured();
-  if (!driveState.configured || driveState.offline) return;
+  if (!driveState.configured || driveState.offline) return Promise.resolve();
+  if (gisLoadInFlight) return gisLoadInFlight;
   driveState.gisError = '';
-  try {
-    const { auth } = await loadRuntime();
-    await auth.preloadGis();
-    driveState.gisReady = auth.isGisReady();
-  } catch (err) {
-    driveState.gisReady = false;
-    const { lock } = await loadRuntime();
-    driveState.gisError = lock.formatDriveError(err).message;
-  }
+  gisLoadInFlight = (async () => {
+    try {
+      const { auth } = await loadRuntime();
+      await auth.preloadGis();
+      driveState.gisReady = auth.isGisReady();
+    } catch {
+      driveState.gisReady = false;
+      driveState.gisError = 'Could not load Google sign-in.';
+    } finally {
+      gisLoadInFlight = null;
+    }
+  })();
+  return gisLoadInFlight;
 }
 
 async function completeAuthFlow(
@@ -158,7 +169,7 @@ async function completeAuthFlow(
   mode: 'connect' | 'reconnect',
   priorMeta: DriveAccountMeta | null,
 ): Promise<void> {
-  const startEpoch = sessionEpoch;
+  const startEpoch = ++sessionEpoch;
   const { auth, api, connect, lock } = await loadRuntime();
   await connect.runConnectFlow({
     tokenPromise,
@@ -255,6 +266,9 @@ export async function disconnectGoogleDrive(): Promise<void> {
 }
 
 function maybeSyncOnResume(forceWhenDirty: boolean): void {
+  if (driveState.status === 'connecting' || driveState.status === 'syncing') {
+    return;
+  }
   const current = readDriveMeta();
   if (!driveState.configured || !current?.linked) return;
   if (!isLocalTokenFresh()) {
