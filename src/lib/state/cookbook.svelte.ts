@@ -49,6 +49,12 @@ function bumpLoadEpoch(): boolean {
   return hadInFlight;
 }
 
+export function getRecipeEditedAt(
+  recipe: Pick<RecipeRecord, 'updatedAt' | 'editedAt'>,
+): number {
+  return recipe.editedAt ?? recipe.updatedAt;
+}
+
 export function loadCookbook(): Promise<void> {
   const seq = ++loadSeq;
   let current!: Promise<void>;
@@ -61,7 +67,9 @@ export function loadCookbook(): Promise<void> {
         database.getGroceryList(),
       ]);
       if (loadSeq !== seq) return;
-      cookbook.recipes = recipes.sort((a, b) => b.updatedAt - a.updatedAt);
+      cookbook.recipes = recipes.sort(
+        (a, b) => getRecipeEditedAt(b) - getRecipeEditedAt(a),
+      );
       cookbook.meals = meals.sort(
         (a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id),
       );
@@ -137,8 +145,15 @@ export function getMealIdsForRecipe(
 export async function saveRecipe(recipe: RecipeRecord): Promise<void> {
   const plain: RecipeRecord = structuredClone($state.snapshot(recipe));
   const existing = cookbook.recipes.find((r) => r.id === plain.id);
-  const floor = Math.max(existing?.updatedAt ?? 0, plain.updatedAt || 0);
-  plain.updatedAt = Math.max(Date.now(), floor + 1);
+  const floor = Math.max(
+    existing?.updatedAt ?? 0,
+    existing?.editedAt ?? 0,
+    plain.updatedAt || 0,
+    plain.editedAt || 0,
+  );
+  const nextTs = Math.max(Date.now(), floor + 1);
+  plain.updatedAt = nextTs;
+  plain.editedAt = nextTs;
   await database.putRecipe(plain);
   await loadCookbook();
 
@@ -172,6 +187,7 @@ export async function updateRecipeMeta(
   const updated: RecipeRecord = {
     ...structuredClone($state.snapshot(existing)),
     ...patch,
+    editedAt: getRecipeEditedAt(existing),
     updatedAt: Math.max(Date.now(), existing.updatedAt + 1),
   };
   cookbook.recipes = cookbook.recipes.map((r) => (r.id === id ? updated : r));

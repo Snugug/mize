@@ -185,6 +185,17 @@ describe('sanitizeRecipe', () => {
     );
     expect(bad?.imageHash).toBeUndefined();
   });
+
+  it('preserves positive finite editedAt and strips malformed values', () => {
+    const kept = sanitizeRecipe(makeRawRecipe({ editedAt: 4200 }));
+    expect(kept?.editedAt).toBe(4200);
+
+    const stripped = sanitizeRecipe(makeRawRecipe({ editedAt: -5 }));
+    expect(stripped?.editedAt).toBeUndefined();
+
+    const nonNum = sanitizeRecipe(makeRawRecipe({ editedAt: 'soon' }));
+    expect(nonNum?.editedAt).toBeUndefined();
+  });
 });
 
 describe('image MIME allowlist and meal deletedAt sanitization', () => {

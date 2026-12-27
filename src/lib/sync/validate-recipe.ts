@@ -160,6 +160,18 @@ export function sanitizeRecipe(value: unknown): RecipeRecord | undefined {
 
   const copy = { ...(value as unknown as RecipeRecord) };
 
+  if ('editedAt' in copy) {
+    if (
+      typeof value.editedAt === 'number' &&
+      Number.isFinite(value.editedAt) &&
+      value.editedAt > 0
+    ) {
+      copy.editedAt = value.editedAt;
+    } else {
+      delete copy.editedAt;
+    }
+  }
+
   if ('deletedAt' in copy) {
     if (typeof value.deletedAt === 'number' && Number.isFinite(value.deletedAt)) {
       copy.deletedAt = value.deletedAt;

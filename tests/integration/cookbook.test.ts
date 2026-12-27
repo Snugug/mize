@@ -299,4 +299,66 @@ describe('cookbook CRUD and meal workflows (fake-indexeddb)', () => {
     expect(current?.favorite).toBe(true);
     expect(current?.rating).toBe(5);
   });
+
+  it('keeps Recent sort (editedAt) unchanged when favoriting/unfavoriting while advancing updatedAt for sync', async () => {
+    const older: RecipeRecord = {
+      id: crypto.randomUUID(),
+      updatedAt: 1000,
+      name: 'Older Soup',
+      source: '',
+      yield: { min: 2, unit: 'servings' },
+      difficulty: 'easy',
+      equipment: [],
+      rating: 0,
+      favorite: false,
+      groups: [],
+    };
+    const newer: RecipeRecord = {
+      id: crypto.randomUUID(),
+      updatedAt: 2000,
+      editedAt: 2000,
+      name: 'Newer Pasta',
+      source: '',
+      yield: { min: 2, unit: 'servings' },
+      difficulty: 'medium',
+      equipment: [],
+      rating: 0,
+      favorite: false,
+      groups: [],
+    };
+    await ops.putRecipe(older);
+    await ops.putRecipe(newer);
+    await loadCookbook();
+    expect(cookbook.recipes.map((r) => r.name)).toEqual([
+      'Newer Pasta',
+      'Older Soup',
+    ]);
+
+    // Favoriting legacy recipe preserves editedAt=1000 while advancing updatedAt for LWW sync
+    await updateRecipeMeta(older.id, { favorite: true });
+    await loadCookbook();
+    const afterFav = cookbook.recipes.find((r) => r.id === older.id)!;
+    expect(afterFav.favorite).toBe(true);
+    expect(afterFav.editedAt).toBe(1000);
+    expect(afterFav.updatedAt).toBeGreaterThan(2000);
+    expect(cookbook.recipes.map((r) => r.name)).toEqual([
+      'Newer Pasta',
+      'Older Soup',
+    ]);
+
+    // Unfavoriting also keeps editedAt unchanged
+    await updateRecipeMeta(older.id, { favorite: false });
+    await loadCookbook();
+    expect(cookbook.recipes.map((r) => r.name)).toEqual([
+      'Newer Pasta',
+      'Older Soup',
+    ]);
+
+    // Real content edit via saveRecipe advances editedAt and moves it to the top of Recent
+    await saveRecipe({ ...afterFav, name: 'Older Soup v2' });
+    expect(cookbook.recipes.map((r) => r.name)).toEqual([
+      'Older Soup v2',
+      'Newer Pasta',
+    ]);
+  });
 });
