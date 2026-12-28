@@ -8,7 +8,7 @@
   } from '$lib/pwa/sw.svelte';
   import { initStorageProtection } from '$lib/pwa/storage.svelte';
   import { attachWakeLockVisibility } from '$lib/pwa/wakelock.svelte';
-  import { loadCookbook } from '$lib/state/cookbook.svelte';
+  import { cookbook, loadCookbook } from '$lib/state/cookbook.svelte';
   import { initRouter, navigate, router } from '$lib/state/router.svelte';
   import { href } from '$lib/state/routes';
   import {
@@ -27,6 +27,9 @@
   import MealsView from '$views/MealsView.svelte';
   import MealDetailView from '$views/MealDetailView.svelte';
   import GroceryView from '$views/GroceryView.svelte';
+
+  const HOME_TITLE =
+    'Mize — Offline-First Recipe Book, Meal Planner & Grocery List';
 
   interface SyncDialogProps {
     open: boolean;
@@ -84,6 +87,30 @@
   $effect(() => {
     if (syncOpen) {
       ensureSyncDialogLoaded();
+    }
+  });
+
+  $effect(() => {
+    const r = router.route;
+    if (r.name === 'library') {
+      document.title = HOME_TITLE;
+    } else if (r.name === 'meals') {
+      document.title = 'Meals — Mize';
+    } else if (r.name === 'grocery') {
+      document.title = 'Groceries — Mize';
+    } else if (r.name === 'recipe-new') {
+      document.title = 'New Recipe — Mize';
+    } else if (r.name === 'recipe-detail') {
+      const rec = cookbook.recipes.find((item) => item.id === r.id);
+      document.title = rec?.name ? `${rec.name} — Mize` : 'Recipe — Mize';
+    } else if (r.name === 'recipe-edit') {
+      const rec = cookbook.recipes.find((item) => item.id === r.id);
+      document.title = rec?.name
+        ? `Edit ${rec.name} — Mize`
+        : 'Edit Recipe — Mize';
+    } else if (r.name === 'meal-detail') {
+      const meal = cookbook.meals.find((item) => item.id === r.id);
+      document.title = meal?.name ? `${meal.name} — Mize` : 'Meal — Mize';
     }
   });
 

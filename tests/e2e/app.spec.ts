@@ -401,3 +401,53 @@ test('adaptive mobile nav keeps full wordmark & icons inline until overflow, the
 
   expect(errors).toEqual([]);
 });
+
+test('/about and /privacy serve as static non-SPA HTML pages with SEO metadata alongside robots.txt and sitemap.xml', async ({
+  page,
+  request,
+}) => {
+  await page.goto('/');
+  await expect(page.getByRole('heading', { name: 'Recipes', exact: true })).toBeVisible();
+
+  // Clicking About Mize leaves the SPA and loads static about.html
+  await page.getByRole('link', { name: 'About Mize' }).click();
+  await expect(page).toHaveURL(/\/about$/);
+  await expect(page.getByRole('heading', { level: 1, name: 'About Mize' })).toBeVisible();
+  const aboutStatic = await page.evaluate(() => ({
+    hasSpaRoot: Boolean(document.getElementById('app')),
+    moduleScripts: document.querySelectorAll('script[type="module"]').length,
+    canonical: document.querySelector('link[rel="canonical"]')?.getAttribute('href'),
+    hasJsonLd: document.querySelectorAll('script[type="application/ld+json"]').length,
+  }));
+  expect(aboutStatic.hasSpaRoot).toBe(false);
+  expect(aboutStatic.moduleScripts).toBe(0);
+  expect(aboutStatic.canonical).toBe('https://mize.place/about');
+  expect(aboutStatic.hasJsonLd).toBeGreaterThanOrEqual(1);
+
+  // Navigating to Privacy Policy loads static privacy.html
+  await page.getByRole('link', { name: 'Privacy Policy' }).first().click();
+  await expect(page).toHaveURL(/\/privacy$/);
+  await expect(page.getByRole('heading', { level: 1, name: 'Privacy Policy' })).toBeVisible();
+  const privacyStatic = await page.evaluate(() => ({
+    hasSpaRoot: Boolean(document.getElementById('app')),
+    moduleScripts: document.querySelectorAll('script[type="module"]').length,
+    canonical: document.querySelector('link[rel="canonical"]')?.getAttribute('href'),
+    hasJsonLd: document.querySelectorAll('script[type="application/ld+json"]').length,
+  }));
+  expect(privacyStatic.hasSpaRoot).toBe(false);
+  expect(privacyStatic.moduleScripts).toBe(0);
+  expect(privacyStatic.canonical).toBe('https://mize.place/privacy');
+  expect(privacyStatic.hasJsonLd).toBeGreaterThanOrEqual(1);
+
+  // robots.txt and sitemap.xml are served directly (not rewritten to SPA index.html)
+  const robotsRes = await request.get('/robots.txt');
+  expect(robotsRes.status()).toBe(200);
+  const robotsBody = await robotsRes.text();
+  expect(robotsBody).toContain('Sitemap: https://mize.place/sitemap.xml');
+
+  const sitemapRes = await request.get('/sitemap.xml');
+  expect(sitemapRes.status()).toBe(200);
+  const sitemapBody = await sitemapRes.text();
+  expect(sitemapBody).toContain('<loc>https://mize.place/about</loc>');
+  expect(sitemapBody).toContain('<loc>https://mize.place/privacy</loc>');
+});

@@ -3,19 +3,28 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Mize — Offline-First Recipe Book, Meal Planner &amp; Grocery List</title>
     <meta
       name="description"
-      content="Offline-first, free, local recipe and meal planner."
+      content="Free, offline-first cookbook, meal prep planner, and grocery list. Pair ingredients with steps, reuse sub-recipes and variants, and sync privately—no account required."
     />
+    <meta name="robots" content="index, follow" />
+    <link rel="canonical" href="https://mize.place/" />
     <meta property="og:type" content="website" />
-    <meta property="og:title" content="Mize" />
+    <meta property="og:site_name" content="Mize" />
+    <meta property="og:locale" content="en_US" />
+    <meta property="og:url" content="https://mize.place/" />
+    <meta
+      property="og:title"
+      content="Mize — Offline-First Recipe Book, Meal Planner &amp; Grocery List"
+    />
     <meta
       property="og:description"
-      content="Offline-first, free, local recipe and meal planner."
+      content="Free, offline-first cookbook, meal prep planner, and grocery list. Pair ingredients with steps, reuse sub-recipes and variants, and sync privately—no account required."
     />
     <meta
       property="og:image"
-      content="https://mize-en-place.web.app/og-image.png"
+      content="https://mize.place/og-image.png"
     />
     <meta property="og:image:type" content="image/png" />
     <meta property="og:image:width" content="1200" />
@@ -25,14 +34,17 @@
       content="Mize wordmark set on a 1970s orange and gold gingham cookbook binder cover"
     />
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:title" content="Mize" />
+    <meta
+      name="twitter:title"
+      content="Mize — Offline-First Recipe Book, Meal Planner &amp; Grocery List"
+    />
     <meta
       name="twitter:description"
-      content="Offline-first, free, local recipe and meal planner."
+      content="Free, offline-first cookbook, meal prep planner, and grocery list. Pair ingredients with steps, reuse sub-recipes and variants, and sync privately—no account required."
     />
     <meta
       name="twitter:image"
-      content="https://mize-en-place.web.app/og-image.png"
+      content="https://mize.place/og-image.png"
     />
     <meta
       name="twitter:image:alt"
@@ -52,10 +64,66 @@
     <link rel="preconnect" href="https://use.typekit.net" crossorigin />
     <link rel="preconnect" href="https://p.typekit.net" crossorigin />
     <link rel="stylesheet" href="https://use.typekit.net/dlq0wem.css" />
-    <title>Mize</title>
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "WebSite",
+            "@id": "https://mize.place/#website",
+            "url": "https://mize.place/",
+            "name": "Mize",
+            "description": "Free, offline-first cookbook, meal prep planner, and grocery list."
+          },
+          {
+            "@type": "WebApplication",
+            "@id": "https://mize.place/#app",
+            "name": "Mize",
+            "alternateName": "Mize Recipes",
+            "url": "https://mize.place/",
+            "description": "Free, offline-first cookbook, meal prep planner, and grocery list. Pair ingredients with steps, reuse sub-recipes and variants, and sync privately—no account required.",
+            "applicationCategory": "LifestyleApplication",
+            "operatingSystem": "Any",
+            "browserRequirements": "Requires JavaScript and IndexedDB",
+            "isAccessibleForFree": true,
+            "image": "https://mize.place/og-image.png",
+            "offers": {
+              "@type": "Offer",
+              "price": "0",
+              "priceCurrency": "USD"
+            },
+            "featureList": [
+              "Step-grouped mise-en-place recipes pairing ingredients with procedures",
+              "Reusable sub-recipes and named recipe variants",
+              "Deterministic multi-day meal prep scheduling with oven conflict detection",
+              "Automatically merged grocery lists across meals and recipes",
+              "Offline-first local IndexedDB storage with no accounts or subscriptions",
+              "Optional Google Drive app-data backup and encrypted WebRTC peer-to-peer sync"
+            ]
+          }
+        ]
+      }
+    </script>
   </head>
   <body>
     <div id="app"></div>
+    <noscript>
+      <main style="max-width: 42rem; margin: 2rem auto; padding: 1.5rem; background: #faf4e8; color: #24150b; font-family: system-ui, sans-serif; line-height: 1.6;">
+        <h1>Mize — Offline-First Recipe Book, Meal Planner &amp; Grocery List</h1>
+        <p>
+          Mize is a free, local-first cookbook web app that pairs each recipe
+          step's ingredients with its procedure, expands reusable sub-recipes
+          and variants, merges grocery lists automatically, and builds
+          deterministic multi-day meal prep schedules—all stored privately on
+          your device with no accounts or subscriptions.
+        </p>
+        <p>Enable JavaScript to open your interactive cookbook, or read more:</p>
+        <nav aria-label="About and legal">
+          <a href="/about" style="color: #a63806; margin-right: 1rem;">About Mize</a>
+          <a href="/privacy" style="color: #a63806;">Privacy Policy</a>
+        </nav>
+      </main>
+    </noscript>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

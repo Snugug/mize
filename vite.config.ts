@@ -14,6 +14,32 @@ function iosSplashLinksPlugin(): Plugin {
   };
 }
 
+function cleanStaticPagesPlugin(): Plugin {
+  const rewriteStatic = (
+    req: { url?: string },
+    _res: unknown,
+    next: () => void,
+  ): void => {
+    if (req.url) {
+      const [pathname, query] = req.url.split('?', 2);
+      if (/^\/(?:about|privacy)\/?$/i.test(pathname)) {
+        const clean = pathname.replace(/\/+$/, '').toLowerCase();
+        req.url = `${clean}.html${query ? `?${query}` : ''}`;
+      }
+    }
+    next();
+  };
+  return {
+    name: 'mize-clean-static-pages',
+    configureServer(server) {
+      server.middlewares.use(rewriteStatic);
+    },
+    configurePreviewServer(server) {
+      server.middlewares.use(rewriteStatic);
+    },
+  };
+}
+
 export default defineConfig({
   resolve: {
     alias: {
@@ -39,6 +65,7 @@ export default defineConfig({
   plugins: [
     svelte(),
     iosSplashLinksPlugin(),
+    cleanStaticPagesPlugin(),
     VitePWA({
       registerType: 'prompt',
       injectRegister: null,
@@ -74,9 +101,12 @@ export default defineConfig({
       },
       workbox: {
         globPatterns: ['**/*.{js,css,html,svg,png,ico,webmanifest,woff2}'],
-        globIgnores: ['og-image.png', 'splash/**'],
+        globIgnores: ['og-image.png', 'splash/**', 'robots.txt', 'sitemap.xml'],
         navigateFallback: '/index.html',
-        navigateFallbackDenylist: [/^\/(?:about|privacy)(?:\/|\.html)?$/],
+        navigateFallbackDenylist: [
+          /^\/(?:about|privacy)(?:\/|\.html)?$/i,
+          /^\/(?:robots\.txt|sitemap\.xml)$/i,
+        ],
         cleanupOutdatedCaches: true,
         runtimeCaching: [
           {
