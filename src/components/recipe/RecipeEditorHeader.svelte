@@ -236,4 +236,66 @@
       white-space: nowrap;
     }
   }
+
+  @media (pointer: coarse) {
+    .ed-head {
+      --ed-btn-h: 2.75rem;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: var(--space-2) var(--space-3);
+    }
+
+    .ed-title {
+      flex: 1 1 auto;
+      min-inline-size: 0;
+    }
+
+    .ed-reserve {
+      display: none;
+    }
+
+    .ed-actions {
+      position: static;
+      flex-wrap: wrap;
+      margin-inline-start: auto;
+    }
+
+    .ed-actions > .btn {
+      padding: 0.35rem 0.75rem;
+      font-size: 0.9rem;
+    }
+
+    .ed-actions > .btn::after {
+      content: none;
+    }
+
+    .ed-actions .btn-history,
+    .ed-actions .btn-import {
+      min-inline-size: 6rem;
+    }
+
+    .ed-actions .btn-exit {
+      min-inline-size: 4.5rem;
+    }
+  }
+
+  @media (pointer: coarse) and (max-width: 560px) {
+    .ed-actions {
+      gap: 0.35rem;
+    }
+
+    .ed-actions .btn-history,
+    .ed-actions .btn-import {
+      min-inline-size: var(--ed-btn-h);
+      inline-size: var(--ed-btn-h);
+      padding-inline: 0;
+    }
+
+    .ed-actions .btn-exit {
+      min-inline-size: 4rem;
+      padding-inline: 0.5rem;
+    }
+  }
 </style>

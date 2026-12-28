@@ -433,4 +433,55 @@ test.describe('Recipe change history & split save with comment', () => {
 
     expect(errors).toEqual([]);
   });
+
+  test('recipe editor header buttons adapt to >= 44px visual height on coarse pointers without overflow or title overlap', async ({
+    browser,
+  }) => {
+    const touchCtx = await browser.newContext({
+      viewport: { width: 390, height: 844 },
+      hasTouch: true,
+      isMobile: true,
+    });
+    const page = await touchCtx.newPage();
+    const errors: string[] = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+
+    await page.goto('/recipe/new');
+    await page.getByLabel('Recipe Name').fill('Brown Butter Sage Mushroom Dressing');
+    await page.getByLabel('Procedure').first().fill('Bake 20 min.');
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect(page).toHaveURL(/\/recipe\/[^/]+$/);
+    await page.getByRole('button', { name: 'Edit', exact: true }).click();
+
+    for (const vp of [
+      { width: 390, height: 844 },
+      { width: 320, height: 568 },
+    ]) {
+      await page.setViewportSize(vp);
+      const metrics = await page.evaluate(() => {
+        const buttons = [
+          ...document.querySelectorAll('.ed-actions > button, .ed-actions .split-save > button'),
+        ];
+        const minVisualH = Math.min(
+          ...buttons.map((b) => Math.round(b.getBoundingClientRect().height)),
+        );
+        const title = document.querySelector('.ed-title')!.getBoundingClientRect();
+        const actions = document.querySelector('.ed-actions')!.getBoundingClientRect();
+        const overlapsTitle =
+          Math.min(title.bottom, actions.bottom) - Math.max(title.top, actions.top) > 2 &&
+          Math.min(title.right, actions.right) - Math.max(title.left, actions.left) > 2;
+        return {
+          noOverflow: document.documentElement.scrollWidth <= window.innerWidth,
+          minVisualH,
+          overlapsTitle,
+        };
+      });
+      expect(metrics.noOverflow).toBe(true);
+      expect(metrics.minVisualH).toBeGreaterThanOrEqual(44);
+      expect(metrics.overlapsTitle).toBe(false);
+    }
+
+    await touchCtx.close();
+    expect(errors).toEqual([]);
+  });
 });

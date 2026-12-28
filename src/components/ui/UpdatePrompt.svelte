@@ -321,6 +321,33 @@
     }
   }
 
+  @media (pointer: coarse) {
+    .update-reload {
+      min-block-size: 2.75rem;
+      padding: 0 0.9rem 0 0.75rem;
+      font-size: 0.9rem;
+    }
+
+    .update-reload::after {
+      content: none;
+    }
+
+    .update-dismiss {
+      min-inline-size: 2.75rem;
+      min-block-size: 2.75rem;
+    }
+
+    .update-dismiss::after {
+      content: none;
+    }
+  }
+
+  @media (pointer: coarse) and (max-width: 820px) {
+    .update-dismiss {
+      margin-inline-end: 0;
+    }
+  }
+
   @media (prefers-reduced-motion: reduce) {
     .toast-stack,
     .toast-stack:popover-open {

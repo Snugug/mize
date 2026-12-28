@@ -261,6 +261,38 @@
     }
   }
 
+  @media (pointer: coarse) {
+    .split-save > .btn {
+      min-block-size: var(--ed-btn-h, 2.75rem);
+      padding: 0.35rem 0.75rem;
+      font-size: 0.9rem;
+    }
+
+    .split-save > .split-save-main {
+      padding-inline: 0.9rem;
+    }
+
+    .split-save > .split-save-comment {
+      min-inline-size: var(--ed-btn-h, 2.75rem);
+      padding-inline: 0.65rem;
+    }
+
+    .split-save > .split-save-main::after,
+    .split-save > .split-save-comment::after {
+      content: none;
+    }
+  }
+
+  @media (pointer: coarse) and (max-width: 560px) {
+    .split-save > .split-save-main {
+      padding-inline: 0.72rem;
+    }
+
+    .split-save > .split-save-comment {
+      padding-inline: 0.55rem;
+    }
+  }
+
   .save-comment-pop {
     padding: var(--space-3);
     border: 1.5px solid var(--border-strong);

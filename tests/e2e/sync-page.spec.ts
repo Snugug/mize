@@ -511,6 +511,7 @@ test('/sync/:code deep link opens SyncDialog directly on Device tab and clears U
 
 test('stacks Update ready and Drive session expired toasts cleanly on desktop and mobile without overlapping content', async ({
   page,
+  browser,
 }) => {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
@@ -563,12 +564,15 @@ test('stacks Update ready and Drive session expired toasts cleanly on desktop an
     desktopBoxes[1]!.y,
   );
 
-  // Mobile 375px: both full-width strips stacked beneath header and above H1
+  // Mobile 375px (fine pointer): compact visual buttons, both full-width strips stacked above H1
   await page.setViewportSize({ width: 375, height: 812 });
   const mobileMetrics = await page.evaluate(() => {
     const header = document.querySelector('.spine-rail')!.getBoundingClientRect();
     const toasts = [...document.querySelectorAll('.update-prompt')].map((el) =>
       el.getBoundingClientRect(),
+    );
+    const fineBtnH = Math.round(
+      document.querySelector('.update-reload')!.getBoundingClientRect().height,
     );
     const h1 = document.querySelector('h1')!.getBoundingClientRect();
     return {
@@ -579,6 +583,7 @@ test('stacks Update ready and Drive session expired toasts cleanly on desktop an
       secondBottom: Math.round(toasts[1].bottom),
       firstWidth: Math.round(toasts[0].width),
       secondWidth: Math.round(toasts[1].width),
+      fineBtnH,
       h1Top: Math.round(h1.top),
     };
   });
@@ -586,12 +591,72 @@ test('stacks Update ready and Drive session expired toasts cleanly on desktop an
   expect(Math.abs(mobileMetrics.secondTop - mobileMetrics.firstBottom)).toBeLessThanOrEqual(1);
   expect(mobileMetrics.firstWidth).toBe(375);
   expect(mobileMetrics.secondWidth).toBe(375);
+  expect(mobileMetrics.fineBtnH).toBeLessThanOrEqual(34);
   expect(mobileMetrics.h1Top).toBeGreaterThanOrEqual(mobileMetrics.secondBottom + 8);
 
   // Dismissing one keeps the other visible
   await updateToast.getByRole('button', { name: 'Dismiss update notification' }).click();
   await expect(updateToast).toBeHidden();
   await expect(driveToast).toBeVisible();
+
+  // Coarse pointer (iOS/touch): Reload, Reconnect, and Dismiss buttons adapt to >= 44px visually and clear H1
+  const touchCtx = await browser.newContext({
+    viewport: { width: 390, height: 844 },
+    hasTouch: true,
+    isMobile: true,
+  });
+  const touchPage = await touchCtx.newPage();
+  const touchDrive = createMockDriveState();
+  await installGisAndDriveMocks(touchPage, touchDrive);
+  await touchPage.addInitScript(() => {
+    const waiting = { state: 'installed', postMessage() {} };
+    const reg = {
+      waiting,
+      installing: null,
+      update: () => Promise.resolve(),
+      addEventListener() {},
+    };
+    Object.defineProperty(navigator, 'serviceWorker', {
+      configurable: true,
+      value: {
+        controller: {},
+        register: () => Promise.resolve(reg),
+        addEventListener() {},
+        removeEventListener() {},
+      },
+    });
+    localStorage.setItem(
+      'mize.gdrive.meta.v1',
+      JSON.stringify({
+        linked: true,
+        email: 'chef@example.com',
+        lastSyncedAt: Date.now() - 4_000_000,
+        localDirty: true,
+        mutationSeq: 2,
+        pendingPhotoSync: false,
+      }),
+    );
+  });
+  await touchPage.goto('/');
+  await expect(touchPage.getByRole('region', { name: 'App update' })).toBeVisible();
+  await expect(touchPage.getByRole('region', { name: 'Google Drive' })).toBeVisible();
+  const coarseMetrics = await touchPage.evaluate(() => {
+    const btns = [...document.querySelectorAll('.update-reload, .update-dismiss')].map(
+      (el) => Math.round(el.getBoundingClientRect().height),
+    );
+    const toasts = [...document.querySelectorAll('.update-prompt')].map((el) =>
+      el.getBoundingClientRect(),
+    );
+    const h1 = document.querySelector('h1')!.getBoundingClientRect();
+    return {
+      minBtnH: Math.min(...btns),
+      secondBottom: Math.round(toasts[1].bottom),
+      h1Top: Math.round(h1.top),
+    };
+  });
+  expect(coarseMetrics.minBtnH).toBeGreaterThanOrEqual(44);
+  expect(coarseMetrics.h1Top).toBeGreaterThanOrEqual(coarseMetrics.secondBottom + 8);
+  await touchCtx.close();
 
   expect(errors).toEqual([]);
 });
