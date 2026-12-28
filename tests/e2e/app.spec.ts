@@ -451,3 +451,84 @@ test('/about and /privacy serve as static non-SPA HTML pages with SEO metadata a
   expect(sitemapBody).toContain('<loc>https://mize.place/about</loc>');
   expect(sitemapBody).toContain('<loc>https://mize.place/privacy</loc>');
 });
+
+test('mobile inputs stay >= 16px to prevent iOS focus zoom while preserving pinch-to-zoom', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/');
+  await expect(page.getByRole('heading', { name: 'Recipes', exact: true })).toBeVisible();
+
+  // Viewport meta must not disable pinch-to-zoom
+  const viewportContent = await page.evaluate(
+    () => document.querySelector('meta[name="viewport"]')?.getAttribute('content') ?? '',
+  );
+  expect(viewportContent).toContain('width=device-width');
+  expect(viewportContent).not.toMatch(/maximum-scale|user-scalable/i);
+
+  const assertVisibleInputsAtLeast16px = async () => {
+    const undersized = await page.evaluate(() => {
+      const selector =
+        'input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not([type="hidden"]):not([type="button"]):not([type="submit"]):not([type="reset"]):not([type="image"]):not([type="color"]), select, textarea';
+      const bad: Array<{ label: string; type: string; fontSize: number }> = [];
+      for (const el of document.querySelectorAll<HTMLElement>(selector)) {
+        const rect = el.getBoundingClientRect();
+        if (rect.width === 0 || rect.height === 0) continue;
+        const size = Number.parseFloat(getComputedStyle(el).fontSize);
+        if (!Number.isFinite(size) || size < 16) {
+          bad.push({
+            label:
+              el.getAttribute('aria-label') ||
+              el.getAttribute('name') ||
+              el.getAttribute('placeholder') ||
+              el.tagName.toLowerCase(),
+            type: el.getAttribute('type') || el.tagName.toLowerCase(),
+            fontSize: size,
+          });
+        }
+      }
+      return bad;
+    });
+    expect(undersized).toEqual([]);
+  };
+
+  // Library search input
+  await assertVisibleInputsAtLeast16px();
+
+  // Recipe editor inputs & textareas (including split-save revision comment textarea)
+  await page.getByRole('button', { name: 'New Recipe' }).first().click();
+  await expect(page.getByLabel('Recipe name')).toBeVisible();
+  await assertVisibleInputsAtLeast16px();
+
+  await page.getByLabel('Recipe name').fill('iOS Scale Test Soup');
+  await page.getByLabel('Yield').fill('4 servings');
+  await page.locator('textarea[name="step-1-ingredients"]').fill('2 cups broth');
+  await page.locator('textarea[name="step-1-procedure"]').fill('Simmer gently.');
+  await page.getByRole('button', { name: /^Save/i }).first().click();
+
+  // Recipe view: ScaleBar multiplier + target yield inputs & Add to Meal popover input
+  const scaleInput = page.getByRole('spinbutton', { name: 'Scale multiplier' });
+  await expect(scaleInput).toBeVisible();
+  await expect(page.getByRole('spinbutton', { name: 'Target servings' })).toBeVisible();
+  await assertVisibleInputsAtLeast16px();
+
+  // Verify no horizontal overflow on recipe view at 390px
+  const overflow = await page.evaluate(
+    () => document.documentElement.scrollWidth - window.innerWidth,
+  );
+  expect(overflow).toBeLessThanOrEqual(1);
+
+  await page.getByRole('button', { name: 'Meal', exact: true }).click();
+  await expect(page.getByPlaceholder('New meal')).toBeVisible();
+  await assertVisibleInputsAtLeast16px();
+  await page.keyboard.press('Escape');
+
+  // Edit view: verify SplitSaveButton change-note textarea is also >= 16px
+  await page.getByRole('button', { name: 'Edit' }).click();
+  await expect(page.getByLabel('Recipe name')).toBeVisible();
+  await page.getByLabel('Recipe name').fill('iOS Scale Test Soup v2');
+  await page.getByRole('button', { name: 'Add change note' }).click();
+  await expect(page.getByPlaceholder('What changed?')).toBeVisible();
+  await assertVisibleInputsAtLeast16px();
+});
+

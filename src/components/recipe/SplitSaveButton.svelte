@@ -323,7 +323,7 @@
     inline-size: 100%;
     min-block-size: 3.75rem;
     resize: vertical;
-    font-size: 0.9rem;
+    font-size: max(16px, 1rem);
     line-height: 1.4;
   }
 

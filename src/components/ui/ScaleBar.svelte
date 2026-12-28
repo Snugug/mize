@@ -37,6 +37,7 @@
     <span class="sr-only">Scale multiplier</span>
     <input
       type="number"
+      inputmode="decimal"
       class="scale-input tabular"
       min="0.25"
       max="20"
@@ -56,6 +57,7 @@
       <span class="sr-only">Target {yieldSpec.unit}</span>
       <input
         type="number"
+        inputmode="decimal"
         class="scale-input tabular"
         min="1"
         max="200"
@@ -107,10 +109,11 @@
   }
 
   .scale-input {
-    inline-size: 3.1rem;
+    inline-size: 3.4rem;
     border: 0;
     background: transparent;
     color: var(--ink);
+    font-size: max(16px, 1rem);
     font-weight: var(--font-body-bold-weight);
     text-align: right;
   }

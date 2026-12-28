@@ -215,6 +215,12 @@
   .pop-input {
     min-block-size: 2.15rem;
     padding: 0.25rem 0.55rem;
-    font-size: 0.86rem;
+    font-size: max(16px, 1rem);
+  }
+
+  @media (pointer: coarse) {
+    .pop-input {
+      min-block-size: 2.75rem;
+    }
   }
 </style>

@@ -102,6 +102,26 @@ textarea {
   color: inherit;
 }
 
+/* Prevent iOS Safari/WebKit auto-zoom on form control focus without disabling pinch-to-zoom */
+input:where(
+    :not(
+      [type='checkbox'],
+      [type='radio'],
+      [type='range'],
+      [type='file'],
+      [type='hidden'],
+      [type='button'],
+      [type='submit'],
+      [type='reset'],
+      [type='image'],
+      [type='color']
+    )
+  ),
+select,
+textarea {
+  font-size: max(16px, 1rem);
+}
+
 button {
   cursor: pointer;
 }

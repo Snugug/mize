@@ -187,7 +187,7 @@
     box-shadow: none;
     background: transparent;
     color: var(--ink);
-    font-size: 0.9rem;
+    font-size: max(16px, 1rem);
   }
 
   .tb-filters {
