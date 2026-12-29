@@ -2,10 +2,12 @@
   /**
    * Compact tabbed Sync & Backup modal reusing Mize's left espresso mode rail.
    * Tab order: Device (default), Drive (when configured), File.
-   * Uses the dialog header's Close button with no redundant footer bar.
+   * Uses modal-shell.css's shared footer on the Drive tab for Disconnect / Delete backup,
+   * and Mize's shared ConfirmDialog for both Disconnect and Delete backup confirmations.
    */
-  import { onDestroy, onMount } from 'svelte';
+  import { onDestroy, onMount, tick } from 'svelte';
   import '$components/ui/modal-shell.css';
+  import ConfirmDialog from '$components/ui/ConfirmDialog.svelte';
   import Dialog from '$components/ui/Dialog.svelte';
   import Icon from '$components/ui/Icon.svelte';
   import ModalModeRail, {
@@ -13,11 +15,14 @@
   } from '$components/ui/ModalModeRail.svelte';
   import { formatMergeSummary } from '$lib/sync/format-summary';
   import {
+    deleteGoogleDriveBackup,
+    disconnectGoogleDrive,
     driveState,
     prepareGoogleSignIn,
   } from '$lib/sync/gdrive-session.svelte';
   import { syncState } from '$lib/sync/session.svelte';
   import SyncDevicePane from './SyncDevicePane.svelte';
+  import SyncDriveFooter from './SyncDriveFooter.svelte';
   import SyncDrivePane from './SyncDrivePane.svelte';
   import SyncFilePane, { type FilePaneState } from './SyncFilePane.svelte';
 
@@ -36,6 +41,9 @@
   let fileState = $state<FilePaneState>({ busy: false, error: '' });
   let politeAnnouncement = $state('');
   let prevDriveStatus = driveState.status;
+  let disconnectConfirmOpen = $state(false);
+  let deleteConfirmOpen = $state(false);
+  let drivePane = $state<SyncDrivePane>();
 
   const onOnline = (): void => {
     offline = false;
@@ -67,10 +75,22 @@
     if (open && !wasOpen) {
       activeTab = 'device';
       fileState = { busy: false, error: '' };
+      disconnectConfirmOpen = false;
+      deleteConfirmOpen = false;
     } else if (open && initialCode) {
       activeTab = 'device';
+    } else if (!open) {
+      disconnectConfirmOpen = false;
+      deleteConfirmOpen = false;
     }
     wasOpen = open;
+  });
+
+  $effect(() => {
+    if (activeTab !== 'drive' || !driveState.linked) {
+      if (disconnectConfirmOpen) disconnectConfirmOpen = false;
+      if (deleteConfirmOpen) deleteConfirmOpen = false;
+    }
   });
 
   // Preload GIS lazily when the user visits the Drive tab
@@ -89,7 +109,11 @@
 
   $effect(() => {
     const current = driveState.status;
-    if (current === 'syncing' || current === 'disconnected') {
+    if (
+      current === 'syncing' ||
+      current === 'deleting' ||
+      current === 'disconnected'
+    ) {
       politeAnnouncement = '';
     } else if (
       prevDriveStatus !== 'reconnect_needed' &&
@@ -118,7 +142,9 @@
   });
 
   const driveBusy = $derived(
-    driveState.status === 'connecting' || driveState.status === 'syncing',
+    driveState.status === 'connecting' ||
+      driveState.status === 'syncing' ||
+      driveState.status === 'deleting',
   );
   const deviceBusy = $derived(
     syncState.phase === 'finding' ||
@@ -137,7 +163,7 @@
   const progressRatio = $derived.by<number | null>(() => {
     if (
       activeTab === 'drive' &&
-      driveState.status === 'syncing' &&
+      (driveState.status === 'syncing' || driveState.status === 'deleting') &&
       typeof driveState.progress?.total === 'number' &&
       driveState.progress.total > 0
     ) {
@@ -152,11 +178,29 @@
     return null;
   });
 
-  const overlayError = $derived.by(() => {
-    if (activeTab === 'drive') return driveState.error || driveState.gisError;
-    if (activeTab === 'file') return fileState.error;
-    return '';
-  });
+  const driveError = $derived(driveState.error || driveState.gisError);
+
+  const deleteConfirmMessage = $derived(
+    driveState.email
+      ? `Permanently delete Mize's hidden backup in Google Drive (${driveState.email}) and disconnect? Your local cookbook stays on this device.`
+      : `Permanently delete Mize's hidden backup in Google Drive and disconnect? Your local cookbook stays on this device.`,
+  );
+
+  async function handleConfirmDisconnect(): Promise<void> {
+    disconnectConfirmOpen = false;
+    await disconnectGoogleDrive();
+    await tick();
+    drivePane?.focusPrimary();
+  }
+
+  async function handleConfirmDeleteBackup(): Promise<void> {
+    deleteConfirmOpen = false;
+    const deleted = await deleteGoogleDriveBackup();
+    if (deleted) {
+      await tick();
+      drivePane?.focusPrimary();
+    }
+  }
 </script>
 
 <Dialog {open} title="Sync & Backup" {onClose} wide>
@@ -201,23 +245,49 @@
               {offline}
             />
           {:else if activeTab === 'drive' && driveState.configured}
-            <SyncDrivePane />
+            <SyncDrivePane bind:this={drivePane} />
           {:else}
             <SyncFilePane onStateChange={(next) => (fileState = next)} />
           {/if}
         </div>
 
-        {#if overlayError}
+        {#if activeTab === 'drive' && driveState.configured}
+          <SyncDriveFooter
+            error={driveError}
+            onRequestDisconnect={() => (disconnectConfirmOpen = true)}
+            onRequestDeleteBackup={() => (deleteConfirmOpen = true)}
+          />
+        {:else if activeTab === 'file' && fileState.error}
           <div
             class="modal-error-toast is-bottom"
             role="alert"
             aria-live="assertive"
           >
             <Icon name="warning" size={15} />
-            <span class="modal-error-text">{overlayError}</span>
+            <span class="modal-error-text">{fileState.error}</span>
           </div>
         {/if}
       </div>
     </div>
   {/snippet}
 </Dialog>
+
+<ConfirmDialog
+  open={open && disconnectConfirmOpen && driveState.linked}
+  title="Disconnect Google Drive"
+  message="Stop syncing with Google Drive on this device? Your local cookbook will stay on this device."
+  confirmLabel="Disconnect"
+  onConfirm={handleConfirmDisconnect}
+  onCancel={() => (disconnectConfirmOpen = false)}
+/>
+
+<ConfirmDialog
+  open={open && deleteConfirmOpen && driveState.linked}
+  title="Delete Drive backup"
+  message={deleteConfirmMessage}
+  confirmLabel={driveState.status === 'reconnect_needed'
+    ? 'Sign in & Delete'
+    : 'Delete Backup'}
+  onConfirm={handleConfirmDeleteBackup}
+  onCancel={() => (deleteConfirmOpen = false)}
+/>

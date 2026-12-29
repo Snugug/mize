@@ -39,6 +39,21 @@ export function createInitialDriveState(): DriveState {
   };
 }
 
+export function createDisconnectedDrivePatch(notice = ''): Partial<DriveState> {
+  return {
+    linked: false,
+    status: 'disconnected',
+    email: '',
+    lastSyncedAt: null,
+    hasPendingChanges: false,
+    error: '',
+    notice,
+    progress: null,
+    lastSummary: null,
+    lastSyncWasManual: false,
+  };
+}
+
 function getStorage(): Storage | null {
   try {
     const candidate =

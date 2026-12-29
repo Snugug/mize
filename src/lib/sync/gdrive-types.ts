@@ -20,11 +20,12 @@ export type DriveSyncStatus =
   | 'connecting'
   | 'connected'
   | 'syncing'
+  | 'deleting'
   | 'reconnect_needed'
   | 'error';
 
 export interface DriveSyncProgress {
-  phase: 'checking' | 'downloading' | 'uploading' | 'saving';
+  phase: 'checking' | 'downloading' | 'uploading' | 'saving' | 'deleting';
   completed?: number;
   total?: number;
 }

@@ -296,7 +296,7 @@ async function readDriveGeometry(page: Page) {
     const account = dlg.querySelector('.drive-account')!.getBoundingClientRect();
     const status = dlg.querySelector('.drive-status')!.getBoundingClientRect();
     const btn = dlg.querySelector('.drive-primary-btn')!.getBoundingClientRect();
-    const sec = dlg.querySelector('.drive-secondary-slot')!.getBoundingClientRect();
+    const foot = dlg.querySelector('.modal-footer')!.getBoundingClientRect();
     const box = dlg.getBoundingClientRect();
     return {
       dlgH: Math.round(box.height),
@@ -306,7 +306,8 @@ async function readDriveGeometry(page: Page) {
       btnY: Math.round(btn.top),
       btnW: Math.round(btn.width),
       btnH: Math.round(btn.height),
-      secY: Math.round(sec.top),
+      footY: Math.round(foot.top),
+      footH: Math.round(foot.height),
     };
   });
 }
@@ -927,4 +928,123 @@ test('SyncDialog Device tab fits QR code and connect form with bottom padding on
   });
   expect(landscapeMetrics.dlgBodyOverflow).toBe(0);
   expect(landscapeMetrics.scrolledBottomGapPx).toBeGreaterThanOrEqual(12);
+});
+
+test('SyncDialog Drive tab: shared footer height matches ImportRecipeDialog and shared modal confirmation deletes hidden Drive backup while keeping local recipes', async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  const drive = createMockDriveState();
+  await installGisAndDriveMocks(page, drive);
+
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto('/');
+
+  // Seed a local recipe and measure ImportRecipeDialog's .modal-footer height for parity check
+  await page.getByRole('button', { name: 'New Recipe' }).first().click();
+  await page.getByRole('button', { name: 'Import recipe' }).click();
+  const importDlg = page.getByRole('dialog', { name: 'Import Recipe' });
+  await expect(importDlg).toBeVisible();
+  const importFootH = Math.round(
+    (await importDlg.locator('.modal-footer').boundingBox())!.height,
+  );
+  await importDlg.getByRole('button', { name: 'Close' }).click();
+
+  await page.getByLabel('Recipe Name').fill('Keep Local Soup');
+  await page.getByLabel('Ingredients').fill('2 cups broth');
+  await page.getByLabel('Procedure').fill('Simmer 10 min.');
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(
+    page.getByRole('heading', { level: 1, name: 'Keep Local Soup' }),
+  ).toBeVisible();
+
+  // Open Sync & Backup -> Drive tab -> Connect
+  await page.getByRole('button', { name: 'Sync & Backup' }).click();
+  const syncDlg = page.getByRole('dialog', { name: 'Sync & Backup' });
+  await syncDlg.getByRole('tab', { name: 'Drive' }).click();
+  const geomDisconnected = await readDriveGeometry(page);
+  expect(geomDisconnected.footH).toBe(importFootH);
+
+  await syncDlg.getByRole('button', { name: 'Connect Google Drive' }).click();
+  await expect(syncDlg.getByText(/Synced just now/)).toBeVisible();
+  expect(await readDriveGeometry(page)).toEqual(geomDisconnected);
+
+  // Add an extra hidden photo file in Drive appDataFolder so we prove all hidden files get erased
+  drive.files.set('file-photo-1', {
+    id: 'file-photo-1',
+    name: 'img-0123456789abcdef',
+    mimeType: 'image/webp',
+    createdTime: new Date().toISOString(),
+    modifiedTime: new Date().toISOString(),
+    headRevisionId: 'rev-img-1',
+    body: Buffer.from('fake-webp'),
+  });
+  expect(drive.files.size).toBe(2);
+
+  // Offline disables Delete backup while keeping local Disconnect enabled
+  await page.context().setOffline(true);
+  await page.evaluate(() => window.dispatchEvent(new Event('offline')));
+  const deleteTrigger = syncDlg.getByRole('button', { name: 'Delete backup' });
+  await expect(deleteTrigger).toHaveAttribute('aria-disabled', 'true');
+  await expect(
+    syncDlg.getByRole('button', { name: 'Disconnect' }),
+  ).not.toHaveAttribute('aria-disabled', 'true');
+  await page.context().setOffline(false);
+  await page.evaluate(() => window.dispatchEvent(new Event('online')));
+  await expect(deleteTrigger).not.toHaveAttribute('aria-disabled', 'true');
+
+  // Click Delete backup -> opens shared ConfirmDialog with Cancel focused first and readable medium body text
+  await deleteTrigger.click();
+  const confirmDlg = page.getByRole('dialog', { name: 'Delete Drive backup' });
+  await expect(confirmDlg).toBeVisible();
+  await expect(confirmDlg.locator('.confirm-message')).toContainText('chef@example.com');
+  await expect(confirmDlg.locator('.confirm-message')).toContainText('Your local cookbook stays on this device.');
+  const msgWeight = await confirmDlg
+    .locator('.confirm-message')
+    .evaluate((el) => Number(getComputedStyle(el).fontWeight));
+  expect(msgWeight).toBeGreaterThanOrEqual(500);
+  await expect(confirmDlg.getByRole('button', { name: 'Cancel' })).toBeFocused();
+
+  // Cancelling keeps Drive files intact and returns to connected SyncDialog
+  await confirmDlg.getByRole('button', { name: 'Cancel' }).click();
+  await expect(confirmDlg).toBeHidden();
+  expect(drive.files.size).toBe(2);
+
+  // Confirming Delete Backup removes all hidden Drive files, disconnects, shows notice, and keeps 0px shift
+  await deleteTrigger.click();
+  await expect(confirmDlg).toBeVisible();
+  await confirmDlg.getByRole('button', { name: 'Delete Backup' }).click();
+  await expect(confirmDlg).toBeHidden();
+  await expect(
+    syncDlg.getByRole('button', { name: 'Connect Google Drive' }),
+  ).toBeVisible();
+  await expect(syncDlg.getByText('Drive backup deleted.')).toBeVisible();
+  expect(drive.files.size).toBe(0);
+  expect(await readDriveGeometry(page)).toEqual(geomDisconnected);
+
+  // Local recipe is completely untouched
+  await syncDlg.getByRole('button', { name: 'Close' }).click();
+  await expect(
+    page.getByRole('heading', { level: 1, name: 'Keep Local Soup' }),
+  ).toBeVisible();
+
+  // Reconnect, expire session (401), and verify "Sign in & Delete" re-authenticates and deletes cleanly
+  await page.getByRole('button', { name: 'Sync & Backup' }).click();
+  await syncDlg.getByRole('tab', { name: 'Drive' }).click();
+  await syncDlg.getByRole('button', { name: 'Connect Google Drive' }).click();
+  await expect(syncDlg.getByText(/Synced just now/)).toBeVisible();
+  expect(drive.files.size).toBe(1);
+
+  drive.failNextWith401 = true;
+  await syncDlg.getByRole('button', { name: 'Sync now with Google Drive' }).click();
+  await expect(syncDlg.getByText('Session expired', { exact: true })).toBeVisible();
+
+  await syncDlg.getByRole('button', { name: 'Delete backup' }).click();
+  await expect(confirmDlg).toBeVisible();
+  await confirmDlg.getByRole('button', { name: 'Sign in & Delete' }).click();
+  await expect(syncDlg.getByText('Drive backup deleted.')).toBeVisible();
+  expect(drive.files.size).toBe(0);
+
+  expect(errors).toEqual([]);
 });

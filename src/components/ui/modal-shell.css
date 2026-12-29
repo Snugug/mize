@@ -37,6 +37,7 @@
 
 .modal-footer {
   position: relative;
+  min-block-size: calc(var(--modal-foot-btn-h) + var(--modal-foot-pad-y) * 2 + 1px);
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -44,6 +45,10 @@
   padding: var(--modal-foot-pad-y) var(--space-4);
   border-block-start: 1px solid var(--border);
   flex-shrink: 0;
+}
+
+.modal-footer.is-empty {
+  border-block-start-color: transparent;
 }
 
 .modal-footer-status {

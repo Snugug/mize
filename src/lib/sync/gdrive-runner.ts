@@ -218,7 +218,9 @@ export async function applyDriveBroadcast(
         email: meta.email ?? '',
         lastSyncedAt: meta.lastSyncedAt ?? null,
         hasPendingChanges: meta.localDirty,
-        ...(hooks.getStatus() !== 'syncing' ? { status: 'connected' } : {}),
+        ...(hooks.getStatus() !== 'syncing' && hooks.getStatus() !== 'deleting'
+          ? { status: 'connected' }
+          : {}),
         error: '',
       });
     }

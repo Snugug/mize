@@ -1,26 +1,22 @@
 <script lang="ts">
   /**
    * Minimal, fixed-geometry Google Drive pane for SyncDialog.
-   * No decorative icon-over-title-over-button stack: the Drive rail tab already
-   * identifies Google Drive. Reserved constant-height slots guarantee 0px shift
-   * across disconnected, connecting, connected, syncing, expired, and disconnect states.
+   * Secondary account actions (Disconnect & Delete backup) live in SyncDriveFooter
+   * using modal-shell.css's shared footer geometry so all Drive states have 0px shift.
    */
-  import { onMount, tick } from 'svelte';
+  import { onMount } from 'svelte';
   import { formatRelativeSyncTime } from '$lib/sync/format-summary';
   import {
     connectGoogleDrive,
-    disconnectGoogleDrive,
     driveState,
     prepareGoogleSignIn,
     reconnectGoogleDrive,
     syncGoogleDriveNow,
   } from '$lib/sync/gdrive-session.svelte';
   import { suppressPointerFocusIfNeeded } from '$lib/ui/focus-modality';
-  import ConfirmDialog from '$components/ui/ConfirmDialog.svelte';
   import Icon from '$components/ui/Icon.svelte';
 
   let primaryBtnEl = $state<HTMLButtonElement>();
-  let disconnectDialogOpen = $state(false);
   let nowTick = $state(Date.now());
 
   onMount(() => {
@@ -30,8 +26,16 @@
     return () => clearInterval(interval);
   });
 
+  export function focusPrimary(): void {
+    if (!primaryBtnEl) return;
+    primaryBtnEl.focus();
+    suppressPointerFocusIfNeeded(primaryBtnEl);
+  }
+
   const isBusy = $derived(
-    driveState.status === 'connecting' || driveState.status === 'syncing',
+    driveState.status === 'connecting' ||
+      driveState.status === 'syncing' ||
+      driveState.status === 'deleting',
   );
 
   const primaryMode = $derived.by(() => {
@@ -56,6 +60,7 @@
   const primaryLabel = $derived.by(() => {
     if (driveState.status === 'connecting') return 'Connecting…';
     if (driveState.status === 'syncing') return 'Syncing…';
+    if (driveState.status === 'deleting') return 'Deleting…';
     switch (primaryMode) {
       case 'connect':
         return 'Connect Google Drive';
@@ -72,6 +77,7 @@
   const primaryAriaLabel = $derived.by(() => {
     if (driveState.status === 'connecting') return 'Connecting to Google Drive';
     if (driveState.status === 'syncing') return 'Syncing with Google Drive';
+    if (driveState.status === 'deleting') return 'Deleting Google Drive backup';
     switch (primaryMode) {
       case 'reconnect':
         return 'Reconnect Google Drive';
@@ -93,6 +99,18 @@
     tone: 'muted' | 'warn';
   }>(() => {
     if (driveState.status === 'connecting') {
+      return { text: '', tone: 'muted' };
+    }
+    if (driveState.status === 'deleting') {
+      if (
+        typeof driveState.progress?.total === 'number' &&
+        driveState.progress.total > 0
+      ) {
+        return {
+          text: `Deleting ${driveState.progress.completed ?? 0}/${driveState.progress.total} files`,
+          tone: 'muted',
+        };
+      }
       return { text: '', tone: 'muted' };
     }
     if (driveState.status === 'syncing') {
@@ -143,15 +161,8 @@
     return { text: '', tone: 'muted' };
   });
 
-  $effect(() => {
-    if (!driveState.linked && disconnectDialogOpen) {
-      disconnectDialogOpen = false;
-    }
-  });
-
   function handlePrimaryClick(): void {
     if (primaryDisabled) return;
-    disconnectDialogOpen = false;
     if (primaryMode === 'connect') {
       void connectGoogleDrive();
     } else if (primaryMode === 'reconnect') {
@@ -160,16 +171,6 @@
       void prepareGoogleSignIn();
     } else {
       void syncGoogleDriveNow({ background: false, force: true });
-    }
-  }
-
-  async function confirmDisconnect(): Promise<void> {
-    disconnectDialogOpen = false;
-    await disconnectGoogleDrive();
-    await tick();
-    if (primaryBtnEl) {
-      primaryBtnEl.focus();
-      suppressPointerFocusIfNeeded(primaryBtnEl);
     }
   }
 </script>
@@ -203,34 +204,17 @@
     aria-label={primaryAriaLabel}
     onclick={handlePrimaryClick}
   >
-    <Icon name={primaryMode === 'connect' ? 'cloud' : 'sync'} size={17} />
+    <Icon
+      name={driveState.status === 'deleting'
+        ? 'trash'
+        : primaryMode === 'connect'
+          ? 'cloud'
+          : 'sync'}
+      size={17}
+    />
     <span>{primaryLabel}</span>
   </button>
-
-  <div class="drive-secondary-slot">
-    {#if driveState.linked}
-      <button
-        type="button"
-        class="btn btn-ghost btn-sm disconnect-trigger"
-        aria-disabled={isBusy ? 'true' : undefined}
-        onclick={() => {
-          if (!isBusy) disconnectDialogOpen = true;
-        }}
-      >
-        Disconnect
-      </button>
-    {/if}
-  </div>
 </div>
-
-<ConfirmDialog
-  open={disconnectDialogOpen}
-  title="Disconnect Google Drive"
-  message="Stop syncing with Google Drive on this device? Your local cookbook will stay on this device."
-  confirmLabel="Disconnect"
-  onConfirm={confirmDisconnect}
-  onCancel={() => (disconnectDialogOpen = false)}
-/>
 
 <style>
   .drive-pane {
@@ -284,26 +268,10 @@
     min-block-size: 2.6rem;
   }
 
-  .drive-secondary-slot {
-    block-size: 2.4rem;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: var(--space-2);
-  }
-
-  .disconnect-trigger {
-    color: var(--ink-muted);
-  }
-
   @media (pointer: coarse) {
     .drive-primary-btn {
       block-size: 2.75rem;
       min-block-size: 2.75rem;
-    }
-
-    .drive-secondary-slot {
-      block-size: 2.75rem;
     }
   }
 </style>

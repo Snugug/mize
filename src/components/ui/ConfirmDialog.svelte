@@ -71,7 +71,9 @@
 
   .confirm-message {
     margin: 0;
-    color: var(--ink-muted);
+    color: var(--ink);
+    font-size: 0.95rem;
+    font-weight: var(--font-body-bold-weight);
     line-height: 1.5;
   }
 

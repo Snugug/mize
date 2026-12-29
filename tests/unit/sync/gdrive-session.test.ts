@@ -30,6 +30,8 @@ vi.mock('$lib/state/cookbook.svelte', () => ({
 
 const mockRunSync = vi.fn();
 const mockFetchIdentity = vi.fn();
+const mockListFiles = vi.fn();
+const mockDeleteFile = vi.fn();
 
 vi.mock('$lib/sync/gdrive-sync', () => ({
   runDriveSyncCycle: (...args: unknown[]) => mockRunSync(...args),
@@ -38,6 +40,8 @@ vi.mock('$lib/sync/gdrive-sync', () => ({
 vi.mock('$lib/sync/gdrive-api', () => ({
   createDriveApiClient: () => ({
     fetchAccountIdentity: (...args: unknown[]) => mockFetchIdentity(...args),
+    listAppDataFiles: (...args: unknown[]) => mockListFiles(...args),
+    deleteFile: (...args: unknown[]) => mockDeleteFile(...args),
   }),
 }));
 
@@ -59,6 +63,7 @@ vi.mock('$lib/sync/gdrive-auth', async () => {
 import { readDriveMeta, writeDriveMeta } from '$lib/sync/gdrive-meta';
 import {
   connectGoogleDrive,
+  deleteGoogleDriveBackup,
   disconnectGoogleDrive,
   driveState,
   initDriveSync,
@@ -141,6 +146,8 @@ describe('gdrive-session store & auto-sync scheduler', () => {
     mockGisReady = true;
     mockRunSync.mockReset();
     mockFetchIdentity.mockReset();
+    mockListFiles.mockReset();
+    mockDeleteFile.mockReset();
     mockRequestToken.mockReset();
   });
 
@@ -429,5 +436,145 @@ describe('gdrive-session store & auto-sync scheduler', () => {
     await vi.advanceTimersByTimeAsync(10);
     expect(driveState.status).toBe('connected');
     peer.close();
+  });
+
+  it('deletes all Drive appData files, disconnects, broadcasts disconnected, and sets notice', async () => {
+    secrets.set(
+      'gdrive-token',
+      JSON.stringify({ accessToken: 'tok-del', expiresAt: Date.now() + 3_600_000 }),
+    );
+    writeDriveMeta({
+      linked: true,
+      email: 'alice@example.com',
+      permissionId: 'perm-alice',
+      localDirty: false,
+      mutationSeq: 1,
+      pendingPhotoSync: false,
+    });
+    mockRunSync.mockResolvedValueOnce({
+      cookbookFileId: 'f-1',
+      lastSyncedRevisionId: 'rev-1',
+      pendingPhotoSync: false,
+      incompleteUpload: false,
+      summary: { recipesMerged: 0, mealsMerged: 0, imagesMerged: 0 },
+      pushed: false,
+    });
+    mockListFiles.mockResolvedValueOnce([
+      { id: 'f-1', name: 'cookbook.json' },
+      { id: 'f-2', name: 'img-deadbeef' },
+    ]);
+    mockDeleteFile.mockResolvedValue(undefined);
+
+    const peer = new FakeBroadcastChannel('mize-gdrive-sync');
+    const peerMessages: unknown[] = [];
+    peer.addEventListener('message', (e) => peerMessages.push(e.data));
+
+    cleanup = initDriveSync();
+    await vi.runAllTimersAsync();
+    expect(driveState.status).toBe('connected');
+
+    const ok = await deleteGoogleDriveBackup();
+    expect(ok).toBe(true);
+    expect(mockDeleteFile).toHaveBeenCalledTimes(2);
+    expect(driveState.linked).toBe(false);
+    expect(driveState.status).toBe('disconnected');
+    expect(driveState.notice).toBe('Drive backup deleted.');
+    expect(readDriveMeta()).toBeNull();
+    expect(secrets.has('gdrive-token')).toBe(false);
+    expect(peerMessages).toContainEqual({ type: 'disconnected' });
+    peer.close();
+  });
+
+  it('re-authenticates with account check when deleting with an expired session and rejects wrong account', async () => {
+    writeDriveMeta({
+      linked: true,
+      email: 'alice@example.com',
+      permissionId: 'perm-alice',
+      localDirty: false,
+      mutationSeq: 1,
+      pendingPhotoSync: false,
+    });
+    cleanup = initDriveSync();
+    await prepareGoogleSignIn();
+    await vi.runAllTimersAsync();
+    expect(driveState.status).toBe('reconnect_needed');
+
+    // Wrong account must NEVER delete files
+    mockRequestToken.mockResolvedValueOnce({
+      accessToken: 'tok-bob',
+      expiresAt: Date.now() + 3_600_000,
+    });
+    mockFetchIdentity.mockResolvedValueOnce({
+      email: 'bob@example.com',
+      permissionId: 'perm-bob',
+    });
+    const wrongOk = await deleteGoogleDriveBackup();
+    expect(wrongOk).toBe(false);
+    expect(mockListFiles).not.toHaveBeenCalled();
+    expect(driveState.linked).toBe(true);
+    expect(driveState.status).toBe('reconnect_needed');
+    expect(driveState.error).toContain('bob@example.com');
+
+    // Correct account deletes and disconnects
+    mockRequestToken.mockResolvedValueOnce({
+      accessToken: 'tok-alice',
+      expiresAt: Date.now() + 3_600_000,
+    });
+    mockFetchIdentity.mockResolvedValueOnce({
+      email: 'alice@example.com',
+      permissionId: 'perm-alice',
+    });
+    mockListFiles.mockResolvedValueOnce([{ id: 'f-1', name: 'cookbook.json' }]);
+    mockDeleteFile.mockResolvedValueOnce(undefined);
+
+    const rightOk = await deleteGoogleDriveBackup();
+    expect(rightOk).toBe(true);
+    expect(mockDeleteFile).toHaveBeenCalledWith(
+      'tok-alice',
+      'f-1',
+      expect.any(AbortSignal),
+    );
+    expect(driveState.linked).toBe(false);
+    expect(driveState.notice).toBe('Drive backup deleted.');
+  });
+
+  it('keeps account linked with error if partial deletion fails so user can retry', async () => {
+    secrets.set(
+      'gdrive-token',
+      JSON.stringify({ accessToken: 'tok-del', expiresAt: Date.now() + 3_600_000 }),
+    );
+    writeDriveMeta({
+      linked: true,
+      email: 'alice@example.com',
+      localDirty: false,
+      mutationSeq: 1,
+      pendingPhotoSync: false,
+    });
+    mockRunSync.mockResolvedValueOnce({
+      cookbookFileId: 'f-1',
+      lastSyncedRevisionId: 'rev-1',
+      pendingPhotoSync: false,
+      incompleteUpload: false,
+      summary: { recipesMerged: 0, mealsMerged: 0, imagesMerged: 0 },
+      pushed: false,
+    });
+    mockListFiles.mockResolvedValueOnce([
+      { id: 'f-1', name: 'cookbook.json' },
+      { id: 'f-2', name: 'img-fail' },
+    ]);
+    mockDeleteFile.mockImplementation(async (_t, id) => {
+      if (id === 'f-2') {
+        throw new DriveApiError('transient', 'boom', { status: 500 });
+      }
+    });
+
+    cleanup = initDriveSync();
+    await vi.runAllTimersAsync();
+
+    const ok = await deleteGoogleDriveBackup();
+    expect(ok).toBe(false);
+    expect(driveState.linked).toBe(true);
+    expect(driveState.status).toBe('error');
+    expect(driveState.error).toContain('Could not delete all Drive backup files');
   });
 });

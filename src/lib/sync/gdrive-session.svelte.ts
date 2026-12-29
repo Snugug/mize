@@ -8,6 +8,7 @@ import { database, onCookbookMutated } from '$lib/db/client';
 import {
   attachDriveLifecycleListeners,
   clearDriveMeta,
+  createDisconnectedDrivePatch,
   createDriveBroadcastChannel,
   createInitialDriveState,
   isDriveConfigured,
@@ -16,6 +17,7 @@ import {
   writeDriveMeta,
   type DriveChannelHandle,
 } from './gdrive-meta';
+import { getLoadedDriveAuth, loadDriveRuntime } from './gdrive-runtime';
 import type {
   DriveAccountMeta,
   DriveBroadcastMessage,
@@ -26,44 +28,15 @@ import type {
 const DEBOUNCE_MS = 1_000;
 const VISIBILITY_THROTTLE_MS = 60_000;
 
-interface DriveRuntime {
-  auth: typeof import('./gdrive-auth');
-  api: typeof import('./gdrive-api');
-  connect: typeof import('./gdrive-connect');
-  runner: typeof import('./gdrive-runner');
-  lock: typeof import('./gdrive-lock');
-}
-
 export const driveState = $state<DriveState>(createInitialDriveState());
 
 let cachedToken: { accessToken: string; expiresAt: number } | null = null;
-let loadedAuth: typeof import('./gdrive-auth') | null = null;
-let runtimePromise: Promise<DriveRuntime> | null = null;
 let channel: DriveChannelHandle | null = null;
 let debounceTimer: ReturnType<typeof setTimeout> | undefined;
 let activeAbort: AbortController | null = null;
 let sessionEpoch = 0;
 let autoSyncPausedForQuota = false;
 let gisLoadInFlight: Promise<void> | null = null;
-
-function loadRuntime(): Promise<DriveRuntime> {
-  runtimePromise ??= Promise.all([
-    import('./gdrive-auth'),
-    import('./gdrive-api'),
-    import('./gdrive-connect'),
-    import('./gdrive-runner'),
-    import('./gdrive-lock'),
-  ])
-    .then(([auth, api, connect, runner, lock]) => {
-      loadedAuth = auth;
-      return { auth, api, connect, runner, lock };
-    })
-    .catch((err) => {
-      runtimePromise = null;
-      throw err;
-    });
-  return runtimePromise;
-}
 
 function clearDebounce(): void {
   if (debounceTimer !== undefined) {
@@ -80,25 +53,14 @@ function isLocalTokenFresh(now = Date.now()): boolean {
   );
 }
 
-function resetInMemoryDisconnected(): void {
+function resetInMemoryDisconnected(notice = ''): void {
   sessionEpoch += 1;
   clearDebounce();
   activeAbort?.abort();
   activeAbort = null;
   cachedToken = null;
   autoSyncPausedForQuota = false;
-  Object.assign(driveState, {
-    linked: false,
-    status: 'disconnected',
-    email: '',
-    lastSyncedAt: null,
-    hasPendingChanges: false,
-    error: '',
-    notice: '',
-    progress: null,
-    lastSummary: null,
-    lastSyncWasManual: false,
-  });
+  Object.assign(driveState, createDisconnectedDrivePatch(notice));
 }
 
 function scheduleDebouncedSync(): void {
@@ -107,6 +69,7 @@ function scheduleDebouncedSync(): void {
     !driveState.configured ||
     !driveState.linked ||
     driveState.offline ||
+    driveState.status === 'deleting' ||
     autoSyncPausedForQuota ||
     !isLocalTokenFresh()
   ) {
@@ -127,7 +90,7 @@ async function handleBroadcastMessage(msg: DriveBroadcastMessage): Promise<void>
     if (driveState.linked) driveState.hasPendingChanges = true;
     return;
   }
-  const { runner } = await loadRuntime();
+  const { runner } = await loadDriveRuntime();
   await runner.applyDriveBroadcast(msg, {
     isLinked: () => driveState.linked,
     getStatus: () => driveState.status,
@@ -151,7 +114,7 @@ export function prepareGoogleSignIn(): Promise<void> {
   driveState.gisError = '';
   gisLoadInFlight = (async () => {
     try {
-      const { auth } = await loadRuntime();
+      const { auth } = await loadDriveRuntime();
       await auth.preloadGis();
       driveState.gisReady = auth.isGisReady();
     } catch {
@@ -170,7 +133,7 @@ async function completeAuthFlow(
   priorMeta: DriveAccountMeta | null,
 ): Promise<void> {
   const startEpoch = ++sessionEpoch;
-  const { auth, api, connect, lock } = await loadRuntime();
+  const { auth, api, connect, lock } = await loadDriveRuntime();
   await connect.runConnectFlow({
     tokenPromise,
     mode,
@@ -200,12 +163,13 @@ async function completeAuthFlow(
 }
 
 export function connectGoogleDrive(): Promise<void> {
-  if (!loadedAuth?.isGisReady()) {
+  const auth = getLoadedDriveAuth();
+  if (!auth?.isGisReady()) {
     driveState.error = 'Could not load Google sign-in.';
     return Promise.resolve();
   }
   return completeAuthFlow(
-    loadedAuth.requestDriveToken({ prompt: 'select_account' }),
+    auth.requestDriveToken({ prompt: 'select_account' }),
     'connect',
     null,
   );
@@ -213,12 +177,13 @@ export function connectGoogleDrive(): Promise<void> {
 
 export function reconnectGoogleDrive(): Promise<void> {
   const priorMeta = readDriveMeta();
-  if (!loadedAuth?.isGisReady()) {
+  const auth = getLoadedDriveAuth();
+  if (!auth?.isGisReady()) {
     driveState.error = 'Could not load Google sign-in.';
     return Promise.resolve();
   }
   return completeAuthFlow(
-    loadedAuth.requestDriveToken({ prompt: '', loginHint: priorMeta?.email }),
+    auth.requestDriveToken({ prompt: '', loginHint: priorMeta?.email }),
     'reconnect',
     priorMeta,
   );
@@ -230,7 +195,7 @@ export async function syncGoogleDriveNow(options?: {
 }): Promise<void> {
   const meta = readDriveMeta();
   if (!driveState.configured || !meta?.linked || driveState.offline) return;
-  const { runner } = await loadRuntime();
+  const { runner } = await loadDriveRuntime();
   await runner.executeDriveSync(
     {
       getEpoch: () => sessionEpoch,
@@ -258,15 +223,43 @@ export async function syncGoogleDriveNow(options?: {
   );
 }
 
-export async function disconnectGoogleDrive(): Promise<void> {
-  resetInMemoryDisconnected();
+async function disconnectInternal(notice = ''): Promise<void> {
+  resetInMemoryDisconnected(notice);
   clearDriveMeta();
   channel?.post({ type: 'disconnected' });
   await database.deleteSecret('gdrive-token').catch(() => {});
 }
 
+export async function disconnectGoogleDrive(): Promise<void> {
+  await disconnectInternal();
+}
+
+export async function deleteGoogleDriveBackup(): Promise<boolean> {
+  const meta = readDriveMeta();
+  if (!driveState.configured || !meta?.linked || driveState.offline) {
+    return false;
+  }
+  clearDebounce();
+  const { api, auth, del } = await loadDriveRuntime();
+  return del.executeDriveBackupDelete({
+    api: api.createDriveApiClient(),
+    auth,
+    getEpoch: () => sessionEpoch,
+    getToken: () => cachedToken,
+    setToken: (t) => { cachedToken = t; },
+    setActiveAbort: (c) => { activeAbort = c; },
+    getChannel: () => channel,
+    patchState: (patch) => { Object.assign(driveState, patch); },
+    finalizeDeletedDisconnect: (notice) => disconnectInternal(notice),
+  });
+}
+
 function maybeSyncOnResume(forceWhenDirty: boolean): void {
-  if (driveState.status === 'connecting' || driveState.status === 'syncing') {
+  if (
+    driveState.status === 'connecting' ||
+    driveState.status === 'syncing' ||
+    driveState.status === 'deleting'
+  ) {
     return;
   }
   const current = readDriveMeta();
@@ -301,7 +294,7 @@ export function initDriveSync(): () => void {
       status: 'connected' as DriveSyncStatus,
     });
     const bootEpoch = sessionEpoch;
-    void loadRuntime().then(async ({ auth }) => {
+    void loadDriveRuntime().then(async ({ auth }) => {
       if (sessionEpoch !== bootEpoch) return;
       cachedToken = await auth.readCachedToken();
       if (sessionEpoch !== bootEpoch) return;
