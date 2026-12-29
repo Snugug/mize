@@ -161,9 +161,13 @@ export function formatBetweenWindow(
   if (isValidTime24(serveTime) && rMax < 1440) {
     const earliest = formatClockTime(serveTime, rMax);
     const latest = formatClockTime(serveTime, rMin);
-    return `Between ${earliest} and ${latest}`;
+    return earliest === latest ? `At ${earliest}` : `Between ${earliest} and ${latest}`;
   }
-  return `Between ${formatRangeDuration(rMin)} and ${formatRangeDuration(rMax)} before`;
+  const minDur = formatRangeDuration(rMin);
+  const maxDur = formatRangeDuration(rMax);
+  return minDur === maxDur
+    ? `${minDur} before`
+    : `Between ${minDur} and ${maxDur} before`;
 }
 
 export function formatMealDateTimeSummary(

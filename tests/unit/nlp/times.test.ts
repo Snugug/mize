@@ -260,4 +260,19 @@ describe('parseProcedureTimes', () => {
     expect(ahead.active).toEqual({ minMinutes: 15 });
     expect(ahead.inactive).toBeUndefined();
   });
+
+  it('collapses ranges whose rounded min and max format identically to a single value', () => {
+    // e.g. 12 min + 10–25 sec => 12.17–12.42 min, both round to 12 min
+    expect(formatTimeSpan({ minMinutes: 12.17, maxMinutes: 12.42 })).toBe('12 min');
+    expect(formatTimeSpan({ minMinutes: 11.75, maxMinutes: 12.25 })).toBe('12 min');
+    expect(formatTimeSpan({ minMinutes: 12, maxMinutes: 12 })).toBe('12 min');
+    // Multi-day sub-hour spread that rounds to the same day label
+    expect(formatTimeSpan({ minMinutes: 1440, maxMinutes: 1460 })).toBe('1 day');
+    // 1 day 23 hr 50 min rolls over cleanly instead of "1 day 24 hr"
+    expect(formatTimeSpan({ minMinutes: 2870 })).toBe('2 days');
+    // Manual input formatter collapses sub-hundredth ranges too
+    expect(formatTimeSpanInput({ minMinutes: 12.001, maxMinutes: 12.004 })).toBe('12');
+    // Distinct rounded endpoints still format as a range
+    expect(formatTimeSpan({ minMinutes: 11.4, maxMinutes: 12.6 })).toBe('11 min–13 min');
+  });
 });

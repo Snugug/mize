@@ -109,7 +109,7 @@ function sanitizeTimeSpan(value: unknown): TimeSpan | undefined {
   if (
     typeof value.maxMinutes === 'number' &&
     Number.isFinite(value.maxMinutes) &&
-    value.maxMinutes >= value.minMinutes
+    value.maxMinutes > value.minMinutes
   ) {
     out.maxMinutes = value.maxMinutes;
   }

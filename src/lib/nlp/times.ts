@@ -223,8 +223,12 @@ function formatSingleMinutes(mins: number): string {
   }
   const rounded = Math.round(mins);
   if (rounded >= 1440) {
-    const days = Math.floor(rounded / 1440);
-    const remHrs = Math.round((rounded % 1440) / 60);
+    let days = Math.floor(rounded / 1440);
+    let remHrs = Math.round((rounded % 1440) / 60);
+    if (remHrs >= 24) {
+      days += 1;
+      remHrs = 0;
+    }
     const dayLabel = days === 1 ? '1 day' : `${days} days`;
     return remHrs === 0 ? dayLabel : `${dayLabel} ${remHrs} hr`;
   }
@@ -236,10 +240,14 @@ function formatSingleMinutes(mins: number): string {
 
 export function formatTimeSpan(span?: TimeSpan): string {
   if (!span) return '';
+  const minLabel = formatSingleMinutes(span.minMinutes);
   if (span.maxMinutes !== undefined && span.maxMinutes > span.minMinutes) {
-    return `${formatSingleMinutes(span.minMinutes)}–${formatSingleMinutes(span.maxMinutes)}`;
+    const maxLabel = formatSingleMinutes(span.maxMinutes);
+    if (maxLabel !== minLabel) {
+      return `${minLabel}–${maxLabel}`;
+    }
   }
-  return formatSingleMinutes(span.minMinutes);
+  return minLabel;
 }
 
 /**
@@ -255,7 +263,9 @@ export function formatTimeSpanInput(span?: TimeSpan): string {
   const min = Math.round(span.minMinutes * 100) / 100;
   if (span.maxMinutes !== undefined && span.maxMinutes > span.minMinutes) {
     const max = Math.round(span.maxMinutes * 100) / 100;
-    return `${min}–${max}`;
+    if (max > min) {
+      return `${min}–${max}`;
+    }
   }
   return String(min);
 }
