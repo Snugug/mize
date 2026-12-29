@@ -64,15 +64,18 @@ export function solveDayZeroSchedule(
       const step = day0[i];
       const dur = stepTotalMinutes(step);
       const ov = overrides[step.id];
+      const next = i + 1 < day0.length ? day0[i + 1] : undefined;
+      const nextStart = Math.max(0, next?.startMinutesBeforeServe ?? 0);
       if (ov?.minutesBeforeServe !== undefined) {
-        step.startMinutesBeforeServe = Math.max(0, Math.round(ov.minutesBeforeServe));
-        step.endMinutesBeforeServe = step.startMinutesBeforeServe - dur;
-        step.startRangeMinBefore = step.startMinutesBeforeServe;
-        step.startRangeMaxBefore = step.startMinutesBeforeServe;
+        const pinnedStart = Math.max(0, Math.round(ov.minutesBeforeServe));
+        // An earlier step on Day 0 must finish at or before its next step in the same recipe starts.
+        const effectiveStart = Math.max(pinnedStart, nextStart + dur);
+        step.startMinutesBeforeServe = effectiveStart;
+        step.endMinutesBeforeServe = effectiveStart - dur;
+        step.startRangeMinBefore = effectiveStart;
+        step.startRangeMaxBefore = effectiveStart;
       } else {
-        const next = i + 1 < day0.length ? day0[i + 1] : undefined;
-        const nextStart = next?.startMinutesBeforeServe ?? 0;
-        const end = Math.max(0, nextStart);
+        const end = nextStart;
         step.endMinutesBeforeServe = end;
         step.startMinutesBeforeServe = end + dur;
 
@@ -144,7 +147,13 @@ export function solveDayZeroSchedule(
 
   // Preserve any oven/active shift deltas on the step's min/max start range
   for (const step of day0Steps) {
-    if (step.pinnedTime) continue;
+    if (step.pinnedTime) {
+      if (step.startMinutesBeforeServe !== undefined) {
+        step.startRangeMinBefore = step.startMinutesBeforeServe;
+        step.startRangeMaxBefore = step.startMinutesBeforeServe;
+      }
+      continue;
+    }
     const init = initialStartById.get(step.id);
     if (
       init !== undefined &&

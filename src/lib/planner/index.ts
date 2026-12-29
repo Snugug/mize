@@ -159,7 +159,12 @@ export function buildPrepPlan(input: PlannerInput): PrepPlan {
   const steps = solveDayZeroSchedule(dayAssigned, overrides);
 
   const allTasks: PrepTask[] = steps.map((step) => toPrepTask(step, overrides));
-  const days = groupIntoDaysAndWindows(allTasks, input.serveDate, input.serveTime);
+  const days = groupIntoDaysAndWindows(
+    allTasks,
+    input.serveDate,
+    input.serveTime,
+    input.prerequisitesByTaskId,
+  );
   const conflictCount = allTasks.filter((t) => t.conflict !== undefined).length;
 
   return {

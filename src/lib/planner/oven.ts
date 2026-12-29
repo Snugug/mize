@@ -37,7 +37,6 @@ export function propagateEarlierInRecipe(
     const cur = recipeSteps[i];
     const next = recipeSteps[i + 1];
     if (cur.dayOffset !== 0 || next.dayOffset !== 0) continue;
-    if (cur.pinnedTime) continue;
     const neededEnd = next.startMinutesBeforeServe ?? 0;
     const dur = stepTotalMinutes(cur);
     if ((cur.endMinutesBeforeServe ?? 0) < neededEnd) {

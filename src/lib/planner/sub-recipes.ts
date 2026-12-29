@@ -39,6 +39,7 @@ export interface MealPrepPlanWithSubRecipes {
   openTargetByTrackKey: Record<string, PlanOpenTarget>;
   batchTrackKeys: string[];
   sharedBatches: SharedSubBatchInfo[];
+  prerequisitesByTaskId: Record<string, string[]>;
 }
 
 export function buildMealPrepPlanWithSubRecipes(
@@ -53,6 +54,7 @@ export function buildMealPrepPlanWithSubRecipes(
     openTargetByTrackKey: {},
     batchTrackKeys: [],
     sharedBatches: [],
+    prerequisitesByTaskId: {},
   };
   if (!meal || meal.items.length === 0) return empty;
 
@@ -127,6 +129,7 @@ export function buildMealPrepPlanWithSubRecipes(
       openTargetByTrackKey,
       batchTrackKeys,
       sharedBatches: [],
+      prerequisitesByTaskId: {},
     };
   }
 
@@ -289,11 +292,26 @@ export function buildMealPrepPlanWithSubRecipes(
     });
   }
 
+  const prerequisitesByTaskId: Record<string, string[]> = {};
+  for (const c of constraints) {
+    const trackRec = resolvedRecipeMap.get(c.trackKey);
+    if (!trackRec || trackRec.groups.length === 0) continue;
+    const trackTaskIds = trackRec.groups.map((g) => `${c.trackKey}:${g.id}`);
+    for (const downId of c.downstreamTaskIds) {
+      const list = prerequisitesByTaskId[downId] ?? [];
+      for (const tid of trackTaskIds) {
+        if (!list.includes(tid)) list.push(tid);
+      }
+      prerequisitesByTaskId[downId] = list;
+    }
+  }
+
   const plan = scheduleExpandedTracks({
     plannerItems,
     resolvedRecipeMap,
     constraints,
     scaleByTaskId,
+    prerequisitesByTaskId,
     serveDate: meal.serveDate,
     serveTime: meal.serveTime,
     mealPlan: meal.plan,
@@ -306,5 +324,6 @@ export function buildMealPrepPlanWithSubRecipes(
     openTargetByTrackKey,
     batchTrackKeys,
     sharedBatches,
+    prerequisitesByTaskId,
   };
 }

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { parseIngredientBlock, parseProcedureTimes } from '$lib/nlp';
 import { buildPrepPlan, normalizeMealPlan, pruneMealPlan } from '$lib/planner';
 import {
+  canSwapWindowTasks,
   reorderMealWindowTasks,
   setMealDateTime,
   setMealOverride,
@@ -624,5 +625,103 @@ describe('meal prep planner schedule & mutations', () => {
       'r-b:g-b',
       'r-a:g-a',
     ]);
+  });
+
+  it('pulls steps 1-3 ahead when step 4 moves to 2-3 hr before, clears conflicting pins/orders, and blocks inverting same-recipe steps', () => {
+    const fourStep = makeRecipe('r-x', 'Recipe X', [
+      makeGroup('s1', 'Step 1', 'Chop aromatics for 15 minutes.'),
+      makeGroup('s2', 'Step 2', 'Saute aromatics for 15 minutes.'),
+      makeGroup('s3', 'Step 3', 'Simmer sauce for 15 minutes.'),
+      makeGroup('s4', 'Step 4', 'Finish and glaze for 15 minutes.'),
+    ]);
+    const side = makeRecipe('r-y', 'Side Y', [
+      makeGroup('y1', 'Toss Side', 'Toss greens for 10 minutes.'),
+    ]);
+
+    // Start with previously pinned later times + stale inverted manual orders on steps 1–3
+    let meal: MealRecord = {
+      id: 'm-deps',
+      updatedAt: 1,
+      name: 'Four Step Dinner',
+      items: [
+        { recipeId: fourStep.id, scale: 1, addedAt: 1 },
+        { recipeId: side.id, scale: 1, addedAt: 2 },
+      ],
+      checkedShopKeys: [],
+      plan: {
+        overrides: {
+          'r-x:s1': { dayOffset: 0, minutesBeforeServe: WINDOW_PIN_MINUTES.final, order: 3 },
+          'r-x:s2': { dayOffset: 0, minutesBeforeServe: WINDOW_PIN_MINUTES.final, order: 2 },
+          'r-x:s3': { dayOffset: 0, minutesBeforeServe: WINDOW_PIN_MINUTES.final, order: 1 },
+          'r-x:s4': { dayOffset: 0, minutesBeforeServe: WINDOW_PIN_MINUTES.finish, order: 0 },
+        },
+      },
+    };
+
+    // Move Step 4 to 2–3 hr before (150 min)
+    meal = setMealOverride(meal, fourStep, 'r-x:s4', {
+      dayOffset: 0,
+      minutesBeforeServe: WINDOW_PIN_MINUTES.hr2,
+    });
+
+    // Conflicting later pins and stale orders on steps 1–3 are cleared
+    expect(meal.plan?.overrides?.['r-x:s1']?.minutesBeforeServe).toBeUndefined();
+    expect(meal.plan?.overrides?.['r-x:s2']?.minutesBeforeServe).toBeUndefined();
+    expect(meal.plan?.overrides?.['r-x:s3']?.minutesBeforeServe).toBeUndefined();
+    expect(meal.plan?.overrides?.['r-x:s1']?.order).toBeUndefined();
+
+    const plan = buildPrepPlan({
+      items: [
+        { recipe: fourStep, scale: 1 },
+        { recipe: side, scale: 1 },
+      ],
+      plan: meal.plan,
+    });
+    const ordered = plan.days.flatMap((d) => d.windows.flatMap((w) => w.tasks));
+    const recipeXTasks = ordered.filter((t) => t.entryKey === 'r-x');
+    expect(recipeXTasks.map((t) => t.groupId)).toEqual(['s1', 's2', 's3', 's4']);
+    // Strictly chronological start times: s1 > s2 > s3 > s4 (minutes before serve)
+    expect(recipeXTasks[3].startMinutesBeforeServe).toBe(WINDOW_PIN_MINUTES.hr2);
+    expect(recipeXTasks[2].startMinutesBeforeServe!).toBeGreaterThanOrEqual(
+      recipeXTasks[3].startMinutesBeforeServe! + 15,
+    );
+    expect(recipeXTasks[1].startMinutesBeforeServe!).toBeGreaterThanOrEqual(
+      recipeXTasks[2].startMinutesBeforeServe! + 15,
+    );
+    expect(recipeXTasks[0].startMinutesBeforeServe!).toBeGreaterThanOrEqual(
+      recipeXTasks[1].startMinutesBeforeServe! + 15,
+    );
+
+    // Even with stale/corrupted direct overrides (without going through setMealOverride),
+    // solver + window topological sort still preserve s1 -> s2 -> s3 -> s4!
+    const corruptedPlan = buildPrepPlan({
+      items: [{ recipe: fourStep, scale: 1 }],
+      plan: {
+        overrides: {
+          'r-x:s1': { dayOffset: 0, minutesBeforeServe: 30, order: 3 },
+          'r-x:s2': { dayOffset: 0, minutesBeforeServe: 45, order: 2 },
+          'r-x:s3': { dayOffset: 0, minutesBeforeServe: 60, order: 1 },
+          'r-x:s4': { dayOffset: 0, minutesBeforeServe: WINDOW_PIN_MINUTES.hr2, order: 0 },
+        },
+      },
+    });
+    const corruptedOrdered = corruptedPlan.days.flatMap((d) =>
+      d.windows.flatMap((w) => w.tasks),
+    );
+    expect(corruptedOrdered.map((t) => t.groupId)).toEqual(['s1', 's2', 's3', 's4']);
+
+    // Reordering blocks swapping two adjacent steps of the same recipe,
+    // while allowing interleaving with another recipe in the same window.
+    expect(canSwapWindowTasks('r-x:s3', 'r-x:s4')).toBe(false);
+    expect(canSwapWindowTasks('r-x:s3', 'r-y:y1')).toBe(true);
+    const sameRecipeWindow = ['r-x:s2', 'r-x:s3', 'r-x:s4'];
+    const unchanged = reorderMealWindowTasks(meal, sameRecipeWindow, 'r-x:s4', 'up');
+    expect(unchanged).toBe(meal);
+
+    const mixedWindow = ['r-x:s3', 'r-y:y1', 'r-x:s4'];
+    const interleaved = reorderMealWindowTasks(meal, mixedWindow, 'r-x:s4', 'up');
+    expect(interleaved.plan?.overrides?.['r-x:s4']?.order).toBe(1);
+    expect(interleaved.plan?.overrides?.['r-y:y1']?.order).toBe(2);
+    expect(interleaved.plan?.overrides?.['r-x:s3']?.order).toBe(0);
   });
 });

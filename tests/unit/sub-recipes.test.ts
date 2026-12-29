@@ -106,4 +106,76 @@ describe('sub-recipes core integration', () => {
     const gfOverride = applePie.variants![0].overrides['ap-crust'];
     expect(isOverrideEquivalentToBase(gfOverride, baseStep)).toBe(false);
   });
+
+  it('pulls sub-recipe steps ahead when a downstream parent step moves earlier on Day 0 or to an earlier day', () => {
+    const applePie = recipeMap.get(DEMO_IDS.applePie)!;
+    const inlineGroups = applePie.groups.filter((g) => !g.subRecipe);
+    const lastInline = inlineGroups.at(-1)!;
+    const parentTaskId = `${DEMO_IDS.applePie}:${lastInline.id}`;
+
+    // Single-dish meal with Apple Pie (which uses All-Butter Pie Crust sub-recipe)
+    const pieMeal = {
+      id: 'm-pie-sub',
+      updatedAt: 1,
+      name: 'Pie Test',
+      items: [{ recipeId: DEMO_IDS.applePie, scale: 1, addedAt: 1 }],
+      checkedShopKeys: [],
+      plan: {
+        overrides: {
+          // Move the final parent step to 2–3 hr before serve (150m)
+          [parentTaskId]: { dayOffset: 0, minutesBeforeServe: 150 },
+        },
+      },
+    };
+
+    const result = buildMealPrepPlanWithSubRecipes(pieMeal, recipeMap, {
+      batchShared: true,
+    });
+    const ordered = result.plan.days.flatMap((d) =>
+      d.windows.flatMap((w) => w.tasks),
+    );
+    const parentIdx = ordered.findIndex((t) => t.id === parentTaskId);
+    expect(parentIdx).toBeGreaterThan(0);
+
+    // Every sub-recipe step (All-Butter Pie Crust) must appear BEFORE the parent step
+    const subTasks = ordered.filter((t) =>
+      t.recipeName.includes('All-Butter Pie Crust'),
+    );
+    expect(subTasks.length).toBeGreaterThan(0);
+    for (const sub of subTasks) {
+      const subIdx = ordered.findIndex((t) => t.id === sub.id);
+      expect(subIdx).toBeLessThan(parentIdx);
+      expect(result.prerequisitesByTaskId[parentTaskId]).toContain(sub.id);
+      if (sub.dayOffset === 0) {
+        expect(sub.startMinutesBeforeServe!).toBeGreaterThan(
+          ordered[parentIdx].startMinutesBeforeServe!,
+        );
+      } else {
+        expect(sub.dayOffset).toBeLessThan(0);
+      }
+    }
+
+    // Moving the parent step to Day -2 must pull sub-recipe steps to Day -2 or earlier
+    const earlierMeal = {
+      ...pieMeal,
+      plan: {
+        overrides: {
+          [parentTaskId]: { dayOffset: -2 },
+        },
+      },
+    };
+    const earlierResult = buildMealPrepPlanWithSubRecipes(earlierMeal, recipeMap);
+    const earlierOrdered = earlierResult.plan.days.flatMap((d) =>
+      d.windows.flatMap((w) => w.tasks),
+    );
+    const earlierParentIdx = earlierOrdered.findIndex((t) => t.id === parentTaskId);
+    for (const sub of earlierOrdered.filter((t) =>
+      t.recipeName.includes('All-Butter Pie Crust'),
+    )) {
+      expect(sub.dayOffset).toBeLessThanOrEqual(-2);
+      expect(earlierOrdered.findIndex((t) => t.id === sub.id)).toBeLessThan(
+        earlierParentIdx,
+      );
+    }
+  });
 });

@@ -322,6 +322,29 @@ test('automatic Prep Plan groups by day & windows, upgrades with optional meal d
     'High-Heat Roast',
   ]);
 
+  // Moving Step 2 (Bake Gratin) to 2–3 hr before must pull Step 1 (Slice & Layer) before it,
+  // and Bake Gratin cannot be reordered above Slice & Layer in the same window.
+  await finalWindowAfterReload.locator('.task-card', { hasText: 'Bake Gratin' }).locator('[data-task-tune]').click();
+  await page.locator('.tune-pop:popover-open').getByRole('button', { name: '2–3 hr' }).click();
+
+  const day0Titles = await page
+    .locator('.prep-day', { hasText: /Day of/i })
+    .locator('.task-title')
+    .allTextContents();
+  expect(day0Titles.indexOf('Slice & Layer')).toBeGreaterThanOrEqual(0);
+  expect(day0Titles.indexOf('Bake Gratin')).toBeGreaterThan(
+    day0Titles.indexOf('Slice & Layer'),
+  );
+
+  // In the 2–3 hr window containing Slice & Layer -> Bake Gratin, Bake Gratin cannot move up past Slice & Layer
+  const hr2Window = page.locator('.prep-window').filter({ hasText: 'Bake Gratin' });
+  await hr2Window.locator('.task-card', { hasText: 'Bake Gratin' }).locator('[data-task-tune]').click();
+  const moveUpBtn = page.locator('.tune-pop:popover-open').getByRole('button', { name: 'Move up' });
+  if (await moveUpBtn.count()) {
+    await expect(moveUpBtn).toBeDisabled();
+  }
+  await page.keyboard.press('Escape');
+
   expect(errors).toEqual([]);
 });
 

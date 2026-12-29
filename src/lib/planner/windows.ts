@@ -123,41 +123,148 @@ function compareManualOrder(a: PrepTask, b: PrepTask): number {
   return 0;
 }
 
-function sortDayZeroTasks(tasks: PrepTask[]): PrepTask[] {
-  return [...tasks].sort((a, b) => {
+/**
+ * Topologically sort tasks within a single window so manual `order` and default
+ * comparators take effect ONLY where they do not invert intra-recipe step order
+ * (`groupIndex`) or cross-track sub-recipe prerequisites.
+ */
+function sortWindowTasksPreservingDependencies(
+  tasks: PrepTask[],
+  defaultCompare: (a: PrepTask, b: PrepTask) => number,
+  prerequisitesByTaskId?: Readonly<Record<string, readonly string[]>>,
+): PrepTask[] {
+  if (tasks.length <= 1) return [...tasks];
+
+  const byId = new Map<string, PrepTask>();
+  const dependents = new Map<string, Set<string>>();
+  const inDegree = new Map<string, number>();
+
+  for (const t of tasks) {
+    byId.set(t.id, t);
+    dependents.set(t.id, new Set());
+    inDegree.set(t.id, 0);
+  }
+
+  const addEdge = (prereqId: string, depId: string): void => {
+    if (prereqId === depId) return;
+    if (!byId.has(prereqId) || !byId.has(depId)) return;
+    const set = dependents.get(prereqId)!;
+    if (!set.has(depId)) {
+      set.add(depId);
+      inDegree.set(depId, (inDegree.get(depId) ?? 0) + 1);
+    }
+  };
+
+  // Intra-recipe chain: groupIndex ascending within the same entryKey
+  const byEntry = new Map<string, PrepTask[]>();
+  for (const t of tasks) {
+    const list = byEntry.get(t.entryKey) ?? [];
+    list.push(t);
+    byEntry.set(t.entryKey, list);
+  }
+  for (const list of byEntry.values()) {
+    if (list.length < 2) continue;
+    list.sort((a, b) => a.groupIndex - b.groupIndex);
+    for (let i = 1; i < list.length; i += 1) {
+      addEdge(list[i - 1].id, list[i].id);
+    }
+  }
+
+  // Cross-track prerequisites (e.g., sub-recipe track steps before parent steps)
+  if (prerequisitesByTaskId) {
+    for (const t of tasks) {
+      const prereqs = prerequisitesByTaskId[t.id];
+      if (!prereqs) continue;
+      for (const prereqId of prereqs) {
+        addEdge(prereqId, t.id);
+      }
+    }
+  }
+
+  const compareReady = (a: PrepTask, b: PrepTask): number => {
     const orderCmp = compareManualOrder(a, b);
     if (orderCmp !== 0) return orderCmp;
-    const sa = a.startMinutesBeforeServe ?? 0;
-    const sb = b.startMinutesBeforeServe ?? 0;
-    if (sa !== sb) return sb - sa;
-    const nameCmp = a.recipeName.localeCompare(b.recipeName);
-    if (nameCmp !== 0) return nameCmp;
-    return a.groupIndex - b.groupIndex;
-  });
+    return defaultCompare(a, b);
+  };
+
+  const ready: PrepTask[] = [];
+  for (const t of tasks) {
+    if ((inDegree.get(t.id) ?? 0) === 0) ready.push(t);
+  }
+
+  const result: PrepTask[] = [];
+  while (ready.length > 0) {
+    ready.sort(compareReady);
+    const next = ready.shift()!;
+    result.push(next);
+    for (const depId of dependents.get(next.id) ?? []) {
+      const remaining = (inDegree.get(depId) ?? 1) - 1;
+      inDegree.set(depId, remaining);
+      if (remaining === 0) {
+        ready.push(byId.get(depId)!);
+      }
+    }
+  }
+
+  // Defensive cycle guard: append any unvisited tasks deterministically
+  if (result.length < tasks.length) {
+    const emitted = new Set(result.map((t) => t.id));
+    const rest = tasks.filter((t) => !emitted.has(t.id)).sort(defaultCompare);
+    result.push(...rest);
+  }
+
+  return result;
 }
 
-function sortEarlierDayTasks(tasks: PrepTask[]): PrepTask[] {
+function sortDayZeroTasks(
+  tasks: PrepTask[],
+  prerequisitesByTaskId?: Readonly<Record<string, readonly string[]>>,
+): PrepTask[] {
+  return sortWindowTasksPreservingDependencies(
+    tasks,
+    (a, b) => {
+      const sa = a.startMinutesBeforeServe ?? 0;
+      const sb = b.startMinutesBeforeServe ?? 0;
+      if (sa !== sb) return sb - sa;
+      const nameCmp = a.recipeName.localeCompare(b.recipeName);
+      if (nameCmp !== 0) return nameCmp;
+      return a.groupIndex - b.groupIndex;
+    },
+    prerequisitesByTaskId,
+  );
+}
+
+function sortEarlierDayTasks(
+  tasks: PrepTask[],
+  prerequisitesByTaskId?: Readonly<Record<string, readonly string[]>>,
+): PrepTask[] {
   const maxWaitByRecipe = new Map<string, number>();
   for (const t of tasks) {
     const wait = t.inactiveMinutes + t.restMinutes;
     const prev = maxWaitByRecipe.get(t.entryKey) ?? 0;
     if (wait > prev) maxWaitByRecipe.set(t.entryKey, wait);
   }
-  return [...tasks].sort((a, b) => {
-    const orderCmp = compareManualOrder(a, b);
-    if (orderCmp !== 0) return orderCmp;
-    const wa = maxWaitByRecipe.get(a.entryKey) ?? 0;
-    const wb = maxWaitByRecipe.get(b.entryKey) ?? 0;
-    if (wa !== wb) return wb - wa;
-    const nameCmp = a.recipeName.localeCompare(b.recipeName);
-    if (nameCmp !== 0) return nameCmp;
-    const idCmp = a.entryKey.localeCompare(b.entryKey);
-    if (idCmp !== 0) return idCmp;
-    return a.groupIndex - b.groupIndex;
-  });
+  return sortWindowTasksPreservingDependencies(
+    tasks,
+    (a, b) => {
+      const wa = maxWaitByRecipe.get(a.entryKey) ?? 0;
+      const wb = maxWaitByRecipe.get(b.entryKey) ?? 0;
+      if (wa !== wb) return wb - wa;
+      const nameCmp = a.recipeName.localeCompare(b.recipeName);
+      if (nameCmp !== 0) return nameCmp;
+      const idCmp = a.entryKey.localeCompare(b.entryKey);
+      if (idCmp !== 0) return idCmp;
+      return a.groupIndex - b.groupIndex;
+    },
+    prerequisitesByTaskId,
+  );
 }
 
-function buildDayZeroWindows(tasks: PrepTask[], serveTime?: string): PrepWindow[] {
+function buildDayZeroWindows(
+  tasks: PrepTask[],
+  serveTime?: string,
+  prerequisitesByTaskId?: Readonly<Record<string, readonly string[]>>,
+): PrepWindow[] {
   const hasClock = isValidTime24(serveTime);
   const grouped = new Map<
     string,
@@ -177,7 +284,7 @@ function buildDayZeroWindows(tasks: PrepTask[], serveTime?: string): PrepWindow[
   return [...grouped.values()]
     .sort((a, b) => b.spec.startBound - a.spec.startBound)
     .map(({ spec, tasks: bucket }, winIndex) => {
-      const sorted = sortDayZeroTasks(bucket);
+      const sorted = sortDayZeroTasks(bucket, prerequisitesByTaskId);
       // When the earliest Day-of window contains a single ranged step, label the window itself
       // directly with that step's exact feasible start range ("Between X and Y") — said once.
       if (winIndex === 0 && sorted.length === 1) {
@@ -215,7 +322,11 @@ function buildDayZeroWindows(tasks: PrepTask[], serveTime?: string): PrepWindow[
     });
 }
 
-function buildEarlierDayWindows(dayOffset: number, tasks: PrepTask[]): PrepWindow[] {
+function buildEarlierDayWindows(
+  dayOffset: number,
+  tasks: PrepTask[],
+  prerequisitesByTaskId?: Readonly<Record<string, readonly string[]>>,
+): PrepWindow[] {
   const lastLongWaitIdxByRecipe = new Map<string, number>();
   for (const t of tasks) {
     if (t.inactiveMinutes + t.restMinutes >= 240) {
@@ -229,12 +340,14 @@ function buildEarlierDayWindows(dayOffset: number, tasks: PrepTask[]): PrepWindo
       const maxIdx = lastLongWaitIdxByRecipe.get(t.entryKey);
       return maxIdx !== undefined && t.groupIndex <= maxIdx;
     }),
+    prerequisitesByTaskId,
   );
   const prepAhead = sortEarlierDayTasks(
     tasks.filter((t) => {
       const maxIdx = lastLongWaitIdxByRecipe.get(t.entryKey);
       return maxIdx === undefined || t.groupIndex > maxIdx;
     }),
+    prerequisitesByTaskId,
   );
 
   if (longWaits.length > 0 && prepAhead.length > 0) {
@@ -256,7 +369,7 @@ function buildEarlierDayWindows(dayOffset: number, tasks: PrepTask[]): PrepWindo
     {
       id: `day${dayOffset}:all`,
       label: '',
-      tasks: sortEarlierDayTasks(tasks),
+      tasks: sortEarlierDayTasks(tasks, prerequisitesByTaskId),
     },
   ];
 }
@@ -265,6 +378,7 @@ export function groupIntoDaysAndWindows(
   tasks: PrepTask[],
   serveDate?: string,
   serveTime?: string,
+  prerequisitesByTaskId?: Readonly<Record<string, readonly string[]>>,
 ): PrepDay[] {
   const byDay = new Map<number, PrepTask[]>();
   for (const task of tasks) {
@@ -279,8 +393,8 @@ export function groupIntoDaysAndWindows(
     const head = formatDayHeader(dayOffset, serveDate);
     const windows =
       dayOffset === 0
-        ? buildDayZeroWindows(dayTasks, serveTime)
-        : buildEarlierDayWindows(dayOffset, dayTasks);
+        ? buildDayZeroWindows(dayTasks, serveTime, prerequisitesByTaskId)
+        : buildEarlierDayWindows(dayOffset, dayTasks, prerequisitesByTaskId);
 
     const totalActiveMinutes = dayTasks.reduce(
       (sum, t) => sum + t.activeMinutes,

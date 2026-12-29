@@ -108,6 +108,7 @@ export interface PlannerInput {
   serveDate?: string;
   serveTime?: string;
   plan?: MealPlanConfig;
+  prerequisitesByTaskId?: Readonly<Record<string, readonly string[]>>;
 }
 
 export interface AnalyzedStep {

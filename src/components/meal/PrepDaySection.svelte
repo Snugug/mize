@@ -3,6 +3,7 @@
    * Framed Polaroid-espresso Day section containing chronological Work Windows and PrepTaskCards.
    */
   import { formatTimeSpan } from '$lib/nlp';
+  import { canSwapWindowTasks } from '$lib/planner/mutations';
   import type { PrepDay, PrepTask } from '$lib/planner/types';
   import { isGroupComplete } from '$lib/state/meal-sessions.svelte';
   import type {
@@ -18,6 +19,7 @@
     recipeMap: ReadonlyMap<string, RecipeRecord>;
     sessionsByRecipe: Record<string, CookSessionRecord>;
     serveDate?: string;
+    prerequisitesByTaskId?: Readonly<Record<string, readonly string[]>>;
     onSetOverride: (taskId: string, next: MealStepOverride | null) => void;
     onReorderWindow: (
       windowTaskIds: readonly string[],
@@ -35,6 +37,7 @@
     recipeMap,
     sessionsByRecipe,
     serveDate,
+    prerequisitesByTaskId,
     onSetOverride,
     onReorderWindow,
     onToggleStepAll,
@@ -107,8 +110,18 @@
             group={lookupGroup(task)}
             session={sessionsByRecipe[task.entryKey]}
             {serveDate}
-            canMoveUp={idx > 0}
-            canMoveDown={idx < win.tasks.length - 1}
+            canMoveUp={idx > 0 &&
+              canSwapWindowTasks(
+                win.tasks[idx - 1].id,
+                task.id,
+                prerequisitesByTaskId,
+              )}
+            canMoveDown={idx < win.tasks.length - 1 &&
+              canSwapWindowTasks(
+                task.id,
+                win.tasks[idx + 1].id,
+                prerequisitesByTaskId,
+              )}
             onToggleStepAll={() => {
               const g = lookupGroup(task);
               if (g) onToggleStepAll(task.entryKey, g, task.scale);

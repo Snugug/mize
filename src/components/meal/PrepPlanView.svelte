@@ -21,6 +21,7 @@
     serveDate?: string;
     sharedBatches?: readonly SharedSubBatchInfo[];
     batchShared?: boolean;
+    prerequisitesByTaskId?: Readonly<Record<string, readonly string[]>>;
     onToggleBatchShared?: (next: boolean) => void;
     onSetOverride: (taskId: string, next: MealStepOverride | null) => void;
     onReorderWindow: (
@@ -41,6 +42,7 @@
     serveDate,
     sharedBatches = [],
     batchShared = true,
+    prerequisitesByTaskId,
     onToggleBatchShared,
     onSetOverride,
     onReorderWindow,
@@ -107,6 +109,7 @@
           {recipeMap}
           {sessionsByRecipe}
           {serveDate}
+          {prerequisitesByTaskId}
           onSetOverride={handleSetOverride}
           onReorderWindow={handleReorderWindow}
           {onToggleStepAll}

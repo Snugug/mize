@@ -204,6 +204,7 @@
             serveDate={meal.serveDate}
             sharedBatches={subPlan.sharedBatches}
             {batchShared}
+            prerequisitesByTaskId={subPlan.prerequisitesByTaskId}
             onToggleBatchShared={(next) => (batchShared = next)}
             onSetOverride={(taskId, ov) =>
               mutateMeal((c) =>
@@ -216,7 +217,13 @@
               )}
             onReorderWindow={(windowTaskIds, taskId, direction) =>
               mutateMeal((c) =>
-                reorderMealWindowTasks(c, windowTaskIds, taskId, direction),
+                reorderMealWindowTasks(
+                  c,
+                  windowTaskIds,
+                  taskId,
+                  direction,
+                  subPlan.prerequisitesByTaskId,
+                ),
               )}
             onToggleStepAll={(entryKey, grp, sc) =>
               sessions.toggleStepAll(
