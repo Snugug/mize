@@ -5,7 +5,7 @@ import {
   buildPushIndex,
   buildSingleRecipeDelta,
   MIZE_ORIGIN,
-} from '../../../extension/src/sync/single-sync';
+} from '../../../apps/extension/src/sync/single-sync';
 
 const SAMPLE_IMAGE: ImageRecord = {
   hash: 'img-hash-123',

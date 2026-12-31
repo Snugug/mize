@@ -6,7 +6,7 @@ import type { ImageRecord } from '$lib/types';
 import {
   buildRecipeRecord,
   createDraftFromImported,
-} from '../../../extension/src/panel/draft';
+} from '../../../apps/extension/src/panel/draft';
 
 describe('extension recipe draft and record builder', () => {
   it('preserves stable draftId, advances updatedAt monotonically, passes isValidRecipe, and round-trips .mizerecipe', async () => {

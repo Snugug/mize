@@ -1,0 +1,17 @@
+{
+  "name": "@mize/web",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "build:ios": "MIZE_TARGET=ios vite build",
+    "build:android": "MIZE_TARGET=android vite build",
+    "preview": "vite preview --port 4173"
+  },
+  "dependencies": {
+    "@mize/core": "workspace:*",
+    "svelte": "^5.30.0"
+  }
+}

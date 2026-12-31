@@ -1,14 +1,14 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from 'vitest';
-import { extractRecipeFromDocument } from '../../../extension/src/scrape/dom-extractor';
+import { extractRecipeFromDocument } from '$lib/scrape/dom-extractor';
 import {
   canonicalImageKey,
   dedupeImageCandidates,
-} from '../../../extension/src/scrape/image-dedupe';
+} from '$lib/scrape/image-dedupe';
 import {
   parseSrcset,
   pickBestSrcsetUrl,
-} from '../../../extension/src/scrape/srcset';
+} from '$lib/scrape/srcset';
 
 function parseHtml(html: string): Document {
   return new DOMParser().parseFromString(html, 'text/html');

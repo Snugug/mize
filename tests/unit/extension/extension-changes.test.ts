@@ -51,28 +51,30 @@ afterEach(async () => {
 
 describe('isExtensionPath', () => {
   it('matches extension source, shared UI/lib/styles, scripts, and lockfile paths', () => {
-    expect(isExtensionPath('extension/manifest.json')).toBe(true);
-    expect(isExtensionPath('extension/sidepanel/App.svelte')).toBe(true);
+    expect(isExtensionPath('apps/extension/manifest.json')).toBe(true);
+    expect(isExtensionPath('apps/extension/src/panel/SidePanelApp.svelte')).toBe(true);
     expect(isExtensionPath('scripts/build-extension.mjs')).toBe(true);
     expect(isExtensionPath('scripts/extension-changes.mjs')).toBe(true);
     expect(isExtensionPath('scripts/cws-client.mjs')).toBe(true);
     expect(isExtensionPath('scripts/generate-ext-icons.mjs')).toBe(true);
-    expect(isExtensionPath('vite.extension.config.ts')).toBe(true);
-    expect(isExtensionPath('vite.content.config.ts')).toBe(true);
-    expect(isExtensionPath('tsconfig.extension.json')).toBe(true);
-    expect(isExtensionPath('src/components/recipe/RecipeView.svelte')).toBe(true);
-    expect(isExtensionPath('src/components/ui/Button.svelte')).toBe(true);
-    expect(isExtensionPath('src/lib/nlp/ingredients.ts')).toBe(true);
-    expect(isExtensionPath('src/styles/tokens.css')).toBe(true);
+    expect(isExtensionPath('scripts/feature-flags.mjs')).toBe(true);
+    expect(isExtensionPath('apps/extension/vite.extension.config.ts')).toBe(true);
+    expect(isExtensionPath('apps/extension/vite.content.config.ts')).toBe(true);
+    expect(isExtensionPath('apps/extension/tsconfig.extension.json')).toBe(true);
+    expect(isExtensionPath('packages/core/src/components/recipe/RecipeView.svelte')).toBe(true);
+    expect(isExtensionPath('packages/core/src/components/ui/Button.svelte')).toBe(true);
+    expect(isExtensionPath('packages/core/src/lib/nlp/ingredients.ts')).toBe(true);
+    expect(isExtensionPath('packages/core/src/styles/tokens.css')).toBe(true);
+    expect(isExtensionPath('pnpm-workspace.yaml')).toBe(true);
     expect(isExtensionPath('package.json')).toBe(true);
     expect(isExtensionPath('pnpm-lock.yaml')).toBe(true);
   });
 
   it('ignores web-only pages, views, docs, and workflow files', () => {
-    expect(isExtensionPath('about.html')).toBe(false);
-    expect(isExtensionPath('privacy.html')).toBe(false);
-    expect(isExtensionPath('index.html')).toBe(false);
-    expect(isExtensionPath('src/views/CookbookView.svelte')).toBe(false);
+    expect(isExtensionPath('apps/web/about.html')).toBe(false);
+    expect(isExtensionPath('apps/web/privacy.html')).toBe(false);
+    expect(isExtensionPath('apps/web/index.html')).toBe(false);
+    expect(isExtensionPath('apps/web/src/views/LibraryView.svelte')).toBe(false);
     expect(isExtensionPath('scripts/generate-splash-screens.mjs')).toBe(false);
     expect(isExtensionPath('.github/workflows/deploy.yml')).toBe(false);
     expect(isExtensionPath('docs/notes.md')).toBe(false);
@@ -82,9 +84,9 @@ describe('isExtensionPath', () => {
 describe('detectExtensionChanges', () => {
   it('returns changed=false for web-only commits and changed=true when extension paths change', async () => {
     const repo = await makeGitRepo();
-    const base = commitFile(repo, 'about.html', 'v1');
-    const webOnly = commitFile(repo, 'about.html', 'v2');
-    const extCommit = commitFile(repo, 'extension/manifest.json', '{}');
+    const base = commitFile(repo, 'apps/web/about.html', 'v1');
+    const webOnly = commitFile(repo, 'apps/web/about.html', 'v2');
+    const extCommit = commitFile(repo, 'apps/extension/manifest.json', '{}');
 
     expect(detectExtensionChanges({ before: base, sha: webOnly, cwd: repo })).toEqual({
       changed: false,
@@ -94,14 +96,14 @@ describe('detectExtensionChanges', () => {
 
     expect(detectExtensionChanges({ before: webOnly, sha: extCommit, cwd: repo })).toEqual({
       changed: true,
-      matchedFiles: ['extension/manifest.json'],
+      matchedFiles: ['apps/extension/manifest.json'],
       reason: 'matched-paths',
     });
   });
 
   it('defaults to changed=true when before SHA is missing or zero', async () => {
     const repo = await makeGitRepo();
-    const sha = commitFile(repo, 'about.html', 'v1');
+    const sha = commitFile(repo, 'apps/web/about.html', 'v1');
 
     expect(
       detectExtensionChanges({

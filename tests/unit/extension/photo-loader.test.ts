@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ImageRecord } from '$lib/types';
-import { PhotoLoader } from '../../../extension/src/panel/photo-loader.svelte';
+import { PhotoLoader } from '../../../apps/extension/src/panel/photo-loader.svelte';
 
 function makeImage(hash: string): ImageRecord {
   return {

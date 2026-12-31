@@ -1,0 +1,22 @@
+{
+  "extends": "../../tsconfig.json",
+  "compilerOptions": {
+    "types": ["vite/client"],
+    "paths": {
+      "@mize/core": ["../../packages/core/src/index.ts"],
+      "@mize/core/*": ["../../packages/core/src/*"],
+      "$lib/*": ["../../packages/core/src/lib/*"],
+      "$components/*": ["../../packages/core/src/components/*"],
+      "$styles/*": ["../../packages/core/src/styles/*"],
+      "$views/*": ["../../apps/web/src/views/*"]
+    }
+  },
+  "include": [
+    "../../packages/core/src/**/*.ts",
+    "../../packages/core/src/**/*.svelte",
+    "./src/**/*.ts",
+    "./src/**/*.svelte",
+    "../../tests/unit/extension/**/*.ts"
+  ],
+  "exclude": []
+}

@@ -1,16 +1,16 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { groupScrapedRecipe } from '../../../extension/src/ai/group-recipe';
+import { groupScrapedRecipe } from '../../../apps/extension/src/ai/group-recipe';
 import {
   checkPromptApiAvailability,
   destroyCachedPromptSession,
   downloadPromptModel,
-} from '../../../extension/src/ai/prompt-api';
+} from '../../../apps/extension/src/ai/prompt-api';
 import {
   mapStructuredFallback,
   NotARecipeError,
   PROMPT_API_RECIPE_SCHEMA,
-} from '../../../extension/src/ai/recipe-schema';
-import type { ScrapedPage } from '../../../extension/src/scrape/types';
+} from '../../../apps/extension/src/ai/recipe-schema';
+import type { ScrapedPage } from '$lib/scrape/types';
 
 const SAMPLE_SCRAPED: ScrapedPage = {
   url: 'https://example.com/recipes/garlic-noodles',

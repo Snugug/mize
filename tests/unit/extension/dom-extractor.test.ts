@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from 'vitest';
-import { extractRecipeFromDocument } from '../../../extension/src/scrape/dom-extractor';
+import { extractRecipeFromDocument } from '$lib/scrape/dom-extractor';
 
 function parseHtml(html: string): Document {
   return new DOMParser().parseFromString(html, 'text/html');

@@ -166,7 +166,10 @@ test('available Prompt API enables offline Text and multimodal Scan without an A
   // Attach recipe page + dish photo in Scan grid and import via multimodal Prompt API without API key
   await dialog
     .locator('.pages-grid input[type="file"]')
-    .setInputFiles(['public/icons/icon-192.png', 'public/icons/icon-192.png']);
+    .setInputFiles([
+      'apps/web/public/icons/icon-192.png',
+      'apps/web/public/icons/icon-192.png',
+    ]);
   await expect(dialog.locator('.page-tile')).toHaveCount(2);
 
   await dialog.getByRole('button', { name: 'Import', exact: true }).click();

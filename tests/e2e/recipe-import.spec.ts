@@ -328,7 +328,10 @@ test('handles Scan roles split, full-bleed hero scrim, Web Share .mizerecipe, an
   await dialog.getByRole('tab', { name: 'Scan' }).click();
   await dialog
     .locator('.pages-grid input[type="file"]')
-    .setInputFiles(['public/icons/icon-192.png', 'public/icons/icon-192.png']);
+    .setInputFiles([
+      'apps/web/public/icons/icon-192.png',
+      'apps/web/public/icons/icon-192.png',
+    ]);
   await expect(dialog.locator('.page-tile')).toHaveCount(2);
 
   await dialog.getByRole('button', { name: 'Import', exact: true }).click();

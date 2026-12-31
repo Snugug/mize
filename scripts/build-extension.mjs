@@ -12,11 +12,15 @@ import { generateExtensionIcons } from './generate-ext-icons.mjs';
 
 const outDir = path.resolve('dist-extension');
 
-await build({ configFile: path.resolve('vite.extension.config.ts') });
-await build({ configFile: path.resolve('vite.content.config.ts') });
+await build({
+  configFile: path.resolve('apps/extension/vite.extension.config.ts'),
+});
+await build({
+  configFile: path.resolve('apps/extension/vite.content.config.ts'),
+});
 
 const sourceManifest = JSON.parse(
-  await fs.readFile(path.resolve('extension/manifest.json'), 'utf8'),
+  await fs.readFile(path.resolve('apps/extension/manifest.json'), 'utf8'),
 );
 const resolvedVersion = resolveExtensionVersion(sourceManifest.version);
 const builtManifest = {

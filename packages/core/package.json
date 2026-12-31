@@ -1,0 +1,21 @@
+{
+  "name": "@mize/core",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./lib/*": "./src/lib/*",
+    "./components/*": "./src/components/*",
+    "./styles/*": "./src/styles/*",
+    "./scrape": "./src/lib/scrape/index.ts",
+    "./scrape/*": "./src/lib/scrape/*",
+    "./platform": "./src/lib/platform/features.ts",
+    "./platform/*": "./src/lib/platform/*"
+  },
+  "dependencies": {
+    "@metered-ca/realtime": "1.2.0",
+    "svelte": "^5.30.0",
+    "uqr": "^0.1.2"
+  }
+}

@@ -4,6 +4,13 @@ dist-e2e/
 dist-extension/
 dist-extension*.zip
 extension-metadata.json
+packages/core/dist/
+apps/ios/Mize/WebBundle/*
+!apps/ios/Mize/WebBundle/.gitkeep
+apps/ios/MizeShareExtension/Resources/share-extractor.js
+apps/android/app/src/main/assets/web/*
+!apps/android/app/src/main/assets/web/.gitkeep
+apps/android/app/src/main/assets/extractors/share-extractor.js
 .worktrees/
 .vite/
 .firebase/

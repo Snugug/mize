@@ -1,0 +1,29 @@
+/*
+ * Self-hosted @font-face declarations for Mize's locked typography.
+ * Bundled automatically when `FEATURES.selfHostedFonts` is enabled and licensed
+ * WOFF2 files are placed in `packages/core/fonts/` (see `packages/core/fonts/README.md`).
+ */
+
+@font-face {
+  font-family: 'grante';
+  src: url('../../fonts/grante-800.woff2') format('woff2');
+  font-weight: 800;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'krete';
+  src: url('../../fonts/krete-700.woff2') format('woff2');
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'abacaxi-latin-variable';
+  src: url('../../fonts/abacaxi-latin-variable.woff2') format('woff2-variations');
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}

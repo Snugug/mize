@@ -11,14 +11,15 @@ export default defineConfig({
   },
   webServer: [
     {
-      command: 'pnpm exec vite preview --host 127.0.0.1 --port 4173 --strictPort',
+      command:
+        'pnpm exec vite preview --config apps/web/vite.config.ts --host 127.0.0.1 --port 4173 --strictPort',
       url: 'http://127.0.0.1:4173',
       reuseExistingServer: false,
       timeout: 30000,
     },
     {
       command:
-        'VITE_GOOGLE_CLIENT_ID=test-client-id.apps.googleusercontent.com MIZE_OUT_DIR=dist-e2e pnpm build && MIZE_OUT_DIR=dist-e2e pnpm exec vite preview --host 127.0.0.1 --port 4174 --strictPort',
+        'VITE_GOOGLE_CLIENT_ID=test-client-id.apps.googleusercontent.com MIZE_OUT_DIR=dist-e2e pnpm build && MIZE_OUT_DIR=dist-e2e pnpm exec vite preview --config apps/web/vite.config.ts --host 127.0.0.1 --port 4174 --strictPort',
       url: 'http://127.0.0.1:4174',
       reuseExistingServer: false,
       timeout: 60000,

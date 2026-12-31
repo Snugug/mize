@@ -193,7 +193,7 @@ export async function generateSplashScreens(outDir) {
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const outDir = path.resolve('public/splash');
+  const outDir = path.resolve('apps/web/public/splash');
   const specs = await generateSplashScreens(outDir);
   console.log(`Generated ${specs.length} iOS splash screens in ${outDir}`);
 }

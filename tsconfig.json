@@ -16,12 +16,20 @@
     "skipLibCheck": true,
     "types": ["vite/client"],
     "paths": {
-      "$lib/*": ["./src/lib/*"],
-      "$components/*": ["./src/components/*"],
-      "$views/*": ["./src/views/*"],
-      "$styles/*": ["./src/styles/*"]
+      "@mize/core": ["./packages/core/src/index.ts"],
+      "@mize/core/*": ["./packages/core/src/*"],
+      "$lib/*": ["./packages/core/src/lib/*"],
+      "$components/*": ["./packages/core/src/components/*"],
+      "$styles/*": ["./packages/core/src/styles/*"],
+      "$views/*": ["./apps/web/src/views/*"]
     }
   },
-  "include": ["src/**/*.ts", "src/**/*.svelte", "tests/**/*.ts"],
+  "include": [
+    "packages/core/src/**/*.ts",
+    "packages/core/src/**/*.svelte",
+    "apps/web/src/**/*.ts",
+    "apps/web/src/**/*.svelte",
+    "tests/**/*.ts"
+  ],
   "exclude": ["tests/unit/extension/**"]
 }

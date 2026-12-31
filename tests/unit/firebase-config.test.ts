@@ -139,9 +139,9 @@ describe('firebase.json hosting configuration', () => {
 
 describe('SEO metadata and static text pages', () => {
   const pages = [
-    { file: 'index.html', canonical: 'https://mize.place/', isStatic: false },
-    { file: 'about.html', canonical: 'https://mize.place/about', isStatic: true },
-    { file: 'privacy.html', canonical: 'https://mize.place/privacy', isStatic: true },
+    { file: 'apps/web/index.html', canonical: 'https://mize.place/', isStatic: false },
+    { file: 'apps/web/about.html', canonical: 'https://mize.place/about', isStatic: true },
+    { file: 'apps/web/privacy.html', canonical: 'https://mize.place/privacy', isStatic: true },
   ] as const;
 
   it('includes canonical, Open Graph, Twitter, and valid JSON-LD on every HTML entry with no executable JS on static pages', () => {
@@ -175,12 +175,12 @@ describe('SEO metadata and static text pages', () => {
   });
 
   it('ships valid robots.txt and sitemap.xml listing canonical mize.place URLs', () => {
-    const robots = fs.readFileSync(path.resolve('public/robots.txt'), 'utf8');
+    const robots = fs.readFileSync(path.resolve('apps/web/public/robots.txt'), 'utf8');
     expect(robots).toContain('User-agent: *');
     expect(robots).toContain('Allow: /');
     expect(robots).toContain('Sitemap: https://mize.place/sitemap.xml');
 
-    const sitemap = fs.readFileSync(path.resolve('public/sitemap.xml'), 'utf8');
+    const sitemap = fs.readFileSync(path.resolve('apps/web/public/sitemap.xml'), 'utf8');
     expect(sitemap).toContain('<loc>https://mize.place/</loc>');
     expect(sitemap).toContain('<loc>https://mize.place/about</loc>');
     expect(sitemap).toContain('<loc>https://mize.place/privacy</loc>');

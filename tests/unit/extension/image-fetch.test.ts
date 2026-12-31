@@ -3,7 +3,7 @@ import type { ImageRecord } from '$lib/types';
 import {
   fetchDishImage,
   MAX_IMAGE_BYTES,
-} from '../../../extension/src/scrape/image-fetch';
+} from '../../../apps/extension/src/scrape/image-fetch';
 
 function makeStreamResponse(
   chunks: Uint8Array[],

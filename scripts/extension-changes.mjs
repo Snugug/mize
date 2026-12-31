@@ -10,19 +10,21 @@ const ZERO_SHA = '0000000000000000000000000000000000000000';
 
 const EXACT_PATHS = new Set([
   'scripts/generate-ext-icons.mjs',
-  'vite.extension.config.ts',
-  'vite.content.config.ts',
-  'tsconfig.extension.json',
+  'scripts/feature-flags.mjs',
+  'apps/extension/vite.extension.config.ts',
+  'apps/extension/vite.content.config.ts',
+  'apps/extension/tsconfig.extension.json',
+  'pnpm-workspace.yaml',
   'package.json',
   'pnpm-lock.yaml',
 ]);
 
 const PREFIX_PATHS = [
-  'extension/',
-  'src/components/recipe/',
-  'src/components/ui/',
-  'src/lib/',
-  'src/styles/',
+  'apps/extension/',
+  'packages/core/src/components/recipe/',
+  'packages/core/src/components/ui/',
+  'packages/core/src/lib/',
+  'packages/core/src/styles/',
 ];
 
 export function isExtensionPath(filePath) {

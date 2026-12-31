@@ -39,7 +39,7 @@ describe('iOS PWA startup splash images', () => {
         /^screen and \(device-width: \d+px\) and \(device-height: \d+px\) and \(-webkit-device-pixel-ratio: [23]\) and \(orientation: (?:portrait|landscape)\)$/,
       );
 
-      const filePath = path.join(ROOT, 'public', spec.href);
+      const filePath = path.join(ROOT, 'apps/web/public', spec.href);
       expect(fs.existsSync(filePath)).toBe(true);
       expect(readPngDimensions(filePath)).toEqual({
         width: spec.widthPx,
@@ -49,7 +49,7 @@ describe('iOS PWA startup splash images', () => {
   });
 
   it('keeps index.html free of any in-DOM splash screen while enabling iOS startup images', () => {
-    const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+    const html = fs.readFileSync(path.join(ROOT, 'apps/web/index.html'), 'utf8');
 
     expect(html).toContain(
       '<meta name="apple-mobile-web-app-capable" content="yes" />',
@@ -63,7 +63,10 @@ describe('iOS PWA startup splash images', () => {
   });
 
   it('excludes device-specific splash PNGs from Workbox precaching', () => {
-    const viteConfig = fs.readFileSync(path.join(ROOT, 'vite.config.ts'), 'utf8');
+    const viteConfig = fs.readFileSync(
+      path.join(ROOT, 'apps/web/vite.config.ts'),
+      'utf8',
+    );
     expect(viteConfig).toContain("'splash/**'");
   });
 });

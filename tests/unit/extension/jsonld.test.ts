@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   extractJsonLdRecipe,
   parseIsoDurationMinutes,
-} from '../../../extension/src/scrape/jsonld';
+} from '$lib/scrape/jsonld';
 
 describe('parseIsoDurationMinutes', () => {
   it('parses hours, minutes, days, seconds, and fractional values', () => {

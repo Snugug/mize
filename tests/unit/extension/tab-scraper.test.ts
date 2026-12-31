@@ -2,8 +2,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   isSupportedPageUrl,
   scrapeActiveTab,
-} from '../../../extension/src/scrape/tab-scraper';
-import { UnsupportedPageError } from '../../../extension/src/scrape/types';
+} from '../../../apps/extension/src/scrape/tab-scraper';
+import { UnsupportedPageError } from '$lib/scrape/types';
 
 describe('isSupportedPageUrl', () => {
   it('allows normal http and https pages', () => {
