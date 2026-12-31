@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.Mize" parent="Theme.AppCompat.DayNight.NoActionBar">
+        <item name="android:windowBackground">@color/mize_bg</item>
+        <item name="android:statusBarColor">@color/mize_bg</item>
+        <item name="android:navigationBarColor">@color/mize_bg</item>
+        <item name="colorPrimary">@color/mize_accent</item>
+        <item name="colorPrimaryDark">@color/mize_bg</item>
+        <item name="colorAccent">@color/mize_accent</item>
+    </style>
+
+    <style name="Theme.Mize.Translucent" parent="Theme.AppCompat.DayNight.NoActionBar">
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowContentOverlay">@null</item>
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:windowIsFloating">false</item>
+        <item name="android:backgroundDimEnabled">false</item>
+    </style>
+</resources>

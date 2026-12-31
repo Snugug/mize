@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Mize</string>
+    <string name="share_target_label">Import to Mize</string>
+    <string name="capture_title">Sign in &amp; Import Recipe</string>
+    <string name="capture_cancel">Cancel</string>
+    <string name="capture_import">Import Recipe</string>
+    <string name="capture_back">Back</string>
+    <string name="capture_forward">Forward</string>
+    <string name="qr_scanner_title">Scan Sync QR Code</string>
+    <string name="qr_scanner_hint">Point camera at a Mize pairing QR code</string>
+    <string name="qr_scanner_close">Close</string>
+    <string name="share_file_chooser_title">Share Recipe</string>
+</resources>

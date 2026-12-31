@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="mize_bg">#24150B</color>
+    <color name="mize_surface">#331E10</color>
+    <color name="mize_accent">#C9621A</color>
+    <color name="mize_on_accent">#FAF4E8</color>
+    <color name="mize_cream">#FAF4E8</color>
+    <color name="mize_muted">#C9B8A3</color>
+</resources>
