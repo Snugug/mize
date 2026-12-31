@@ -71,8 +71,29 @@ export const IS_ANDROID: boolean = MIZE_TARGET === 'android';
 export const IS_EXTENSION: boolean = MIZE_TARGET === 'extension';
 export const IS_NATIVE: boolean = IS_IOS || IS_ANDROID;
 
+let runtimeFlagOverrides: Partial<Record<keyof MizeFeatures, boolean>> = {};
+
+/**
+ * Registers runtime feature-flag overrides reported by native `app.getCapabilities()`.
+ * Runtime overrides may ONLY disable compile-time-enabled flags; they can never
+ * re-enable a flag that was dead-code-eliminated at build time.
+ */
+export function setRuntimeFlagOverrides(
+  overrides?: Partial<Record<keyof MizeFeatures, boolean>> | null,
+): void {
+  runtimeFlagOverrides = overrides ? { ...overrides } : {};
+}
+
+export function getRuntimeFlagOverrides(): Readonly<
+  Partial<Record<keyof MizeFeatures, boolean>>
+> {
+  return runtimeFlagOverrides;
+}
+
 export function isFeatureEnabled<K extends keyof MizeFeatures>(
   flag: K,
 ): boolean {
-  return FEATURES[flag];
+  if (!FEATURES[flag]) return false;
+  return runtimeFlagOverrides[flag] !== false;
 }
+

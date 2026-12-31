@@ -5,7 +5,19 @@
  * on QuotaExceededError.
  */
 
+import { isNativeBridgeAvailable } from '$lib/platform/bridge';
+import { FEATURE_NATIVE_DB, isFeatureEnabled } from '$lib/platform/features';
+import { nativeRpc } from '$lib/platform/native-rpc';
+
 const RUNTIME_FONT_CACHE = 'typekit-fonts';
+
+function useNativeStorage(): boolean {
+  return (
+    FEATURE_NATIVE_DB &&
+    isFeatureEnabled('nativeDb') &&
+    isNativeBridgeAvailable()
+  );
+}
 
 export const storageState = $state<{
   supported: boolean;
@@ -15,7 +27,8 @@ export const storageState = $state<{
   quotaError: boolean;
 }>({
   supported:
-    typeof navigator !== 'undefined' && Boolean(navigator.storage?.persist),
+    useNativeStorage() ||
+    (typeof navigator !== 'undefined' && Boolean(navigator.storage?.persist)),
   persisted: false,
   usageBytes: null,
   quotaBytes: null,
@@ -41,6 +54,29 @@ export async function refreshStorageEstimate(): Promise<{
   usage: number;
   quota: number;
 } | null> {
+  if (useNativeStorage()) {
+    try {
+      const info = await nativeRpc('db.getStorageInfo', {});
+      const usage =
+        typeof info.usageBytes === 'number' && Number.isFinite(info.usageBytes)
+          ? Math.max(0, info.usageBytes)
+          : 0;
+      const available =
+        typeof info.availableBytes === 'number' &&
+        Number.isFinite(info.availableBytes)
+          ? Math.max(0, info.availableBytes)
+          : 0;
+      const quota = usage + available;
+      storageState.supported = true;
+      storageState.persisted = Boolean(info.persisted);
+      storageState.usageBytes = usage;
+      storageState.quotaBytes = quota;
+      return { usage, quota };
+    } catch {
+      return null;
+    }
+  }
+
   if (typeof navigator === 'undefined' || !navigator.storage?.estimate) {
     return null;
   }
@@ -58,10 +94,15 @@ export async function refreshStorageEstimate(): Promise<{
 
 /**
  * Check persistence and request non-evictable storage if not yet granted.
- * Retries cleanly on later calls/writes if a browser previously declined before
- * installation or user interaction.
+ * On native builds, queries `db.getStorageInfo()` instead of Web StorageManager.
  */
 export async function ensurePersistentStorage(): Promise<boolean> {
+  if (useNativeStorage()) {
+    storageState.supported = true;
+    await refreshStorageEstimate();
+    return storageState.persisted;
+  }
+
   if (typeof navigator === 'undefined' || !navigator.storage) {
     return false;
   }

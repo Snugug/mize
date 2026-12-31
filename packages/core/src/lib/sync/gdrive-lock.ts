@@ -2,6 +2,7 @@
  * Cross-tab Web Locks serialization (with in-tab mutex fallback) and
  * user-facing error classification for Google Drive sync.
  */
+import { getNativeErrorCode } from '$lib/platform/native-rpc';
 import { CorruptCatalogError, UpdateRequiredError } from './gdrive-catalog';
 import { DriveApiError, DriveAuthError } from './gdrive-types';
 
@@ -76,6 +77,13 @@ export function formatDriveError(err: unknown): FormattedDriveError {
     return { kind: 'error', message: 'Remote backup could not be read.' };
   }
   if (err instanceof DriveAuthError) {
+    const nativeCode = getNativeErrorCode(err);
+    if (
+      nativeCode === 'AUTH_REVOKED' ||
+      nativeCode === 'AUTH_INTERACTION_REQUIRED'
+    ) {
+      return { kind: 'auth_expired', message: '' };
+    }
     switch (err.kind) {
       case 'cancelled':
         return { kind: 'cancelled', message: 'Sign-in cancelled.' };

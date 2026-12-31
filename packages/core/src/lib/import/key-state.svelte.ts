@@ -1,8 +1,9 @@
 /**
  * Reactive Svelte 5 sub-store wrapping encrypted/session Gemini API key operations
- * (`$lib/import/key-store`).
+ * (`$lib/import/key-store`). Completely dead-code-eliminated when `byokGemini` is disabled.
  */
 import { destroyCachedPromptSessions } from '$lib/ai/prompt-api';
+import { FEATURE_BYOK_GEMINI } from '$lib/platform/features';
 import {
   clearApiKey,
   loadApiKey,
@@ -16,11 +17,11 @@ export class ImportKeyState {
   saving = $state(false);
 
   get hasKey(): boolean {
-    return this.status !== 'none';
+    return FEATURE_BYOK_GEMINI && this.status !== 'none';
   }
 
   setStatus(status: KeyStatus): void {
-    this.status = status;
+    this.status = FEATURE_BYOK_GEMINI ? status : 'none';
   }
 
   clearNotice(): void {
@@ -31,6 +32,7 @@ export class ImportKeyState {
     apiKey: string,
     rememberOnDevice: boolean,
   ): Promise<{ fallbackNotice: string }> {
+    if (!FEATURE_BYOK_GEMINI) return { fallbackNotice: '' };
     this.saving = true;
     try {
       const outcome = await saveApiKey(apiKey, rememberOnDevice);
@@ -44,12 +46,14 @@ export class ImportKeyState {
   }
 
   async forget(): Promise<void> {
+    if (!FEATURE_BYOK_GEMINI) return;
     await clearApiKey();
     this.status = 'none';
     this.notice = 'API key removed.';
   }
 
   async unlock(): Promise<string | undefined> {
+    if (!FEATURE_BYOK_GEMINI) return undefined;
     const apiKey = await loadApiKey();
     if (!apiKey) {
       this.status = 'none';

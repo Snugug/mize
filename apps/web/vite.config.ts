@@ -147,9 +147,9 @@ function resolveOutDir(target: MizeTarget): string {
   return path.resolve(REPO_ROOT, 'dist');
 }
 
-function resolveBase(target: MizeTarget): string {
+function resolveBase(_target: MizeTarget): string {
   if (process.env.MIZE_BASE) return process.env.MIZE_BASE;
-  return target === 'web' ? '/' : './';
+  return '/';
 }
 
 export default defineConfig(() => {

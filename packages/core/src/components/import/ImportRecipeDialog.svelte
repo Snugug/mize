@@ -80,6 +80,7 @@
       <ImportModeRail
         mode={ctrl.mode}
         busy={ctrl.busy}
+        unavailableModes={ctrl.unavailableModes}
         onSelect={(m) => ctrl.setMode(m)}
       />
 
@@ -141,6 +142,13 @@
                 pages={ctrl.media.scanPages}
                 busy={ctrl.busy}
                 focusOnMount={ctrl.focusScanOnMount}
+                nativeScannerAvailable={ctrl.nativeScannerAvailable}
+                onScanNative={() =>
+                  void ctrl.scanWithNativeScanner(
+                    onImported,
+                    onClose,
+                    existingEquipment,
+                  )}
                 onAddPages={(f) => ctrl.addScanPages(f)}
                 onRemovePage={(id) => ctrl.media.removeScanPage(id)}
               />

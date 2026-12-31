@@ -5,6 +5,8 @@
     id: Id;
     label: string;
     icon: IconName;
+    unavailable?: boolean;
+    unavailableTitle?: string;
   }
 </script>
 
@@ -66,8 +68,9 @@
         type="button"
         role="tab"
         id={`${idPrefix}-tab-${item.id}`}
-        class="rail-btn"
+        class={['rail-btn', item.unavailable && 'is-unavailable']}
         aria-selected={activeId === item.id}
+        title={item.unavailable ? item.unavailableTitle : undefined}
         tabindex={activeId === item.id || !items.some((i) => i.id === activeId) ? 0 : -1}
         {disabled}
         onclick={() => onSelect(item.id)}
@@ -155,6 +158,10 @@
     background: var(--spine-surface);
     border-color: var(--spine-gold);
     color: var(--spine-gold-bright);
+  }
+
+  .rail-btn.is-unavailable {
+    opacity: 0.6;
   }
 
   .rail-btn:disabled {

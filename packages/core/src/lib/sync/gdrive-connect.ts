@@ -75,7 +75,8 @@ export async function verifyAndPersistDriveAuth(input: {
   const persisted = await input.saveToken(input.token);
   const meta: DriveAccountMeta = {
     linked: true,
-    email: identity.email || input.priorMeta?.email || undefined,
+    email:
+      identity.email || input.token.email || input.priorMeta?.email || undefined,
     permissionId:
       identity.permissionId || input.priorMeta?.permissionId || undefined,
     cookbookFileId: input.priorMeta?.cookbookFileId,

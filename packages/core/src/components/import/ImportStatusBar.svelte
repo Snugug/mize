@@ -4,7 +4,8 @@
    * cause zero layout shift and zero dead vertical whitespace inside import panes.
    */
   import Icon from '$components/ui/Icon.svelte';
-  import type { ImportErrorCode } from '$lib/import/gemini';
+  import type { ImportErrorCode } from '$lib/import/errors';
+  import { FEATURE_BYOK_GEMINI } from '$lib/platform/features';
 
   interface Props {
     busy: boolean;
@@ -27,7 +28,8 @@
   }: Props = $props();
 
   const showSetupKeyAction = $derived(
-    !hasApiKey &&
+    FEATURE_BYOK_GEMINI &&
+      !hasApiKey &&
       (errorCode === 'quota_exceeded' ||
         errorCode === 'prompt_api_unavailable' ||
         errorCode === 'unsupported_image' ||
@@ -58,7 +60,7 @@
   <div class="error-toast" role="alert" aria-live="assertive">
     <Icon name="warning" size={15} />
     <span class="error-text">{errorMessage}</span>
-    {#if errorCode === 'invalid_key'}
+    {#if FEATURE_BYOK_GEMINI && errorCode === 'invalid_key'}
       <button type="button" class="inline-action" onclick={onManageKey}>
         Update key
       </button>

@@ -2,6 +2,10 @@
   import { onDestroy, tick } from 'svelte';
   import { getImageFileFromDataTransfer } from '$lib/media/image-transfer';
   import {
+    consumePendingHandoffRecipe,
+    handoffState,
+  } from '$lib/platform/handoff-state.svelte';
+  import {
     formatRevisionDate,
     formatShortRevisionDate,
     getDisplayHistory,
@@ -41,6 +45,20 @@
   $effect(() => {
     void cookbook.ready;
     editor.load(recipeId, initialVariantId);
+  });
+
+  $effect(() => {
+    if (recipeId) return;
+    const pending = handoffState.pendingImport;
+    if (!pending) return;
+    const consumed = consumePendingHandoffRecipe();
+    if (!consumed) return;
+    editor.applyImported(consumed.fields);
+    if (consumed.image) {
+      void editor.setPhotoRecord(consumed.image);
+    } else if (consumed.dishFile) {
+      void editor.setPhotoFile(consumed.dishFile);
+    }
   });
 
   $effect(() => {

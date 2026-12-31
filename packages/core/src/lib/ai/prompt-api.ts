@@ -4,6 +4,14 @@
  * unconstrained streaming text/OCR prompts, and schema-constrained JSON execution
  * (`omitResponseConstraintInput: true` by default) with guaranteed cleanup.
  */
+import { isNativeBridgeAvailable } from '$lib/platform/bridge';
+import { FEATURE_NATIVE_LLM, IS_NATIVE } from '$lib/platform/features';
+import {
+  checkNativeLlmAvailability,
+  downloadNativeLlmModel,
+  isNativeLlmActive,
+  runNativeLlmPrompt,
+} from './native-llm';
 import {
   assertMultimodalFitsContextWindow,
   collectPromptOutput,
@@ -21,9 +29,19 @@ import {
   destroyCachedPromptSessions,
   getLanguageModel,
   MODALITY_IO,
-  warmPromptSession,
+  warmPromptSession as warmChromePromptSession,
   type PromptModality,
 } from './prompt-api-sessions';
+
+export function warmPromptSession(
+  modality: PromptModality,
+  systemPrompt: string,
+): Promise<void> {
+  if (IS_NATIVE || (FEATURE_NATIVE_LLM && isNativeBridgeAvailable())) {
+    return Promise.resolve();
+  }
+  return warmChromePromptSession(modality, systemPrompt);
+}
 
 export {
   destroyCachedPromptSessions,
@@ -32,7 +50,6 @@ export {
   PromptApiQuotaError,
   PromptApiRepetitionError,
   PromptApiUnavailableError,
-  warmPromptSession,
   type PromptModality,
 };
 
@@ -85,6 +102,12 @@ export type RunStructuredPromptArgs =
 export async function checkPromptApiAvailability(
   modality: PromptModality = 'text',
 ): Promise<PromptApiAvailability> {
+  if (FEATURE_NATIVE_LLM && isNativeBridgeAvailable()) {
+    return checkNativeLlmAvailability();
+  }
+  if (IS_NATIVE) {
+    return 'unavailable';
+  }
   const lm = getLanguageModel();
   if (!lm) return 'unsupported';
   try {
@@ -97,11 +120,21 @@ export async function checkPromptApiAvailability(
 /**
  * Triggers model download directly inside a user gesture by calling `LanguageModel.create()`
  * synchronously before any `await`, then immediately destroys the probe session.
+ * On native builds, delegates to `llm.download` and forwards `llm:downloadProgress`.
  */
 export function downloadPromptModel(
   modality: PromptModality = 'text',
   options?: { onProgress?: (fraction: number) => void },
 ): Promise<void> {
+  if (FEATURE_NATIVE_LLM && isNativeBridgeAvailable()) {
+    return downloadNativeLlmModel(options).then(() => undefined);
+  }
+  if (IS_NATIVE) {
+    return Promise.reject(
+      new PromptApiUnavailableError('On-device AI is not available on this device.'),
+    );
+  }
+
   const lm = getLanguageModel();
   if (!lm) return Promise.reject(new PromptApiUnavailableError());
 
@@ -119,6 +152,38 @@ async function runWithSession(
   args: RunTextPromptArgs,
   promptOptions: LanguageModelPromptOptions,
 ): Promise<string> {
+  if (FEATURE_NATIVE_LLM && isNativeBridgeAvailable()) {
+    if (!isNativeLlmActive()) {
+      throw new PromptApiUnavailableError(
+        'On-device AI is not available on this device.',
+      );
+    }
+    if (args.modality === 'multimodal') {
+      throw new PromptApiUnavailableError(
+        'Multimodal prompts must be OCR-extracted via native scanner before calling native LLM.',
+      );
+    }
+    const responseSchema =
+      promptOptions.responseConstraint &&
+      !(promptOptions.responseConstraint instanceof RegExp)
+        ? promptOptions.responseConstraint
+        : undefined;
+    return runNativeLlmPrompt({
+      systemPrompt: args.systemPrompt,
+      userPrompt: args.userPrompt,
+      responseSchema,
+      signal: args.signal,
+      requireAvailable: args.requireAvailable,
+      maxOutputChars: args.maxOutputChars,
+      shrinkPrompt: args.shrinkPrompt,
+    });
+  }
+  if (IS_NATIVE) {
+    throw new PromptApiUnavailableError(
+      'On-device AI is not available on this device.',
+    );
+  }
+
   const lm = getLanguageModel();
   if (!lm) throw new PromptApiUnavailableError();
   if (args.signal?.aborted) {

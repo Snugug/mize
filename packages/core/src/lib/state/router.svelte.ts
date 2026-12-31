@@ -1,7 +1,8 @@
 /**
- * Reactive router built on the browser Navigation API (`window.navigation`),
- * with last-known route persistence and restoration when running as an
- * installed PWA (e.g. iOS Home Screen / standalone desktop & Android apps).
+ * Reactive router built on the browser Navigation API (`window.navigation`)
+ * with complete `history.pushState` / `popstate` + link-click fallback when
+ * `window.navigation` is absent (essential for iOS `WKWebView`), plus
+ * last-known route persistence for installed PWAs.
  */
 import {
   href,
@@ -38,6 +39,12 @@ interface NavigationLike extends EventTarget {
     url: string,
     options?: { history?: 'auto' | 'push' | 'replace' },
   ): unknown;
+}
+
+let inAppHistoryDepth = 0;
+
+export function getRouterHistoryDepth(): number {
+  return inAppHistoryDepth;
 }
 
 function getNavigation(): NavigationLike | undefined {
@@ -161,12 +168,35 @@ function resolveInitialState(): { route: Route; syncCode?: string } {
   };
 }
 
+function syncFromLocation(pathname: string, search = ''): void {
+  router.route = parseLocation(pathname, search);
+  router.syncCode = parseSyncDeepLink(pathname);
+  persistInstalledLocation(pathname, search);
+}
+
+function isStaticExcludedPath(pathname: string): boolean {
+  const rel = relativeLocation(pathname).split(/[?#]/, 1)[0] || '/';
+  return /^\/(?:about|privacy)(?:\/|\.html)?$/i.test(rel);
+}
+
+function sameOriginUrl(candidate: URL): boolean {
+  if (typeof window === 'undefined') return false;
+  if (candidate.origin !== 'null' && window.location.origin !== 'null') {
+    return candidate.origin === window.location.origin;
+  }
+  return (
+    candidate.protocol === window.location.protocol &&
+    candidate.host === window.location.host
+  );
+}
+
 export const router = $state<{ route: Route; syncCode?: string }>({
   route: currentRoute(),
   syncCode: currentSyncCode(),
 });
 
 export function initRouter(): () => void {
+  inAppHistoryDepth = 0;
   const initial = resolveInitialState();
   router.route = initial.route;
   router.syncCode = initial.syncCode;
@@ -186,20 +216,87 @@ export function initRouter(): () => void {
         return;
       }
       const dest = new URL(event.destination.url);
-      if (dest.origin !== window.location.origin) return;
-      if (/^\/(?:about|privacy)(?:\/|\.html)?$/i.test(dest.pathname)) return;
+      if (!sameOriginUrl(dest)) return;
+      if (isStaticExcludedPath(dest.pathname)) return;
 
       event.intercept({
         handler() {
-          router.route = parseLocation(dest.pathname, dest.search);
-          router.syncCode = parseSyncDeepLink(dest.pathname);
-          persistInstalledLocation(dest.pathname, dest.search);
+          if (event.navigationType === 'push') {
+            inAppHistoryDepth += 1;
+          } else if (event.navigationType === 'traverse') {
+            inAppHistoryDepth = Math.max(0, inAppHistoryDepth - 1);
+          }
+          syncFromLocation(dest.pathname, dest.search);
         },
       });
     };
 
     nav.addEventListener('navigate', onNavigate);
     cleanups.push(() => nav.removeEventListener('navigate', onNavigate));
+  } else {
+    // Full History API fallback for WKWebView / Safari without window.navigation
+    if (
+      typeof window !== 'undefined' &&
+      typeof window.addEventListener === 'function'
+    ) {
+      const onPopState = (): void => {
+        inAppHistoryDepth = Math.max(0, inAppHistoryDepth - 1);
+        syncFromLocation(window.location.pathname, window.location.search);
+      };
+      window.addEventListener('popstate', onPopState);
+      cleanups.push(() => window.removeEventListener('popstate', onPopState));
+    }
+
+    if (
+      typeof document !== 'undefined' &&
+      typeof document.addEventListener === 'function'
+    ) {
+      const onDocumentClick = (rawEvent: Event): void => {
+        const event = rawEvent as MouseEvent;
+        if (
+          event.defaultPrevented ||
+          event.button !== 0 ||
+          event.metaKey ||
+          event.ctrlKey ||
+          event.shiftKey ||
+          event.altKey
+        ) {
+          return;
+        }
+        const target = event.target as Element | null;
+        const anchor = target?.closest?.('a[href]') as HTMLAnchorElement | null;
+        if (!anchor) return;
+        if (
+          anchor.hasAttribute('download') ||
+          (anchor.target && anchor.target !== '_self')
+        ) {
+          return;
+        }
+        const rawHref = anchor.getAttribute('href');
+        if (!rawHref || rawHref.startsWith('#')) return;
+        let dest: URL;
+        try {
+          dest = new URL(anchor.href || rawHref, window.location.href);
+        } catch {
+          return;
+        }
+        if (!sameOriginUrl(dest)) return;
+        if (isStaticExcludedPath(dest.pathname)) return;
+        if (
+          dest.pathname === window.location.pathname &&
+          dest.search === window.location.search &&
+          dest.hash !== window.location.hash
+        ) {
+          return;
+        }
+        event.preventDefault();
+        navigate(relativeLocation(dest.pathname, dest.search));
+      };
+      document.addEventListener('click', onDocumentClick);
+      cleanups.push(() =>
+        document.removeEventListener('click', onDocumentClick),
+      );
+    }
   }
 
   if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
@@ -242,7 +339,36 @@ export function navigate(
   options?: { replace?: boolean },
 ): void {
   const target = href(path);
-  getNavigation()?.navigate(target, {
-    history: options?.replace ? 'replace' : 'auto',
-  });
+  const nav = getNavigation();
+  if (nav) {
+    nav.navigate(target, {
+      history: options?.replace ? 'replace' : 'auto',
+    });
+    return;
+  }
+
+  if (typeof window === 'undefined') return;
+  const baseHref =
+    window.location?.href && URL.canParse(window.location.href)
+      ? window.location.href
+      : 'https://mize.place/';
+  let dest: URL;
+  try {
+    dest = new URL(target, baseHref);
+  } catch {
+    return;
+  }
+
+  try {
+    if (options?.replace) {
+      window.history?.replaceState?.(null, '', target);
+    } else {
+      window.history?.pushState?.(null, '', target);
+      inAppHistoryDepth += 1;
+    }
+  } catch {
+    // Custom-scheme or opaque-origin WebViews may reject history mutation;
+    // still sync in-memory route state below.
+  }
+  syncFromLocation(dest.pathname, dest.search);
 }

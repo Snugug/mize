@@ -9,9 +9,16 @@ import {
   type PromptApiAvailability,
   type PromptModality,
 } from '$lib/ai/prompt-api';
+import { isNativeBridgeAvailable } from '$lib/platform/bridge';
+import {
+  FEATURE_BYOK_GEMINI,
+  FEATURE_NATIVE_OCR_SCANNER,
+  isFeatureEnabled,
+} from '$lib/platform/features';
+import { getNativeErrorCode, nativeRpc } from '$lib/platform/native-rpc';
 import { parseMizeRecipeFile } from '$lib/recipe/share';
 import type { ImageRecord } from '$lib/types';
-import type { ImportErrorCode } from './gemini';
+import type { ImportErrorCode } from './errors';
 import { ImportMediaStore } from './import-media.svelte';
 import {
   checkImportCapabilities,
@@ -73,6 +80,32 @@ export class ImportDialogController {
     );
   }
 
+  get unavailableModes(): ReadonlySet<ImportMode> {
+    if (FEATURE_BYOK_GEMINI) return new Set();
+    const modes: ImportMode[] = [];
+    for (const m of ['url', 'scan', 'text'] as const) {
+      if (
+        resolveImportGate(
+          m,
+          false,
+          this.model.textAvailability,
+          this.model.scanAvailability,
+        ) === 'unavailable'
+      ) {
+        modes.push(m);
+      }
+    }
+    return new Set(modes);
+  }
+
+  get nativeScannerAvailable(): boolean {
+    return (
+      FEATURE_NATIVE_OCR_SCANNER &&
+      isFeatureEnabled('nativeOcrScanner') &&
+      isNativeBridgeAvailable()
+    );
+  }
+
   get activeModality(): PromptModality | null {
     return modalityForMode(this.mode);
   }
@@ -119,6 +152,7 @@ export class ImportDialogController {
 
   setMode(next: ImportMode): void {
     if (this.busy) return;
+    if (!FEATURE_BYOK_GEMINI && next === 'key') return;
     if (next !== 'key') this.lastNonKeyMode = next;
     this.mode = next;
     this.errorMessage = '';
@@ -127,7 +161,7 @@ export class ImportDialogController {
     this.focusScanOnMount = false;
     this.focusGateOnMount = false;
     this.model.clearError();
-    if (next === 'key') this.keys.clearNotice();
+    if (FEATURE_BYOK_GEMINI && next === 'key') this.keys.clearNotice();
     if (!this.keys.hasKey) {
       const modality = modalityForMode(next);
       if (modality === 'multimodal') {
@@ -154,7 +188,7 @@ export class ImportDialogController {
     this.errorMessage = '';
     this.errorCode = undefined;
     this.idleNotice = '';
-    this.keys.clearNotice();
+    if (FEATURE_BYOK_GEMINI) this.keys.clearNotice();
     this.focusScanOnMount = false;
     this.focusGateOnMount = false;
     this.model.resetTransient();
@@ -163,7 +197,18 @@ export class ImportDialogController {
         if (!this.isOpen || seq !== this.openSeq) return;
         this.keys.setStatus(caps.keyStatus);
         this.model.setAvailability(caps.textAvailability, caps.scanAvailability);
-        const initialMode = caps.keyStatus === 'none' ? 'file' : 'url';
+        const initialMode: Exclude<ImportMode, 'key'> = FEATURE_BYOK_GEMINI
+          ? caps.keyStatus === 'none'
+            ? 'file'
+            : 'url'
+          : resolveImportGate(
+                'url',
+                false,
+                caps.textAvailability,
+                caps.scanAvailability,
+              ) === 'none'
+            ? 'url'
+            : 'file';
         this.mode = initialMode;
         this.lastNonKeyMode = initialMode;
         this.ready = true;
@@ -197,6 +242,7 @@ export class ImportDialogController {
   }
 
   async saveKey(apiKey: string, rememberOnDevice: boolean): Promise<void> {
+    if (!FEATURE_BYOK_GEMINI) return;
     const { fallbackNotice } = await this.keys.save(apiKey, rememberOnDevice);
     this.errorMessage = '';
     this.errorCode = undefined;
@@ -212,6 +258,90 @@ export class ImportDialogController {
     }
     this.errorMessage = '';
     this.idleNotice = notice ?? '';
+  }
+
+  async scanWithNativeScanner(
+    onImported: (fields: ImportedRecipeFields, media?: ImportedMedia) => void,
+    onClose: () => void,
+    existingEquipment: string[] = [],
+  ): Promise<void> {
+    if (this.busy || !this.nativeScannerAvailable) return;
+    if (this.activeGate !== 'none') return;
+
+    this.abort();
+    const seq = this.requestSeq;
+    const controller = new AbortController();
+    this.activeController = controller;
+    this.busy = true;
+    this.errorMessage = '';
+    this.errorCode = undefined;
+    this.idleNotice = '';
+    this.stageLabel = 'Scanning pages…';
+    this.timer.start();
+
+    try {
+      const scanned = await nativeRpc('scanner.scanRecipePages', {
+        maxPages: 10,
+        includeImages: false,
+      });
+      if (controller.signal.aborted || seq !== this.requestSeq || !this.isOpen) {
+        return;
+      }
+      if (scanned.cancelled || scanned.pages.length === 0) {
+        this.stageLabel = '';
+        return;
+      }
+
+      const { fields, dishFile } = await executeRecipeImport({
+        mode: 'scan',
+        scannedPages: scanned.pages,
+        existingEquipment,
+        signal: controller.signal,
+        onStage: (label) => {
+          if (seq === this.requestSeq && this.isOpen) this.stageLabel = label;
+        },
+      });
+      if (controller.signal.aborted || seq !== this.requestSeq || !this.isOpen) {
+        return;
+      }
+
+      this.urlInput = '';
+      this.recipeText = '';
+      this.media.revokeAll();
+      this.timer.stop();
+      this.stageLabel = '';
+      this.activeController = null;
+      this.busy = false;
+      onImported(fields, dishFile ? { file: dishFile } : undefined);
+      onClose();
+    } catch (err) {
+      if (controller.signal.aborted || seq !== this.requestSeq || !this.isOpen) {
+        return;
+      }
+      if (err instanceof PromptApiModelNotReadyError) {
+        this.focusGateOnMount = true;
+        await this.model.refreshAvailability();
+        this.stageLabel = '';
+        return;
+      }
+      if (getNativeErrorCode(err) === 'PERMISSION_DENIED') {
+        this.errorMessage = 'Camera permission is required to scan cookbook pages.';
+        this.stageLabel = '';
+        return;
+      }
+      const failure = classifyImportFailure(err);
+      if (!failure.aborted) {
+        this.errorCode = failure.code;
+        this.errorMessage = failure.message;
+      }
+      this.stageLabel = '';
+    } finally {
+      if (seq === this.requestSeq) {
+        this.timer.stop();
+        this.activeController = null;
+        this.busy = false;
+      }
+    }
   }
 
   async importFile(

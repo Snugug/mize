@@ -14,7 +14,7 @@ import {
   runTextPrompt,
 } from '$lib/ai/prompt-api';
 import { isAbortError } from '$lib/ai/prompt-api-budget';
-import { ImportError } from './gemini-http';
+import { ImportError } from './errors';
 import { parseStructuredRecipe } from './mapper';
 import { segmentPageToOcrTiles, stitchOcrSegments } from './ocr-tiles';
 import { analyzeRecipeText, sanitizeForJsonPrompt } from './prompt-api-blocks';
@@ -48,6 +48,10 @@ const MAX_OCR_TILE_CHARS = 8000;
 export interface PromptApiExtractRequest {
   text?: string;
   images?: Blob[];
+  /** Pre-OCR'd page texts from native Vision / ML Kit scanner or OCR bridge. */
+  preTranscribedPages?: string[];
+  /** Set true when preTranscribedPages are already in exact scan order. */
+  preservePageOrder?: boolean;
   hasExplicitDishPhoto?: boolean;
   existingEquipment?: string[];
   signal?: AbortSignal;
@@ -191,8 +195,11 @@ export async function extractRecipeWithPromptApi(
   req: PromptApiExtractRequest,
 ): Promise<ExtractedRecipe> {
   const images = req.images ?? [];
+  const prePages = (req.preTranscribedPages ?? [])
+    .map((p) => p.trim())
+    .filter(Boolean);
   const trimmedText = req.text?.trim() ?? '';
-  const isScan = images.length > 0;
+  const isScan = images.length > 0 || prePages.length > 0;
 
   if (!isScan && !trimmedText) {
     throw new ImportError(
@@ -204,7 +211,26 @@ export async function extractRecipeWithPromptApi(
   let recipeSourceText = trimmedText;
   let detectedDishPhotoIndex: number | undefined;
 
-  if (isScan) {
+  if (prePages.length > 0) {
+    let orderedPages = prePages;
+    if (prePages.length >= 2 && !req.preservePageOrder) {
+      req.onStage?.('Ordering pages…');
+      const order = await orderTranscribedPages(
+        runJsonStep,
+        prePages,
+        req.signal,
+      );
+      orderedPages = order.map((idx) => prePages[idx]);
+    }
+    recipeSourceText = stitchOcrSegments(orderedPages);
+    if (!recipeSourceText.trim()) {
+      throw new ImportError(
+        'not_a_recipe',
+        'No recipe found. Try clearer pages or recipe text.',
+      );
+    }
+    req.onStage?.('Preparing recipe…');
+  } else if (images.length > 0) {
     try {
       const transcribed = await transcribeScanPages(
         images,

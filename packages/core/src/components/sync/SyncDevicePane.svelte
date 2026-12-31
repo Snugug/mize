@@ -3,14 +3,26 @@
    * Peer-to-peer Device Sync pane for SyncDialog, preserving the original
    * centered code/QR + connect form layout from main. Opens signaling only
    * while this tab is active and stops cleanly on tab switch or close.
+   * On native builds, formats QR links with `VITE_PUBLIC_ORIGIN || 'https://mize.place'`
+   * and exposes an in-app native QR scanner button.
    */
   import { onDestroy } from 'svelte';
+  import Icon from '$components/ui/Icon.svelte';
+  import { isNativeBridgeAvailable } from '$lib/platform/bridge';
+  import {
+    FEATURE_NATIVE_QR_SCANNER,
+    IS_NATIVE,
+    isFeatureEnabled,
+  } from '$lib/platform/features';
+  import { getNativeErrorCode, nativeRpc } from '$lib/platform/native-rpc';
   import { loadCookbook } from '$lib/state/cookbook.svelte';
-  import { href } from '$lib/state/router.svelte';
+  import { href, parseSyncDeepLink } from '$lib/state/router.svelte';
   import { formatCode, formatCodeInput, normalizeCode } from '$lib/sync/code';
   import { formatMergeSummary } from '$lib/sync/format-summary';
   import { renderQrSvg } from '$lib/sync/qr';
   import { connect, host, stop, syncState } from '$lib/sync/session.svelte';
+
+  const DEFAULT_PUBLIC_ORIGIN = 'https://mize.place';
 
   interface Props {
     active: boolean;
@@ -21,6 +33,8 @@
   const { active, initialCode, offline }: Props = $props();
 
   let peerCode = $state('');
+  let scanningQr = $state(false);
+  let scanError = $state('');
 
   onDestroy(() => {
     stop();
@@ -39,13 +53,90 @@
     }
   });
 
-  const shareLink = $derived(
-    syncState.code && typeof window !== 'undefined'
-      ? `${window.location.origin}${href(`/sync/${syncState.code}`)}`
-      : '',
-  );
+  function resolvePublicOrigin(): string {
+    const configured = (import.meta.env.VITE_PUBLIC_ORIGIN ?? '').trim();
+    return (configured || DEFAULT_PUBLIC_ORIGIN).replace(/\/+$/, '');
+  }
+
+  function isBundledNativeOrigin(): boolean {
+    if (IS_NATIVE || isNativeBridgeAvailable()) return true;
+    if (typeof window === 'undefined') return false;
+    return (
+      window.location.protocol === 'mize-app:' ||
+      window.location.origin === 'https://appassets.androidplatform.net'
+    );
+  }
+
+  const shareLink = $derived.by(() => {
+    if (!syncState.code) return '';
+    if (isBundledNativeOrigin()) {
+      return `${resolvePublicOrigin()}/sync/${syncState.code}`;
+    }
+    if (typeof window === 'undefined') return '';
+    return `${window.location.origin}${href(`/sync/${syncState.code}`)}`;
+  });
 
   const qrSvg = $derived(shareLink ? renderQrSvg(shareLink) : '');
+
+  const canScanQr = $derived(
+    FEATURE_NATIVE_QR_SCANNER &&
+      isFeatureEnabled('nativeQrScanner') &&
+      isNativeBridgeAvailable(),
+  );
+
+  function extractScannedSyncCode(result: {
+    code?: string;
+    url?: string;
+  }): string | null {
+    if (result.code) {
+      const normalized = normalizeCode(result.code);
+      if (normalized.length >= 4) return normalized;
+    }
+    if (result.url) {
+      try {
+        const parsed = new URL(result.url);
+        const fromPath = parseSyncDeepLink(parsed.pathname);
+        if (fromPath && normalizeCode(fromPath).length >= 4) {
+          return normalizeCode(fromPath);
+        }
+        if (parsed.protocol === 'mize:' && parsed.hostname === 'sync') {
+          const seg = parsed.pathname.split('/').filter(Boolean)[0];
+          if (seg && normalizeCode(seg).length >= 4) {
+            return normalizeCode(decodeURIComponent(seg));
+          }
+        }
+      } catch {
+        const normalized = normalizeCode(result.url);
+        if (normalized.length >= 4) return normalized;
+      }
+    }
+    return null;
+  }
+
+  async function handleScanQr(): Promise<void> {
+    if (!canScanQr || scanningQr) return;
+    scanningQr = true;
+    scanError = '';
+    try {
+      const res = await nativeRpc('qr.scanSyncCode', {});
+      if (res.cancelled) return;
+      const code = extractScannedSyncCode(res);
+      if (!code) {
+        scanError = 'Could not read a Mize sync code from that QR code.';
+        return;
+      }
+      peerCode = formatCode(code);
+      void connect(code, () => void loadCookbook());
+    } catch (err) {
+      if (getNativeErrorCode(err) === 'PERMISSION_DENIED') {
+        scanError = 'Camera permission is required to scan a QR code.';
+      } else {
+        scanError = 'Could not open QR code scanner.';
+      }
+    } finally {
+      scanningQr = false;
+    }
+  }
 
   function handleCodeInput(e: Event): void {
     const input = e.currentTarget as HTMLInputElement;
@@ -59,6 +150,7 @@
       isDeleting,
     );
     peerCode = value;
+    scanError = '';
     input.value = value;
     input.setSelectionRange(caret, caret);
   }
@@ -66,6 +158,7 @@
   function handleConnect(e: SubmitEvent): void {
     e.preventDefault();
     if (normalizeCode(peerCode).length < 4) return;
+    scanError = '';
     void connect(peerCode, () => void loadCookbook());
   }
 </script>
@@ -81,6 +174,18 @@
           <div class="qr">{@html qrSvg}</div>
         {/if}
       </div>
+
+      {#if canScanQr}
+        <button
+          type="button"
+          class="btn scan-qr-btn"
+          disabled={scanningQr}
+          onclick={() => void handleScanQr()}
+        >
+          <Icon name="scan" size={17} />
+          <span>{scanningQr ? 'Scanning…' : 'Scan QR Code'}</span>
+        </button>
+      {/if}
 
       <form class="connect-form" onsubmit={handleConnect}>
         <label class="sr-only" for="sync-code-input">Other device code</label>
@@ -104,6 +209,10 @@
           Connect
         </button>
       </form>
+
+      {#if scanError}
+        <p class="status-err" role="alert">{scanError}</p>
+      {/if}
     </div>
   {:else if syncState.phase === 'done'}
     <div class="status-box">
@@ -192,6 +301,11 @@
     display: block;
     inline-size: 100%;
     block-size: 100%;
+  }
+
+  .scan-qr-btn {
+    inline-size: 100%;
+    min-block-size: 2.6rem;
   }
 
   .connect-form {

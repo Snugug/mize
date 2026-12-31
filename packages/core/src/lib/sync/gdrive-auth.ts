@@ -1,9 +1,18 @@
 /**
- * Lazy-loaded Google Identity Services (GIS) OAuth2 Token Client and
- * encrypted IndexedDB `secrets` cache for short-lived `drive.appdata` tokens.
+ * Lazy-loaded Google Identity Services (GIS) OAuth2 Token Client (web) and
+ * persistent native OAuth 2.0 PKCE bridge delegation (`auth.*` RPCs on iOS/Android),
+ * plus encrypted IndexedDB `secrets` cache for short-lived web `drive.appdata` tokens.
  */
 import { database } from '$lib/db/client';
-import { getGoogleClientId } from './gdrive-meta';
+import {
+  IS_NATIVE,
+} from '$lib/platform/features';
+import { nativeRpc } from '$lib/platform/native-rpc';
+import {
+  getGoogleClientId,
+  setNativeDriveConfigured,
+  useNativeDriveAuth,
+} from './gdrive-meta';
 import {
   DRIVE_APPDATA_SCOPE,
   DriveAuthError,
@@ -18,7 +27,10 @@ export const TOKEN_SKEW_MS = 120_000;
 export interface CachedDriveToken {
   accessToken: string;
   expiresAt: number;
+  email?: string;
 }
+
+let nativeDriveReady = false;
 
 interface GisTokenResponse {
   access_token?: string;
@@ -219,9 +231,57 @@ function loadGisScript(timeoutMs: number): Promise<void> {
   return loadPromise;
 }
 
+export async function getNativeDriveStatus(): Promise<{
+  configured: boolean;
+  signedIn: boolean;
+  email?: string;
+  expiresAt?: number;
+} | null> {
+  if (!useNativeDriveAuth()) return null;
+  try {
+    const status = await nativeRpc('auth.driveStatus', {});
+    setNativeDriveConfigured(status.configured);
+    nativeDriveReady = status.configured;
+    return status;
+  } catch {
+    nativeDriveReady = false;
+    return null;
+  }
+}
+
+export async function signOutNativeDrive(revoke = true): Promise<void> {
+  if (!useNativeDriveAuth()) return;
+  try {
+    await nativeRpc('auth.driveSignOut', { revoke });
+  } catch {
+    // Best-effort sign-out cleanup
+  }
+}
+
 export async function preloadGis(options?: {
   timeoutMs?: number;
 }): Promise<void> {
+  if (useNativeDriveAuth()) {
+    const status = await nativeRpc('auth.driveStatus', {});
+    setNativeDriveConfigured(status.configured);
+    nativeDriveReady = status.configured;
+    if (!status.configured) {
+      throw new DriveAuthError(
+        'unconfigured',
+        'Google Drive sign-in is not configured on this build.',
+      );
+    }
+    return;
+  }
+  if (IS_NATIVE) {
+    setNativeDriveConfigured(false);
+    nativeDriveReady = false;
+    throw new DriveAuthError(
+      'unconfigured',
+      'Google Drive sign-in is disabled on this build.',
+    );
+  }
+
   const clientId = getGoogleClientId();
   if (!clientId) {
     throw new DriveAuthError('unconfigured', 'Google Drive Client ID is not configured');
@@ -233,6 +293,12 @@ export async function preloadGis(options?: {
 }
 
 export function isGisReady(): boolean {
+  if (useNativeDriveAuth()) {
+    return nativeDriveReady;
+  }
+  if (IS_NATIVE) {
+    return false;
+  }
   const clientId = getGoogleClientId();
   if (!clientId) return false;
   return ensureTokenClient(clientId);
@@ -242,6 +308,28 @@ export function requestDriveToken(options: {
   prompt: '' | 'select_account';
   loginHint?: string;
 }): Promise<CachedDriveToken> {
+  if (useNativeDriveAuth()) {
+    return nativeRpc('auth.driveSignIn', {
+      interactive: true,
+      ...(options.loginHint ? { loginHint: options.loginHint } : {}),
+      ...(options.prompt === 'select_account'
+        ? { forceAccountPicker: true }
+        : {}),
+    }).then((res) => ({
+      accessToken: res.accessToken,
+      expiresAt: res.expiresAt,
+      ...(res.email ? { email: res.email } : {}),
+    }));
+  }
+  if (IS_NATIVE) {
+    return Promise.reject(
+      new DriveAuthError(
+        'unconfigured',
+        'Google Drive sign-in is disabled on this build.',
+      ),
+    );
+  }
+
   const clientId = getGoogleClientId();
   if (!clientId) {
     return Promise.reject(
@@ -286,6 +374,20 @@ export function isTokenFresh(
 }
 
 export async function readCachedToken(): Promise<CachedDriveToken | null> {
+  if (useNativeDriveAuth()) {
+    try {
+      const res = await nativeRpc('auth.driveSignIn', { interactive: false });
+      const token: CachedDriveToken = {
+        accessToken: res.accessToken,
+        expiresAt: res.expiresAt,
+        ...(res.email ? { email: res.email } : {}),
+      };
+      return isTokenFresh(token) ? token : null;
+    } catch {
+      return null;
+    }
+  }
+
   try {
     const raw = await database.getSecret(TOKEN_SECRET_KEY);
     if (!raw) return null;
@@ -314,6 +416,10 @@ export async function readCachedToken(): Promise<CachedDriveToken | null> {
 }
 
 export async function saveCachedToken(token: CachedDriveToken): Promise<boolean> {
+  if (useNativeDriveAuth()) {
+    // Native OAuth persists refresh_token & access_token in Keychain / Keystore.
+    return true;
+  }
   try {
     const res = await database.putSecret(TOKEN_SECRET_KEY, JSON.stringify(token));
     return res.ok;
@@ -323,6 +429,9 @@ export async function saveCachedToken(token: CachedDriveToken): Promise<boolean>
 }
 
 export async function clearCachedToken(): Promise<void> {
+  if (useNativeDriveAuth()) {
+    return;
+  }
   try {
     await database.deleteSecret(TOKEN_SECRET_KEY);
   } catch {
@@ -336,4 +445,6 @@ export function _resetGisForTests(): void {
   tokenClient = null;
   tokenClientId = '';
   pendingRequest = null;
+  nativeDriveReady = false;
+  setNativeDriveConfigured(null);
 }

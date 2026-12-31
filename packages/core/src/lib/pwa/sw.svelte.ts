@@ -5,7 +5,7 @@
  * activates them on demand via `SKIP_WAITING`.
  */
 
-import { FEATURE_SERVICE_WORKER } from '$lib/platform/features';
+import { FEATURE_SERVICE_WORKER, isFeatureEnabled } from '$lib/platform/features';
 
 export const swState = $state<{
   needRefresh: boolean;
@@ -34,7 +34,9 @@ function markWaiting(worker: ServiceWorker | null): void {
 }
 
 export function initServiceWorker(): () => void {
-  if (!FEATURE_SERVICE_WORKER) return () => {};
+  if (!FEATURE_SERVICE_WORKER || !isFeatureEnabled('serviceWorker')) {
+    return () => {};
+  }
   if (typeof window === 'undefined' || !('serviceWorker' in navigator)) {
     return () => {};
   }

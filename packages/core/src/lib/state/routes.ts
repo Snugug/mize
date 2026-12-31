@@ -1,5 +1,7 @@
 /**
  * Pure URL path/query route matching and base-aware href formatting (no hash routing).
+ * Handles web root paths, Vite relative bases (`./`), iOS `mize-app://app/...`,
+ * and Android `https://appassets.androidplatform.net/assets/web/...` origins cleanly.
  */
 
 export type Route =
@@ -16,14 +18,57 @@ export type Route =
       recipeId?: string;
     };
 
-const BASE = (import.meta.env.BASE_URL || '/').replace(/\/+$/, '');
+const ANDROID_ASSET_ORIGIN = 'https://appassets.androidplatform.net';
+const ANDROID_ASSET_PREFIX = '/assets/web';
+
+function normalizeStaticBase(rawBase: string | undefined): string {
+  const trimmed = (rawBase || '/').trim();
+  if (!trimmed || trimmed === '/' || trimmed === './' || trimmed === '.') {
+    return '';
+  }
+  const withoutTrailing = trimmed.replace(/\/+$/, '');
+  return withoutTrailing.startsWith('/') ? withoutTrailing : `/${withoutTrailing}`;
+}
+
+const STATIC_BASE = normalizeStaticBase(import.meta.env.BASE_URL);
+
+function getActiveBase(): string {
+  if (STATIC_BASE) return STATIC_BASE;
+  if (
+    typeof window !== 'undefined' &&
+    window.location?.origin === ANDROID_ASSET_ORIGIN &&
+    window.location.pathname?.startsWith(`${ANDROID_ASSET_PREFIX}/`)
+  ) {
+    return ANDROID_ASSET_PREFIX;
+  }
+  if (
+    typeof window !== 'undefined' &&
+    window.location?.origin === ANDROID_ASSET_ORIGIN &&
+    window.location.pathname === ANDROID_ASSET_PREFIX
+  ) {
+    return ANDROID_ASSET_PREFIX;
+  }
+  return '';
+}
 
 function stripBase(pathname: string): string {
-  if (BASE && pathname.startsWith(BASE)) {
-    const rest = pathname.slice(BASE.length);
-    return rest.startsWith('/') ? rest : `/${rest}`;
+  let clean = pathname || '/';
+  const base = getActiveBase();
+  if (base && (clean === base || clean.startsWith(`${base}/`))) {
+    const rest = clean.slice(base.length);
+    clean = rest.startsWith('/') ? rest : `/${rest}`;
+  } else if (
+    clean === ANDROID_ASSET_PREFIX ||
+    clean.startsWith(`${ANDROID_ASSET_PREFIX}/`)
+  ) {
+    const rest = clean.slice(ANDROID_ASSET_PREFIX.length);
+    clean = rest.startsWith('/') ? rest : `/${rest}`;
   }
-  return pathname || '/';
+  if (clean === '/index.html') return '/';
+  if (clean.endsWith('/index.html')) {
+    clean = clean.slice(0, -'/index.html'.length) || '/';
+  }
+  return clean || '/';
 }
 
 export function relativeLocation(pathname: string, search = ''): string {
@@ -54,7 +99,7 @@ export function parseSyncDeepLink(pathname: string): string | undefined {
 
 export function href(path: string): string {
   const clean = path.startsWith('/') ? path : `/${path}`;
-  return `${BASE}${clean}`;
+  return `${getActiveBase()}${clean}`;
 }
 
 export function parseLocation(pathname: string, search = ''): Route {

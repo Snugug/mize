@@ -3,35 +3,13 @@
  * and candidate/urlContextMetadata inspection.
  */
 
+import { ImportError, type ImportErrorCode } from './errors';
+
+export { ImportError, type ImportErrorCode };
+
 export const GEMINI_MODEL = 'gemini-helium';
 const GEMINI_BASE_URL = 'https://generativelanguage.googleapis.com/v1beta/models';
 export const REQUEST_TIMEOUT_MS = 150_000;
-
-export type ImportErrorCode =
-  | 'offline'
-  | 'invalid_key'
-  | 'rate_limited'
-  | 'blocked_url'
-  | 'not_a_recipe'
-  | 'content_blocked'
-  | 'timeout'
-  | 'aborted'
-  | 'invalid_response'
-  | 'network'
-  | 'api_error'
-  | 'quota_exceeded'
-  | 'prompt_api_unavailable'
-  | 'unsupported_image';
-
-export class ImportError extends Error {
-  readonly code: ImportErrorCode;
-
-  constructor(code: ImportErrorCode, message: string) {
-    super(message);
-    this.name = 'ImportError';
-    this.code = code;
-  }
-}
 
 export interface GeminiPart {
   text?: string;

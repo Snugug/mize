@@ -1,15 +1,17 @@
 <script lang="ts">
   /**
    * Centered gate pane for ImportRecipeDialog: single-action Gemini API key prompt
-   * or extension-aligned on-device AI model download step with zero vertical layout shift.
+   * (web only), on-device AI model download step, or clear on-device AI unavailable
+   * message on native devices without Apple Intelligence / Gemini Nano.
    */
   import { onMount, tick } from 'svelte';
   import Icon from '$components/ui/Icon.svelte';
   import type { PromptApiAvailability } from '$lib/ai/prompt-api';
+  import { FEATURE_BYOK_GEMINI } from '$lib/platform/features';
   import '$styles/progress.css';
 
   interface Props {
-    gate: 'key' | 'download';
+    gate: 'key' | 'download' | 'unavailable';
     availability: PromptApiAvailability;
     downloading: boolean;
     otherDownloading: boolean;
@@ -60,7 +62,7 @@
 </script>
 
 <div class="gate-pane">
-  {#if gate === 'key'}
+  {#if FEATURE_BYOK_GEMINI && gate === 'key'}
     <button
       bind:this={focusTargetEl}
       type="button"
@@ -70,6 +72,15 @@
       <Icon name="key" size={18} />
       <span>Set up Gemini API key</span>
     </button>
+  {:else if gate === 'unavailable'}
+    <h2 bind:this={focusTargetEl} tabindex="-1" class="gate-title">
+      On-device AI unavailable
+    </h2>
+    <p class="gate-copy">
+      AI recipe import from links, scans, and pasted text isn&rsquo;t available on
+      this device. You can still import shared <code>.mizerecipe</code> files from
+      the File tab.
+    </p>
   {:else}
     <h2 bind:this={focusTargetEl} tabindex="-1" class="gate-title">
       {downloading ? 'Downloading AI model…' : 'AI model required'}
@@ -86,9 +97,11 @@
         <p class="gate-meta tabular">
           {progress !== null ? `${Math.round(progress * 100)}%` : 'Preparing…'}
         </p>
-        <button type="button" class="btn" onclick={onSetupKey}>
-          Use API key
-        </button>
+        {#if FEATURE_BYOK_GEMINI}
+          <button type="button" class="btn" onclick={onSetupKey}>
+            Use API key
+          </button>
+        {/if}
       {:else}
         <div class="gate-actions">
           <button
@@ -100,9 +113,11 @@
             <Icon name={isRetry ? 'refresh' : 'download'} size={18} />
             <span>{primaryLabel}</span>
           </button>
-          <button type="button" class="btn" onclick={onSetupKey}>
-            Use API key
-          </button>
+          {#if FEATURE_BYOK_GEMINI}
+            <button type="button" class="btn" onclick={onSetupKey}>
+              Use API key
+            </button>
+          {/if}
         </div>
       {/if}
     </div>
@@ -150,6 +165,13 @@
   .gate-title:focus {
     outline: none;
     box-shadow: none;
+  }
+
+  .gate-copy {
+    inline-size: min(100%, 22rem);
+    font-size: 0.88rem;
+    line-height: 1.5;
+    color: var(--ink-muted);
   }
 
   .gate-stage {

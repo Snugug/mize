@@ -14,6 +14,8 @@ import {
   isDriveConfigured,
   markDriveMetaDirty,
   readDriveMeta,
+  setNativeDriveConfigured,
+  useNativeDriveAuth,
   writeDriveMeta,
   type DriveChannelHandle,
 } from './gdrive-meta';
@@ -71,7 +73,7 @@ function scheduleDebouncedSync(): void {
     driveState.offline ||
     driveState.status === 'deleting' ||
     autoSyncPausedForQuota ||
-    !isLocalTokenFresh()
+    (!isLocalTokenFresh() && !useNativeDriveAuth())
   ) {
     return;
   }
@@ -116,10 +118,14 @@ export function prepareGoogleSignIn(): Promise<void> {
     try {
       const { auth } = await loadDriveRuntime();
       await auth.preloadGis();
+      driveState.configured = isDriveConfigured();
       driveState.gisReady = auth.isGisReady();
     } catch {
+      driveState.configured = isDriveConfigured();
       driveState.gisReady = false;
-      driveState.gisError = 'Could not load Google sign-in.';
+      driveState.gisError = driveState.configured
+        ? 'Could not load Google sign-in.'
+        : '';
     } finally {
       gisLoadInFlight = null;
     }
@@ -128,7 +134,7 @@ export function prepareGoogleSignIn(): Promise<void> {
 }
 
 async function completeAuthFlow(
-  tokenPromise: Promise<{ accessToken: string; expiresAt: number }>,
+  tokenPromise: Promise<{ accessToken: string; expiresAt: number; email?: string }>,
   mode: 'connect' | 'reconnect',
   priorMeta: DriveAccountMeta | null,
 ): Promise<void> {
@@ -163,6 +169,15 @@ async function completeAuthFlow(
 }
 
 export function connectGoogleDrive(): Promise<void> {
+  if (useNativeDriveAuth()) {
+    return loadDriveRuntime().then(({ auth }) =>
+      completeAuthFlow(
+        auth.requestDriveToken({ prompt: 'select_account' }),
+        'connect',
+        null,
+      ),
+    );
+  }
   const auth = getLoadedDriveAuth();
   if (!auth?.isGisReady()) {
     driveState.error = 'Could not load Google sign-in.';
@@ -177,6 +192,15 @@ export function connectGoogleDrive(): Promise<void> {
 
 export function reconnectGoogleDrive(): Promise<void> {
   const priorMeta = readDriveMeta();
+  if (useNativeDriveAuth()) {
+    return loadDriveRuntime().then(({ auth }) =>
+      completeAuthFlow(
+        auth.requestDriveToken({ prompt: '', loginHint: priorMeta?.email }),
+        'reconnect',
+        priorMeta,
+      ),
+    );
+  }
   const auth = getLoadedDriveAuth();
   if (!auth?.isGisReady()) {
     driveState.error = 'Could not load Google sign-in.';
@@ -227,7 +251,12 @@ async function disconnectInternal(notice = ''): Promise<void> {
   resetInMemoryDisconnected(notice);
   clearDriveMeta();
   channel?.post({ type: 'disconnected' });
-  await database.deleteSecret('gdrive-token').catch(() => {});
+  if (useNativeDriveAuth()) {
+    const { auth } = await loadDriveRuntime();
+    await auth.signOutNativeDrive(true).catch(() => {});
+  } else {
+    await database.deleteSecret('gdrive-token').catch(() => {});
+  }
 }
 
 export async function disconnectGoogleDrive(): Promise<void> {
@@ -264,7 +293,7 @@ function maybeSyncOnResume(forceWhenDirty: boolean): void {
   }
   const current = readDriveMeta();
   if (!driveState.configured || !current?.linked) return;
-  if (!isLocalTokenFresh()) {
+  if (!isLocalTokenFresh() && !useNativeDriveAuth()) {
     cachedToken = null;
     driveState.status = 'reconnect_needed';
     return;
@@ -285,7 +314,48 @@ export function initDriveSync(): () => void {
   driveState.configured = isDriveConfigured();
   driveState.offline = typeof navigator !== 'undefined' && !navigator.onLine;
   const meta = readDriveMeta();
-  if (driveState.configured && meta?.linked) {
+  const bootEpoch = sessionEpoch;
+
+  if (useNativeDriveAuth()) {
+    if (meta?.linked) {
+      Object.assign(driveState, {
+        linked: true,
+        email: meta.email ?? '',
+        lastSyncedAt: meta.lastSyncedAt ?? null,
+        hasPendingChanges: meta.localDirty,
+        status: 'connected' as DriveSyncStatus,
+      });
+    } else {
+      driveState.linked = false;
+      driveState.status = 'disconnected';
+    }
+    void loadDriveRuntime().then(async ({ auth }) => {
+      if (sessionEpoch !== bootEpoch) return;
+      const status = await auth.getNativeDriveStatus();
+      if (sessionEpoch !== bootEpoch) return;
+      if (!status || !status.configured) {
+        setNativeDriveConfigured(false);
+        driveState.configured = false;
+        driveState.gisReady = false;
+        driveState.linked = false;
+        driveState.status = 'disconnected';
+        return;
+      }
+      driveState.configured = true;
+      driveState.gisReady = true;
+      const latestMeta = readDriveMeta();
+      if (latestMeta?.linked) {
+        cachedToken = await auth.readCachedToken();
+        if (sessionEpoch !== bootEpoch) return;
+        if (!isLocalTokenFresh()) {
+          cachedToken = null;
+          driveState.status = 'reconnect_needed';
+        } else if (!driveState.offline) {
+          void syncGoogleDriveNow({ background: true });
+        }
+      }
+    });
+  } else if (driveState.configured && meta?.linked) {
     Object.assign(driveState, {
       linked: true,
       email: meta.email ?? '',
@@ -293,7 +363,6 @@ export function initDriveSync(): () => void {
       hasPendingChanges: meta.localDirty,
       status: 'connected' as DriveSyncStatus,
     });
-    const bootEpoch = sessionEpoch;
     void loadDriveRuntime().then(async ({ auth }) => {
       if (sessionEpoch !== bootEpoch) return;
       cachedToken = await auth.readCachedToken();

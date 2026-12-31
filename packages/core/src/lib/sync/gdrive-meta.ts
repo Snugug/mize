@@ -3,6 +3,12 @@
  * and cross-tab BroadcastChannel coordination.
  * Kept free of auth/API imports so unlinked boots never pull Drive sync chunks.
  */
+import { isNativeBridgeAvailable } from '$lib/platform/bridge';
+import {
+  FEATURE_NATIVE_DRIVE_AUTH,
+  IS_NATIVE,
+  isFeatureEnabled,
+} from '$lib/platform/features';
 import type {
   DriveAccountMeta,
   DriveBroadcastMessage,
@@ -12,11 +18,32 @@ import type {
 const META_STORAGE_KEY = 'mize.gdrive.meta.v1';
 const CHANNEL_NAME = 'mize-gdrive-sync';
 
+let nativeDriveConfiguredOverride: boolean | null = null;
+
+export function setNativeDriveConfigured(configured: boolean | null): void {
+  nativeDriveConfiguredOverride = configured;
+}
+
+export function useNativeDriveAuth(): boolean {
+  return (
+    FEATURE_NATIVE_DRIVE_AUTH &&
+    isFeatureEnabled('nativeDriveAuth') &&
+    isNativeBridgeAvailable()
+  );
+}
+
 export function getGoogleClientId(): string {
   return (import.meta.env.VITE_GOOGLE_CLIENT_ID ?? '').trim();
 }
 
 export function isDriveConfigured(): boolean {
+  if (IS_NATIVE) {
+    if (!useNativeDriveAuth()) return false;
+    return nativeDriveConfiguredOverride !== false;
+  }
+  if (useNativeDriveAuth()) {
+    return nativeDriveConfiguredOverride !== false;
+  }
   return getGoogleClientId().length > 0;
 }
 

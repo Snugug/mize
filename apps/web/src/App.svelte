@@ -1,6 +1,14 @@
 <script lang="ts">
   import { onDestroy, onMount, type Component } from 'svelte';
-  import { FEATURE_SERVICE_WORKER } from '$lib/platform/features';
+  import { loadNativeCapabilities } from '$lib/platform/capabilities.svelte';
+  import { FEATURE_SERVICE_WORKER, IS_NATIVE } from '$lib/platform/features';
+  import {
+    clearHandoffMessage,
+    flushPendingNativeHandoffs,
+    handoffState,
+    initNativeHandoffs,
+  } from '$lib/platform/handoff';
+  import { initNativeAppLifecycle } from '$lib/platform/native-app';
   import {
     applyUpdate,
     dismissUpdate,
@@ -31,6 +39,9 @@
 
   const HOME_TITLE =
     'Mize — Offline-First Recipe Book, Meal Planner & Grocery List';
+  const PUBLIC_ORIGIN = (
+    import.meta.env.VITE_PUBLIC_ORIGIN || 'https://mize.place'
+  ).replace(/\/+$/, '');
 
   interface SyncDialogProps {
     open: boolean;
@@ -49,6 +60,9 @@
   let cleanupStorage: (() => void) | undefined;
   let cleanupSw: (() => void) | undefined;
   let cleanupDrive: (() => void) | undefined;
+  let cleanupNativeApp: (() => void) | undefined;
+  let cleanupHandoffs: (() => void) | undefined;
+  let destroyed = false;
 
   function ensureSyncDialogLoaded(): void {
     if (SyncDialogComponent || syncDialogLoading) return;
@@ -68,16 +82,37 @@
     if (FEATURE_SERVICE_WORKER) {
       cleanupSw = initServiceWorker();
     }
-    cleanupDrive = initDriveSync();
-    void loadCookbook();
+    cleanupNativeApp = initNativeAppLifecycle({
+      onSyncCode: (code) => {
+        deepLinkCode = code;
+        syncOpen = true;
+      },
+      onHandoffTrigger: () => {
+        void flushPendingNativeHandoffs();
+      },
+      onCloseSync: () => {
+        if (!syncOpen) return false;
+        closeSync();
+        return true;
+      },
+    });
+    void loadNativeCapabilities().finally(() => {
+      if (destroyed) return;
+      cleanupDrive = initDriveSync();
+      cleanupHandoffs = initNativeHandoffs();
+      void loadCookbook();
+    });
   });
 
   onDestroy(() => {
+    destroyed = true;
     cleanupRouter?.();
     cleanupWakeLock?.();
     cleanupStorage?.();
     cleanupSw?.();
     cleanupDrive?.();
+    cleanupNativeApp?.();
+    cleanupHandoffs?.();
   });
 
   $effect(() => {
@@ -143,6 +178,12 @@
       driveState.status === 'reconnect_needed',
   );
 
+  const handoffMessage = $derived(
+    handoffState.busy
+      ? handoffState.stageLabel || 'Importing shared recipe…'
+      : handoffState.error || handoffState.notice,
+  );
+
   const actionToasts = $derived.by<ActionToastItem[]>(() => {
     const list: ActionToastItem[] = [];
     if (showUpdatePrompt) {
@@ -170,6 +211,16 @@
         announcement: 'Google Drive session expired. Reconnect available.',
         onAction: handleDriveToastReconnect,
         onDismiss: () => (drivePromptDismissed = true),
+      });
+    }
+    if (handoffMessage) {
+      list.push({
+        id: handoffState.busy ? 'handoff-busy' : 'handoff-message',
+        message: handoffMessage,
+        regionLabel: 'Shared recipe import',
+        dismissLabel: 'Dismiss import notification',
+        announcement: handoffMessage,
+        onDismiss: clearHandoffMessage,
       });
     }
     return list;
@@ -240,8 +291,8 @@
 
   <footer class="site-footer">
     <nav class="footer-nav" aria-label="About and legal">
-      <a href={href('/about')}>About Mize</a>
-      <a href={href('/privacy')}>Privacy Policy</a>
+      <a href={IS_NATIVE ? `${PUBLIC_ORIGIN}/about` : href('/about')}>About Mize</a>
+      <a href={IS_NATIVE ? `${PUBLIC_ORIGIN}/privacy` : href('/privacy')}>Privacy Policy</a>
     </nav>
   </footer>
 </div>

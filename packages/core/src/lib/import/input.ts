@@ -4,7 +4,7 @@
  * and Chrome Prompt API Blob payloads.
  */
 import { bytesToBase64 } from '$lib/sync/secret';
-import { ImportError } from './gemini-http';
+import { ImportError } from './errors';
 
 export const MAX_IMPORT_IMAGES = 6;
 export const MAX_IMAGE_EDGE = 1600;

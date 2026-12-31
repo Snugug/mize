@@ -1,7 +1,10 @@
 /**
- * Lazy-connected RPC client for the IndexedDB Worker with persistent storage
- * requests, QuotaExceededError recovery, and syncable mutation notifications.
+ * Lazy-connected RPC client for the IndexedDB Worker (or native SQLite bridge
+ * on iOS/Android) with persistent storage requests, QuotaExceededError recovery,
+ * and syncable mutation notifications.
  */
+import { isNativeBridgeAvailable } from '$lib/platform/bridge';
+import { FEATURE_NATIVE_DB, isFeatureEnabled } from '$lib/platform/features';
 import {
   ensurePersistentStorage,
   isQuotaExceededError,
@@ -10,8 +13,9 @@ import {
   storageState,
 } from '$lib/pwa/storage.svelte';
 import type { MergeSummary } from '$lib/types';
-import type { WorkerAPI } from './worker';
+import { createNativeDatabaseClient } from './native-client';
 import { channel, type Post } from './rpc';
+import type { WorkerAPI } from './worker';
 
 export type DatabaseClient = WorkerAPI & {
   mergeArchiveRemote: WorkerAPI['mergeArchive'];
@@ -23,6 +27,7 @@ type Value = { [M in Method]: Awaited<ReturnType<WorkerAPI[M]>> }[Method];
 type Poster = Post<Method, Args[Method], Value>;
 
 let poster: Poster | undefined;
+let nativeClient: DatabaseClient | undefined;
 const mutationListeners = new Set<() => void>();
 
 export function onCookbookMutated(listener: () => void): () => void {
@@ -37,7 +42,7 @@ function notifyCookbookMutated(): void {
     try {
       listener();
     } catch {
-      // Isolate subscriber errors from IndexedDB writes
+      // Isolate subscriber errors from database writes
     }
   }
 }
@@ -54,6 +59,20 @@ function hasMergedChanges(res: unknown): boolean {
   );
 }
 
+function getNativeDbClient(): DatabaseClient | null {
+  if (
+    !FEATURE_NATIVE_DB ||
+    !isFeatureEnabled('nativeDb') ||
+    !isNativeBridgeAvailable()
+  ) {
+    return null;
+  }
+  nativeClient ??= createNativeDatabaseClient({
+    notifyMutation: notifyCookbookMutated,
+  });
+  return nativeClient;
+}
+
 function open(): Poster {
   poster ??= channel<Method, Args[Method], Value>(
     new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' }),
@@ -67,6 +86,18 @@ function bind<M extends Method>(
   notifyMutation = false,
 ): WorkerAPI[M] {
   return (async (...args: Args[M]) => {
+    if (FEATURE_NATIVE_DB) {
+      const native = getNativeDbClient();
+      if (native) {
+        const fn = (
+          method === 'mergeArchive' && !notifyMutation
+            ? native.mergeArchiveRemote
+            : native[method]
+        ) as (...params: Args[M]) => Promise<Value>;
+        return fn(...args);
+      }
+    }
+
     if (isWrite) {
       void ensurePersistentStorage();
     }

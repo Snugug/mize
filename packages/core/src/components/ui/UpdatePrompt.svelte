@@ -4,13 +4,13 @@
   export interface ActionToastItem {
     id: string;
     message: string;
-    actionLabel: string;
-    actionIcon: IconName;
+    actionLabel?: string;
+    actionIcon?: IconName;
     actionDisabled?: boolean;
     regionLabel: string;
     dismissLabel: string;
     announcement: string;
-    onAction: () => void;
+    onAction?: () => void;
     onDismiss: () => void;
   }
 </script>
@@ -18,7 +18,7 @@
 <script lang="ts">
   /**
    * Stacked non-blocking Cream + Terracotta Band & Spine action toasts
-   * (PWA update ready, Google Drive session expired).
+   * (PWA update ready, Google Drive session expired, native share handoffs).
    * - Desktop (> 820px, left spine): stacked bottom-right Tri-Stripe Pills in top layer.
    * - Mobile (<= 820px, top bar): stacked slim Cream Docked Strips beneath the top bar.
    * Uses native popover="manual", @starting-style entry/exit motion, and ariaNotify().
@@ -90,17 +90,21 @@
       <div class="update-body">
         <span class="update-label">{item.message}</span>
         <div class="update-actions">
-          <button
-            type="button"
-            class="update-reload"
-            aria-disabled={item.actionDisabled ? 'true' : undefined}
-            onclick={() => {
-              if (!item.actionDisabled) item.onAction();
-            }}
-          >
-            <Icon name={item.actionIcon} size={14} />
-            <span>{item.actionLabel}</span>
-          </button>
+          {#if item.actionLabel && item.onAction}
+            <button
+              type="button"
+              class="update-reload"
+              aria-disabled={item.actionDisabled ? 'true' : undefined}
+              onclick={() => {
+                if (!item.actionDisabled) item.onAction?.();
+              }}
+            >
+              {#if item.actionIcon}
+                <Icon name={item.actionIcon} size={14} />
+              {/if}
+              <span>{item.actionLabel}</span>
+            </button>
+          {/if}
           <button
             type="button"
             class="update-dismiss"
