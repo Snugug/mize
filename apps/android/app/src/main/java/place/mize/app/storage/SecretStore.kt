@@ -19,12 +19,30 @@ class SecretStore(context: Context) {
 
     private val appContext = context.applicationContext
 
-    private val appSecretsPrefs: SharedPreferences? by lazy {
-        createEncryptedPrefs(PREFS_APP_SECRETS)
+    private val prefsLock = Any()
+
+    @Volatile
+    private var appSecretsPrefsCache: SharedPreferences? = null
+
+    @Volatile
+    private var driveOAuthPrefsCache: SharedPreferences? = null
+
+    private fun getAppSecretsPrefs(): SharedPreferences? {
+        appSecretsPrefsCache?.let { return it }
+        return synchronized(prefsLock) {
+            appSecretsPrefsCache ?: createEncryptedPrefs(PREFS_APP_SECRETS)?.also {
+                appSecretsPrefsCache = it
+            }
+        }
     }
 
-    private val driveOAuthPrefs: SharedPreferences? by lazy {
-        createEncryptedPrefs(PREFS_DRIVE_OAUTH)
+    private fun getDriveOAuthPrefs(): SharedPreferences? {
+        driveOAuthPrefsCache?.let { return it }
+        return synchronized(prefsLock) {
+            driveOAuthPrefsCache ?: createEncryptedPrefs(PREFS_DRIVE_OAUTH)?.also {
+                driveOAuthPrefsCache = it
+            }
+        }
     }
 
     private fun createEncryptedPrefs(name: String): SharedPreferences? {
@@ -45,7 +63,7 @@ class SecretStore(context: Context) {
     }
 
     fun hasSecret(name: String): Boolean {
-        val prefs = appSecretsPrefs ?: return false
+        val prefs = getAppSecretsPrefs() ?: return false
         return try {
             prefs.contains(name) && !prefs.getString(name, null).isNullOrEmpty()
         } catch (_: Throwable) {
@@ -54,7 +72,7 @@ class SecretStore(context: Context) {
     }
 
     fun putSecret(name: String, plaintext: String): JSONObject {
-        val prefs = appSecretsPrefs
+        val prefs = getAppSecretsPrefs()
             ?: return JSONObject()
                 .put("ok", false)
                 .put("reason", "crypto_unavailable")
@@ -75,7 +93,7 @@ class SecretStore(context: Context) {
     }
 
     fun getSecret(name: String): String? {
-        val prefs = appSecretsPrefs ?: return null
+        val prefs = getAppSecretsPrefs() ?: return null
         return try {
             prefs.getString(name, null)
         } catch (_: Throwable) {
@@ -84,7 +102,7 @@ class SecretStore(context: Context) {
     }
 
     fun deleteSecret(name: String) {
-        val prefs = appSecretsPrefs ?: return
+        val prefs = getAppSecretsPrefs() ?: return
         try {
             prefs.edit().remove(name).commit()
         } catch (_: Throwable) {
@@ -92,7 +110,7 @@ class SecretStore(context: Context) {
         }
     }
 
-    fun oauthPrefs(): SharedPreferences? = driveOAuthPrefs
+    fun oauthPrefs(): SharedPreferences? = getDriveOAuthPrefs()
 
     companion object {
         const val PREFS_APP_SECRETS = "mize_secrets"

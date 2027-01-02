@@ -350,7 +350,7 @@ class MizeRepository(
         val height = image.optInt("height", 0)
 
         val written = imageStore.writeBase64(hash, mimeType, base64)
-        val byteLength = image.optInt("byteLength", written.byteLength)
+        val byteLength = written.byteLength
 
         val db = dbHelper.writableDatabase
         writeWithQuotaMapping {
@@ -574,7 +574,7 @@ class MizeRepository(
                             put("mime_type", mimeType)
                             put("width", width)
                             put("height", height)
-                            put("byte_length", img.optInt("byteLength", written.byteLength))
+                            put("byte_length", written.byteLength)
                             put("file_path", written.relativePath)
                             put("created_at", System.currentTimeMillis())
                         }
@@ -784,7 +784,7 @@ class MizeRepository(
             }
             throw NativeBridgeException(
                 NativeErrorCode.INTERNAL_ERROR,
-                e.message ?: "Database operation failed",
+                "Database operation failed.",
                 cause = e,
             )
         }

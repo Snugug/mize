@@ -139,16 +139,23 @@ object NativeMethod {
  * and validating required JSON RPC parameters.
  */
 object BridgeJson {
+    fun escapeForJs(json: String): String = json
+        .replace("\u2028", "\\u2028")
+        .replace("\u2029", "\\u2029")
+        .replace("<", "\\u003c")
+
+    fun quoteJsString(value: String): String = escapeForJs(JSONObject.quote(value))
+
     fun toJsLiteral(value: Any?): String = when (value) {
         null, JSONObject.NULL -> "null"
-        is JSONObject -> value.toString()
-        is JSONArray -> value.toString()
+        is JSONObject -> escapeForJs(value.toString())
+        is JSONArray -> escapeForJs(value.toString())
         is Boolean -> if (value) "true" else "false"
         is Int, is Long -> value.toString()
         is Double -> if (value.isFinite()) value.toString() else "null"
         is Float -> if (value.isFinite()) value.toString() else "null"
-        is String -> JSONObject.quote(value)
-        else -> JSONObject.quote(value.toString())
+        is String -> quoteJsString(value)
+        else -> quoteJsString(value.toString())
     }
 
     fun requireString(params: JSONObject, key: String): String {

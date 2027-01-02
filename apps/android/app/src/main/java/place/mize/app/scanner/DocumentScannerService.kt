@@ -62,7 +62,7 @@ class DocumentScannerService(private val context: Context) {
         } catch (e: Throwable) {
             throw NativeBridgeException(
                 NativeErrorCode.INTERNAL_ERROR,
-                "Failed to launch ML Kit Document Scanner: ${e.message}",
+                "Failed to launch document scanner.",
                 cause = e,
             )
         }
@@ -110,6 +110,13 @@ class DocumentScannerService(private val context: Context) {
     }
 
     suspend fun ocrImages(images: JSONArray): JSONObject = withContext(Dispatchers.IO) {
+        if (images.length() > MAX_OCR_IMAGES) {
+            throw NativeBridgeException(
+                NativeErrorCode.INVALID_PARAMS,
+                "Too many images for OCR (maximum $MAX_OCR_IMAGES)",
+            )
+        }
+
         val pages = JSONArray()
         for (i in 0 until images.length()) {
             val item = images.optJSONObject(i) ?: continue
@@ -117,6 +124,12 @@ class DocumentScannerService(private val context: Context) {
             if (base64.isEmpty()) {
                 pages.put(JSONObject().put("text", ""))
                 continue
+            }
+            if (base64.length.toLong() > MAX_OCR_BASE64_LENGTH) {
+                throw NativeBridgeException(
+                    NativeErrorCode.INVALID_PARAMS,
+                    "Image at index $i exceeds maximum allowed size",
+                )
             }
             val bytes = try {
                 Base64.decode(base64, Base64.DEFAULT)
@@ -127,7 +140,32 @@ class DocumentScannerService(private val context: Context) {
                     cause = e,
                 )
             }
-            val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+            if (bytes.size > MAX_OCR_IMAGE_BYTES) {
+                throw NativeBridgeException(
+                    NativeErrorCode.INVALID_PARAMS,
+                    "Decoded image at index $i exceeds maximum allowed size",
+                )
+            }
+
+            // Inspect image dimensions before full decode to prevent decompression-bomb OOM
+            val boundsOpts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, boundsOpts)
+            val srcW = boundsOpts.outWidth
+            val srcH = boundsOpts.outHeight
+            if (srcW <= 0 || srcH <= 0 || srcW > MAX_RAW_OCR_DIMENSION || srcH > MAX_RAW_OCR_DIMENSION) {
+                throw NativeBridgeException(
+                    NativeErrorCode.INVALID_PARAMS,
+                    "Image dimensions at index $i are invalid or exceed limits",
+                )
+            }
+
+            var sampleSize = 1
+            while ((srcW / sampleSize) > MAX_OCR_DIMENSION || (srcH / sampleSize) > MAX_OCR_DIMENSION) {
+                sampleSize *= 2
+            }
+
+            val decodeOpts = BitmapFactory.Options().apply { inSampleSize = sampleSize }
+            val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, decodeOpts)
                 ?: throw NativeBridgeException(
                     NativeErrorCode.INVALID_PARAMS,
                     "Could not decode image at index $i",
@@ -221,6 +259,11 @@ class DocumentScannerService(private val context: Context) {
         const val DEFAULT_MAX_PAGES = 10
         const val MAX_IMAGE_DIMENSION = 1200
         const val DISH_PHOTO_OCR_THRESHOLD = 20
+        const val MAX_OCR_IMAGES = 30
+        const val MAX_OCR_IMAGE_BYTES = 15 * 1024 * 1024 // 15 MB
+        private const val MAX_OCR_BASE64_LENGTH = ((MAX_OCR_IMAGE_BYTES.toLong() + 2L) / 3L) * 4L + 1024L
+        const val MAX_OCR_DIMENSION = 2048
+        const val MAX_RAW_OCR_DIMENSION = 30_000
         private const val JPEG_QUALITY = 85
 
         /**

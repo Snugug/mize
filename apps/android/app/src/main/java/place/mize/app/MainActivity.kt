@@ -6,6 +6,7 @@ import android.app.Activity
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.database.Cursor
+import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
@@ -41,10 +42,16 @@ import place.mize.app.bridge.NativeBridgeException
 import place.mize.app.bridge.NativeErrorCode
 import place.mize.app.bridge.NativeEventName
 import place.mize.app.features.DeepLinkParser
+import place.mize.app.features.HandoffQueue
 import place.mize.app.features.QrScannerActivity
+import place.mize.app.features.ShareReceiverActivity
 import place.mize.app.network.AuthenticatedCaptureActivity
+import place.mize.app.network.NativeNetworkService
+import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
+import java.io.File
 import java.io.IOException
+import java.io.InputStream
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 
@@ -53,12 +60,16 @@ import java.util.concurrent.atomic.AtomicReference
  *
  * - Serves `assets/web/` via `WebViewAssetLoader` at `https://appassets.androidplatform.net/`
  *   with SPA fallback to `index.html` for non-asset client routes (`/recipe/...`, `/meals`,
- *   `/grocery`, `/meal/...`, `/sync/...`).
- * - Registers `@JavascriptInterface` as `MizeAndroidBridge`.
+ *   `/grocery`, `/meal/...`, `/sync/...`), strict CSP & security headers, and canonical path checks.
+ * - Registers `@JavascriptInterface` as `MizeAndroidBridge` with strict origin verification on
+ *   incoming RPCs and outgoing `evaluateJavascript` callbacks/events.
+ * - Enforces fail-closed WebView navigation (`shouldOverrideUrlLoading`) and request interception
+ *   (`shouldInterceptRequest`).
  * - Intercepts hardware/gesture back press -> pushes `app.backPressed` `{ token }` and waits up
  *   to 250 ms for `app.backHandled` before falling back to system back (`finish()`).
  * - Handles cold/warm App Links (`https://mize.place/...`, `https://mize.app/...`), custom scheme
- *   (`mize://...`), `.mizerecipe`/`.recipebook` `ACTION_VIEW` file opens, and `mize://handoff` flushes.
+ *   (`mize://...`), external `content://` `.mizerecipe`/`.recipebook` `ACTION_VIEW` file opens,
+ *   and `mize://handoff` flushes.
  */
 class MainActivity : AppCompatActivity(), MizeBridgeHost {
 
@@ -72,6 +83,7 @@ class MainActivity : AppCompatActivity(), MizeBridgeHost {
 
     private val mainHandler = Handler(Looper.getMainLooper())
     private val pageLoaded = AtomicBoolean(false)
+    private val verifiedAppOrigin = AtomicBoolean(false)
     private val initialDeepLink = AtomicReference<String?>(null)
 
     private var pendingScannerDeferred: CompletableDeferred<ActivityResult>? = null
@@ -144,9 +156,11 @@ class MainActivity : AppCompatActivity(), MizeBridgeHost {
 
         CookieManager.getInstance().apply {
             setAcceptCookie(true)
-            setAcceptThirdPartyCookies(webView, true)
+            // Disable third-party cookies on the main app shell so capture cookies are never leaked
+            setAcceptThirdPartyCookies(webView, false)
         }
 
+        @Suppress("DEPRECATION")
         webView.settings.apply {
             javaScriptEnabled = true
             domStorageEnabled = true
@@ -155,7 +169,11 @@ class MainActivity : AppCompatActivity(), MizeBridgeHost {
             mediaPlaybackRequiresUserGesture = false
             allowFileAccess = false
             allowContentAccess = false
+            allowFileAccessFromFileURLs = false
+            allowUniversalAccessFromFileURLs = false
+            javaScriptCanOpenWindowsAutomatically = false
             setSupportMultipleWindows(false)
+            mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
         }
 
         bridge = MizeAndroidBridge(
@@ -177,37 +195,85 @@ class MainActivity : AppCompatActivity(), MizeBridgeHost {
                 view: WebView?,
                 request: WebResourceRequest?,
             ): WebResourceResponse? {
-                val uri = request?.url ?: return null
-                if (uri.host == APP_ASSETS_DOMAIN) {
+                val uri = request?.url ?: return blockedResponse(403, "Forbidden")
+
+                // 1. App origin: always served exclusively by assetLoader; never fall through to network
+                if (isAppAssetsUri(uri)) {
                     return assetLoader.shouldInterceptRequest(uri)
+                        ?: blockedResponse(404, "Not Found")
                 }
-                return null
+
+                // 2. Never allow non-app-origin main frame loads
+                if (request.isForMainFrame) {
+                    return blockedResponse(403, "Forbidden")
+                }
+
+                // 3. Block any non-app-origin subframes, documents, objects, or external scripts
+                val fetchDest = request.requestHeaders
+                    ?.entries
+                    ?.firstOrNull { it.key.equals("Sec-Fetch-Dest", ignoreCase = true) }
+                    ?.value
+                    ?.lowercase()
+                    .orEmpty()
+                if (fetchDest in BLOCKED_SUBRESOURCE_DESTS) {
+                    return blockedResponse(403, "Forbidden")
+                }
+
+                // 4. Allow only explicitly permitted HTTPS subresources (Typekit, Google Drive API,
+                //    Metered signaling/TURN, or public HTTPS images) without userInfo or custom ports
+                if (isAllowedExternalSubresource(uri, fetchDest)) {
+                    return null
+                }
+
+                return blockedResponse(403, "Forbidden")
             }
 
             override fun shouldOverrideUrlLoading(
                 view: WebView?,
                 request: WebResourceRequest?,
             ): Boolean {
-                val uri = request?.url ?: return false
-                val scheme = uri.scheme?.lowercase().orEmpty()
-                if (uri.host == APP_ASSETS_DOMAIN) {
+                // Fail-closed: only allow in-WebView navigation for the exact app assets origin
+                val uri = request?.url ?: return true
+                if (isAppAssetsUri(uri)) {
                     return false
                 }
+
+                val scheme = uri.scheme?.lowercase().orEmpty()
                 if (scheme == "http" || scheme == "https") {
-                    openExternalUrl(uri.toString())
+                    if (NativeNetworkService.isPublicHttpUrl(uri.toString())) {
+                        openExternalUrl(uri.toString())
+                    }
                     return true
                 }
                 if (scheme == "mize") {
                     handleDeepLinkUrl(uri.toString(), isColdStart = false)
                     return true
                 }
-                return false
+
+                // Block all other schemes (javascript:, data:, file:, content:, blob:, intent:, etc.)
+                return true
+            }
+
+            override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
+                val trusted = isAppAssetsUriString(url)
+                verifiedAppOrigin.set(trusted)
+                if (!trusted) {
+                    pageLoaded.set(false)
+                }
+            }
+
+            override fun doUpdateVisitedHistory(view: WebView?, url: String?, isReload: Boolean) {
+                val trusted = isAppAssetsUriString(url)
+                verifiedAppOrigin.set(trusted)
+                if (!trusted) {
+                    pageLoaded.set(false)
+                }
             }
 
             override fun onPageFinished(view: WebView?, url: String?) {
-                if (url != null && Uri.parse(url).host == APP_ASSETS_DOMAIN) {
-                    pageLoaded.set(true)
-                }
+                val trusted = isAppAssetsUriString(url)
+                verifiedAppOrigin.set(trusted)
+                pageLoaded.set(trusted)
             }
         }
 
@@ -215,7 +281,7 @@ class MainActivity : AppCompatActivity(), MizeBridgeHost {
 
         backCallback = object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
-                if (!pageLoaded.get()) {
+                if (!pageLoaded.get() || !verifiedAppOrigin.get()) {
                     finish()
                     return
                 }
@@ -254,6 +320,8 @@ class MainActivity : AppCompatActivity(), MizeBridgeHost {
     }
 
     override fun onDestroy() {
+        verifiedAppOrigin.set(false)
+        pageLoaded.set(false)
         bridge.destroy()
         webView.removeJavascriptInterface(MizeAndroidBridge.JS_INTERFACE_NAME)
         webView.destroy()
@@ -264,17 +332,36 @@ class MainActivity : AppCompatActivity(), MizeBridgeHost {
     // MizeBridgeHost implementation
     // -------------------------------------------------------------------------
 
+    override fun isTrustedAppOriginFast(): Boolean = !isDestroyed && verifiedAppOrigin.get()
+
+    override fun isTrustedAppOriginOnMainThread(): Boolean {
+        if (isDestroyed || !verifiedAppOrigin.get()) return false
+        return isAppAssetsUriString(webView.url)
+    }
+
     override fun evaluateJs(script: String) {
-        if (Looper.myLooper() == Looper.getMainLooper()) {
-            if (!isDestroyed) {
+        val runIfTrusted = {
+            if (isTrustedAppOriginOnMainThread()) {
                 webView.evaluateJavascript(script, null)
             }
+        }
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            runIfTrusted()
         } else {
-            mainHandler.post {
-                if (!isDestroyed) {
-                    webView.evaluateJavascript(script, null)
-                }
+            mainHandler.post(runIfTrusted)
+        }
+    }
+
+    override fun clearWebViewCache() {
+        val clear = {
+            if (!isDestroyed) {
+                webView.clearCache(true)
             }
+        }
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            clear()
+        } else {
+            mainHandler.post(clear)
         }
     }
 
@@ -309,12 +396,51 @@ class MainActivity : AppCompatActivity(), MizeBridgeHost {
             return JSONObject().put("cancelled", true)
         }
 
-        val pageJson = result.data?.getStringExtra(AuthenticatedCaptureActivity.EXTRA_SCRAPED_PAGE_JSON)
+        val fileName = result.data?.getStringExtra(AuthenticatedCaptureActivity.EXTRA_SCRAPED_PAGE_FILE)
             ?: return JSONObject().put("cancelled", true)
+
+        val pageJson = withContext(Dispatchers.IO) {
+            readAndDeleteCaptureTempFile(fileName)
+        } ?: return JSONObject().put("cancelled", true)
+
+        val pageObj = try {
+            JSONObject(pageJson)
+        } catch (_: Throwable) {
+            return JSONObject().put("cancelled", true)
+        }
 
         return JSONObject()
             .put("cancelled", false)
-            .put("page", JSONObject(pageJson))
+            .put("page", pageObj)
+    }
+
+    private fun readAndDeleteCaptureTempFile(fileName: String): String? {
+        if (fileName.isBlank() || fileName.contains('/') || fileName.contains('\\') || fileName.contains("..")) {
+            return null
+        }
+        val captureDir = File(cacheDir, AuthenticatedCaptureActivity.CAPTURE_CACHE_SUBDIR)
+        val target = File(captureDir, fileName)
+        return try {
+            val dirCanonical = captureDir.canonicalPath
+            val targetCanonical = target.canonicalPath
+            if (!targetCanonical.startsWith("$dirCanonical${File.separator}")) {
+                return null
+            }
+            if (!target.isFile) return null
+            val len = target.length()
+            if (len <= 0L || len > AuthenticatedCaptureActivity.MAX_EXTRACTED_JSON_BYTES) {
+                return null
+            }
+            target.readText(Charsets.UTF_8)
+        } catch (_: Throwable) {
+            null
+        } finally {
+            try {
+                target.delete()
+            } catch (_: Throwable) {
+                // Best-effort cleanup
+            }
+        }
     }
 
     override suspend fun launchQrScanner(): JSONObject {
@@ -349,6 +475,7 @@ class MainActivity : AppCompatActivity(), MizeBridgeHost {
     override fun consumeInitialDeepLink(): String? = initialDeepLink.getAndSet(null)
 
     override fun openExternalUrl(url: String) {
+        if (!NativeNetworkService.isPublicHttpUrl(url)) return
         mainHandler.post {
             try {
                 val customTabs = CustomTabsIntent.Builder()
@@ -387,12 +514,15 @@ class MainActivity : AppCompatActivity(), MizeBridgeHost {
         val uri = intent.data ?: return
         val scheme = uri.scheme?.lowercase().orEmpty()
 
-        if (scheme == "content" || scheme == "file") {
+        // Strictly accept content:// only (never file://) for file opens
+        if (scheme == "content") {
             handleFileOpenUri(uri, isColdStart)
             return
         }
 
-        handleDeepLinkUrl(uri.toString(), isColdStart)
+        if (scheme == "https" || scheme == "mize") {
+            handleDeepLinkUrl(uri.toString(), isColdStart)
+        }
     }
 
     private fun handleDeepLinkUrl(url: String, isColdStart: Boolean) {
@@ -420,21 +550,15 @@ class MainActivity : AppCompatActivity(), MizeBridgeHost {
     }
 
     private fun handleFileOpenUri(uri: Uri, isColdStart: Boolean) {
+        if (!ShareReceiverActivity.isSafeExternalContentUri(this, uri)) return
+
         val app = application as MizeApplication
         lifecycleScope.launch(Dispatchers.IO) {
             val filename = resolveDisplayName(uri) ?: "imported.mizerecipe"
             val content = try {
                 contentResolver.openInputStream(uri)?.use { stream ->
-                    val out = ByteArrayOutputStream()
-                    val buf = ByteArray(16 * 1024)
-                    var total = 0
-                    while (total < MAX_IMPORT_FILE_BYTES) {
-                        val n = stream.read(buf, 0, minOf(buf.size, MAX_IMPORT_FILE_BYTES - total))
-                        if (n <= 0) break
-                        out.write(buf, 0, n)
-                        total += n
-                    }
-                    String(out.toByteArray(), Charsets.UTF_8)
+                    val bytes = readExactOrNullIfExceeds(stream, MAX_IMPORT_FILE_BYTES) ?: return@launch
+                    String(bytes, Charsets.UTF_8)
                 }
             } catch (_: Throwable) {
                 null
@@ -447,11 +571,31 @@ class MainActivity : AppCompatActivity(), MizeBridgeHost {
                 put("filename", filename)
                 put("content", content)
             }
-            app.handoffQueue.enqueue(payload)
+            try {
+                app.handoffQueue.enqueue(payload)
+            } catch (_: HandoffQueue.HandoffCapacityException) {
+                return@launch
+            } catch (_: Throwable) {
+                return@launch
+            }
             if (!isColdStart && pageLoaded.get()) {
                 flushPendingHandoffsToJs()
             }
         }
+    }
+
+    private fun readExactOrNullIfExceeds(stream: InputStream, maxBytes: Int): ByteArray? {
+        val out = ByteArrayOutputStream()
+        val buf = ByteArray(16 * 1024)
+        var total = 0
+        while (true) {
+            val n = stream.read(buf)
+            if (n <= 0) break
+            total += n
+            if (total > maxBytes) return null
+            out.write(buf, 0, n)
+        }
+        return out.toByteArray()
     }
 
     private fun flushPendingHandoffsToJs() {
@@ -465,39 +609,48 @@ class MainActivity : AppCompatActivity(), MizeBridgeHost {
     }
 
     private fun resolveDisplayName(uri: Uri): String? {
-        if (uri.scheme == "content") {
-            var cursor: Cursor? = null
-            try {
-                cursor = contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
-                if (cursor != null && cursor.moveToFirst()) {
-                    val idx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
-                    if (idx >= 0) {
-                        val name = cursor.getString(idx)
-                        if (!name.isNullOrBlank()) return name
-                    }
+        if (!ShareReceiverActivity.isSafeExternalContentUri(this, uri)) return null
+        var cursor: Cursor? = null
+        try {
+            cursor = contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+            if (cursor != null && cursor.moveToFirst()) {
+                val idx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                if (idx >= 0) {
+                    val name = cursor.getString(idx)
+                    if (!name.isNullOrBlank()) return name
                 }
-            } catch (_: Throwable) {
-                // Fall back to path segment
-            } finally {
-                cursor?.close()
             }
+        } catch (_: Throwable) {
+            // Fall back to path segment
+        } finally {
+            cursor?.close()
         }
         return uri.lastPathSegment?.substringAfterLast('/')?.takeIf { it.isNotBlank() }
     }
 
+    private fun blockedResponse(statusCode: Int, reason: String): WebResourceResponse {
+        return WebResourceResponse(
+            "text/plain",
+            "utf-8",
+            statusCode,
+            reason,
+            SECURITY_HEADERS,
+            ByteArrayInputStream(ByteArray(0)),
+        )
+    }
+
     /**
      * Serves bundled files from `assets/web/` with SPA fallback to `assets/web/index.html`
-     * for non-asset client routes (`/recipe/...`, `/meals`, `/grocery`, `/meal/...`, `/sync/...`).
+     * for non-asset client routes (`/recipe/...`, `/meals`, `/grocery`, `/meal/...`, `/sync/...`),
+     * attaching strict CSP and security headers to every response.
      */
-    private class SpaAssetsPathHandler(
+    internal class SpaAssetsPathHandler(
         private val activity: Activity,
         private val assetSubdir: String,
     ) : WebViewAssetLoader.PathHandler {
 
         override fun handle(path: String): WebResourceResponse? {
-            val cleaned = path.trimStart('/')
-            if (cleaned.contains("..")) return null
-
+            val cleaned = sanitizeAssetPath(path) ?: return null
             val assetManager = activity.assets
             val candidate = if (cleaned.isEmpty()) "index.html" else cleaned
 
@@ -505,7 +658,14 @@ class MainActivity : AppCompatActivity(), MizeBridgeHost {
             try {
                 val stream = assetManager.open("$assetSubdir/$candidate")
                 val mime = mimeTypeForPath(candidate)
-                return WebResourceResponse(mime, encodingForMime(mime), stream)
+                return WebResourceResponse(
+                    mime,
+                    encodingForMime(mime),
+                    200,
+                    "OK",
+                    SECURITY_HEADERS,
+                    stream,
+                )
             } catch (_: IOException) {
                 // Fall through to SPA route fallback check
             }
@@ -518,7 +678,14 @@ class MainActivity : AppCompatActivity(), MizeBridgeHost {
             // 3. SPA client route fallback -> assets/web/index.html
             return try {
                 val indexStream = assetManager.open("$assetSubdir/index.html")
-                WebResourceResponse("text/html", "utf-8", indexStream)
+                WebResourceResponse(
+                    "text/html",
+                    "utf-8",
+                    200,
+                    "OK",
+                    SECURITY_HEADERS,
+                    indexStream,
+                )
             } catch (_: IOException) {
                 null
             }
@@ -569,13 +736,112 @@ class MainActivity : AppCompatActivity(), MizeBridgeHost {
                 "js", "mjs", "css", "map", "png", "jpg", "jpeg", "webp",
                 "avif", "svg", "ico", "woff", "woff2", "ttf", "json", "wasm",
             )
+            private val FORBIDDEN_ENCODINGS = listOf("%2e", "%2f", "%5c", "%00")
+
+            /**
+             * Validates and canonicalizes an incoming asset path, rejecting backslashes, null/control
+             * chars, percent-encoded traversal, `.` / `..`, dotfiles (e.g. `.gitkeep`), and
+             * non-canonical empty segments.
+             */
+            fun sanitizeAssetPath(rawPath: String): String? {
+                if (rawPath.contains('\\') || rawPath.any { it < ' ' || it == '\u007F' }) {
+                    return null
+                }
+                val lower = rawPath.lowercase()
+                if (FORBIDDEN_ENCODINGS.any { lower.contains(it) }) {
+                    return null
+                }
+                val trimmed = rawPath.trim('/')
+                if (trimmed.isEmpty()) return ""
+
+                val segments = trimmed.split('/')
+                for (seg in segments) {
+                    if (seg.isEmpty() || seg == "." || seg == ".." || seg.startsWith('.')) {
+                        return null
+                    }
+                }
+                return segments.joinToString("/")
+            }
         }
     }
 
     companion object {
-        private const val APP_ASSETS_DOMAIN = "appassets.androidplatform.net"
+        const val APP_ASSETS_DOMAIN = "appassets.androidplatform.net"
         private const val WEB_ASSETS_SUBDIR = "web"
         private const val START_URL = "https://$APP_ASSETS_DOMAIN/"
-        private const val MAX_IMPORT_FILE_BYTES = 50 * 1024 * 1024
+        private const val MAX_IMPORT_FILE_BYTES = 10 * 1024 * 1024 // 10 MB
+
+        private const val APP_CSP =
+            "default-src 'self'; " +
+                "script-src 'self'; " +
+                "style-src 'self' 'unsafe-inline' https://use.typekit.net https://p.typekit.net; " +
+                "font-src 'self' https://use.typekit.net https://p.typekit.net; " +
+                "img-src 'self' data: blob: https:; " +
+                "connect-src 'self' https://www.googleapis.com https://*.metered.ca wss://*.metered.ca https://*.metered.live; " +
+                "object-src 'none'; " +
+                "frame-src 'none'; " +
+                "frame-ancestors 'none'; " +
+                "base-uri 'self'"
+
+        internal val SECURITY_HEADERS: Map<String, String> = mapOf(
+            "Content-Security-Policy" to APP_CSP,
+            "X-Content-Type-Options" to "nosniff",
+            "X-Frame-Options" to "DENY",
+            "Referrer-Policy" to "no-referrer",
+        )
+
+        private val BLOCKED_SUBRESOURCE_DESTS = setOf(
+            "iframe", "frame", "document", "object", "embed", "script",
+        )
+
+        private val ALLOWED_EXACT_EXTERNAL_HOSTS = setOf(
+            "use.typekit.net",
+            "p.typekit.net",
+            "www.googleapis.com",
+        )
+
+        fun isAppAssetsUri(uri: Uri?): Boolean {
+            if (uri == null) return false
+            val scheme = uri.scheme ?: return false
+            val host = uri.host ?: return false
+            val encodedAuthority = uri.encodedAuthority ?: return false
+            return scheme.equals("https", ignoreCase = true) &&
+                host.equals(APP_ASSETS_DOMAIN, ignoreCase = true) &&
+                uri.port == -1 &&
+                uri.userInfo == null &&
+                encodedAuthority.equals(APP_ASSETS_DOMAIN, ignoreCase = true)
+        }
+
+        fun isAppAssetsUriString(url: String?): Boolean {
+            if (url.isNullOrBlank()) return false
+            val parsed = try {
+                Uri.parse(url)
+            } catch (_: Throwable) {
+                return false
+            }
+            return isAppAssetsUri(parsed)
+        }
+
+        internal fun isAllowedExternalSubresource(uri: Uri, fetchDest: String): Boolean {
+            val scheme = uri.scheme?.lowercase() ?: return false
+            if (scheme != "https") return false
+            if (uri.userInfo != null) return false
+            if (uri.port != -1 && uri.port != 443) return false
+
+            val host = uri.host?.lowercase()?.trimEnd('.') ?: return false
+            if (host in ALLOWED_EXACT_EXTERNAL_HOSTS ||
+                host.endsWith(".metered.ca") ||
+                host.endsWith(".metered.live")
+            ) {
+                return true
+            }
+
+            // Allow external HTTPS images for recipe previews, subject to SSRF public-host check
+            if (fetchDest == "image" && !NativeNetworkService.isBlockedHostName(host)) {
+                return true
+            }
+
+            return false
+        }
     }
 }

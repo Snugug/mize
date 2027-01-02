@@ -56,5 +56,11 @@ class MizeApplication : Application() {
         networkService = NativeNetworkService()
         wakeLockService = WakeLockService()
         fileShareService = FileShareService()
+
+        // Prune stale temporary shared/capture files on startup
+        Thread {
+            FileShareService.cleanupStaleSharedFiles(cacheDir)
+            place.mize.app.network.AuthenticatedCaptureActivity.cleanupStaleCaptureFiles(cacheDir)
+        }.start()
     }
 }

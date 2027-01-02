@@ -30,7 +30,10 @@ import java.util.concurrent.ConcurrentHashMap
  */
 interface MizeBridgeHost {
     val activity: AppCompatActivity
+    fun isTrustedAppOriginFast(): Boolean
+    fun isTrustedAppOriginOnMainThread(): Boolean
     fun evaluateJs(script: String)
+    fun clearWebViewCache()
     suspend fun launchDocumentScanner(maxPages: Int, includeImages: Boolean): JSONObject
     suspend fun launchAuthenticatedCapture(url: String): JSONObject
     suspend fun launchQrScanner(): JSONObject
@@ -61,10 +64,23 @@ class MizeAndroidBridge(
 
     @JavascriptInterface
     fun postMessage(json: String) {
+        // Fast-path origin gate before even scheduling coroutine work
+        if (!host.isTrustedAppOriginFast()) return
+
         scope.launch {
+            // Authoritative main-thread verification of live webView.url before dispatching any RPC
+            val trustedOrigin = try {
+                kotlinx.coroutines.withContext(Dispatchers.Main.immediate) {
+                    host.isTrustedAppOriginOnMainThread()
+                }
+            } catch (_: Throwable) {
+                false
+            }
+            if (!trustedOrigin) return@launch
+
             val request = try {
                 JSONObject(json)
-            } catch (e: Throwable) {
+            } catch (_: Throwable) {
                 return@launch
             }
 
@@ -84,7 +100,7 @@ class MizeAndroidBridge(
                     id,
                     NativeBridgeException(
                         NativeErrorCode.INTERNAL_ERROR,
-                        e.message ?: "Unexpected native error",
+                        "An unexpected internal error occurred.",
                         cause = e,
                     ),
                 )
@@ -96,7 +112,7 @@ class MizeAndroidBridge(
      * Pushes a native event to `window.__mizeNativeEvent?.(eventName, payload)` on the UI thread.
      */
     fun emitEvent(eventName: String, payload: Any?) {
-        val script = "window.__mizeNativeEvent?.(${JSONObject.quote(eventName)}, ${BridgeJson.toJsLiteral(payload)})"
+        val script = "window.__mizeNativeEvent?.(${BridgeJson.quoteJsString(eventName)}, ${BridgeJson.toJsLiteral(payload)})"
         host.evaluateJs(script)
     }
 
@@ -130,12 +146,12 @@ class MizeAndroidBridge(
     }
 
     private fun sendSuccess(id: String, result: Any?) {
-        val script = "window.__mizeNativeCallback?.(${JSONObject.quote(id)}, true, ${BridgeJson.toJsLiteral(result)})"
+        val script = "window.__mizeNativeCallback?.(${BridgeJson.quoteJsString(id)}, true, ${BridgeJson.toJsLiteral(result)})"
         host.evaluateJs(script)
     }
 
     private fun sendError(id: String, error: NativeBridgeException) {
-        val script = "window.__mizeNativeCallback?.(${JSONObject.quote(id)}, false, ${BridgeJson.toJsLiteral(error.toJson())})"
+        val script = "window.__mizeNativeCallback?.(${BridgeJson.quoteJsString(id)}, false, ${BridgeJson.toJsLiteral(error.toJson())})"
         host.evaluateJs(script)
     }
 
@@ -423,7 +439,9 @@ class MizeAndroidBridge(
         }
 
         NativeMethod.NET_CLEAR_SITE_LOGINS -> {
-            networkService.clearSiteLogins()
+            networkService.clearSiteLogins(host.activity) {
+                host.clearWebViewCache()
+            }
             null
         }
 

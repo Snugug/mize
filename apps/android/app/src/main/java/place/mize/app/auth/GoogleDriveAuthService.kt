@@ -6,6 +6,8 @@ import android.util.Base64
 import androidx.browser.customtabs.CustomTabsIntent
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import okhttp3.FormBody
 import okhttp3.OkHttpClient
@@ -19,6 +21,7 @@ import java.io.IOException
 import java.security.MessageDigest
 import java.security.SecureRandom
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
 
 /**
@@ -29,6 +32,9 @@ import java.util.concurrent.atomic.AtomicReference
  * - Token storage: `EncryptedSharedPreferences("mize_oauth_gdrive")` backed by AndroidKeyStore
  * - Silent refresh whenever `expiresAt - now <= 120_000` ms; clears tokens & throws `AUTH_REVOKED`
  *   on `invalid_grant`.
+ * - Serializes token refresh/sign-in/sign-out with a `Mutex` + generation counter, validates OAuth
+ *   redirect URI and `state` in constant time before clearing `pendingFlow`, and disables HTTP
+ *   redirects on the OAuth client.
  */
 class GoogleDriveAuthService(
     private val secretStore: SecretStore,
@@ -41,8 +47,12 @@ class GoogleDriveAuthService(
     )
 
     private val pendingFlow = AtomicReference<PendingAuthFlow?>(null)
+    private val authMutex = Mutex()
+    private val authGeneration = AtomicLong(0L)
 
     private val httpClient = OkHttpClient.Builder()
+        .followRedirects(false)
+        .followSslRedirects(false)
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(20, TimeUnit.SECONDS)
         .writeTimeout(15, TimeUnit.SECONDS)
@@ -51,13 +61,24 @@ class GoogleDriveAuthService(
     private val clientId: String
         get() = BuildConfig.MIZE_GOOGLE_CLIENT_ID.trim()
 
+    private val redirectScheme: String
+        get() = BuildConfig.MIZE_GOOGLE_REDIRECT_SCHEME.trim().ifEmpty { "place.mize.app" }
+
     private val redirectUri: String
-        get() {
-            val scheme = BuildConfig.MIZE_GOOGLE_REDIRECT_SCHEME.trim().ifEmpty { "place.mize.app" }
-            return "$scheme://oauth2redirect"
-        }
+        get() = "$redirectScheme://$REDIRECT_HOST"
 
     fun isConfigured(): Boolean = clientId.isNotEmpty()
+
+    fun isExpectedRedirectUri(uri: Uri?): Boolean {
+        if (uri == null) return false
+        val scheme = uri.scheme ?: return false
+        val host = uri.host ?: return false
+        if (!scheme.equals(redirectScheme, ignoreCase = true)) return false
+        if (!host.equals(REDIRECT_HOST, ignoreCase = true)) return false
+        if (uri.port != -1 || uri.userInfo != null) return false
+        val path = uri.path.orEmpty()
+        return path.isEmpty() || path == "/"
+    }
 
     fun driveStatus(): JSONObject {
         val configured = isConfigured()
@@ -94,54 +115,72 @@ class GoogleDriveAuthService(
             )
         }
 
-        val prefs = secretStore.oauthPrefs()
-            ?: throw NativeBridgeException(
-                NativeErrorCode.AUTH_FAILED,
-                "Secure keystore storage is unavailable on this device.",
-            )
+        val startGen: Long = authMutex.withLock {
+            val prefs = secretStore.oauthPrefs()
+                ?: throw NativeBridgeException(
+                    NativeErrorCode.AUTH_FAILED,
+                    "Secure keystore storage is unavailable on this device.",
+                )
 
-        val now = System.currentTimeMillis()
-        val storedAccess = prefs.getString(KEY_ACCESS_TOKEN, null)
-        val storedRefresh = prefs.getString(KEY_REFRESH_TOKEN, null)
-        val storedExpiresAt = prefs.getLong(KEY_EXPIRES_AT, 0L)
-        val storedEmail = prefs.getString(KEY_EMAIL, null)
+            val gen = authGeneration.get()
+            if (forceAccountPicker) {
+                clearStoredTokens()
+            } else {
+                val now = System.currentTimeMillis()
+                val storedAccess = prefs.getString(KEY_ACCESS_TOKEN, null)
+                val storedRefresh = prefs.getString(KEY_REFRESH_TOKEN, null)
+                val storedExpiresAt = prefs.getLong(KEY_EXPIRES_AT, 0L)
+                val storedEmail = prefs.getString(KEY_EMAIL, null)
 
-        // 1. Return valid cached access token when not forcing account picker
-        if (!forceAccountPicker && !storedAccess.isNullOrEmpty() && (storedExpiresAt - now) > TOKEN_SKEW_MS) {
-            return buildTokenResult(storedAccess, storedExpiresAt, storedEmail)
-        }
+                // 1. Return valid cached access token when not forcing account picker
+                if (!storedAccess.isNullOrEmpty() && (storedExpiresAt - now) > TOKEN_SKEW_MS) {
+                    return buildTokenResult(storedAccess, storedExpiresAt, storedEmail)
+                }
 
-        // 2. Silently refresh using persisted refresh_token when available
-        if (!forceAccountPicker && !storedRefresh.isNullOrEmpty()) {
-            try {
-                return refreshAccessToken(storedRefresh, storedEmail)
-            } catch (e: NativeBridgeException) {
-                if (interactive && e.errorCode == NativeErrorCode.AUTH_REVOKED) {
-                    // Revoked token was cleared by refreshAccessToken; fall through to interactive PKCE sign-in
-                } else {
-                    throw e
+                // 2. Silently refresh using persisted refresh_token when available
+                if (!storedRefresh.isNullOrEmpty()) {
+                    try {
+                        return refreshAccessTokenLocked(storedRefresh, storedEmail, gen)
+                    } catch (e: NativeBridgeException) {
+                        if (interactive && e.errorCode == NativeErrorCode.AUTH_REVOKED) {
+                            // Revoked token was cleared; fall through to interactive PKCE sign-in
+                        } else {
+                            throw e
+                        }
+                    }
                 }
             }
-        }
 
-        // 3. No valid session/refresh token and caller asked for silent-only
-        if (!interactive) {
-            throw NativeBridgeException(
-                NativeErrorCode.AUTH_INTERACTION_REQUIRED,
-                "Interactive Google Drive sign-in is required.",
-            )
+            // 3. No valid session/refresh token and caller asked for silent-only
+            if (!interactive) {
+                throw NativeBridgeException(
+                    NativeErrorCode.AUTH_INTERACTION_REQUIRED,
+                    "Interactive Google Drive sign-in is required.",
+                )
+            }
+
+            gen
         }
 
         // 4. Interactive OAuth 2.0 Authorization Code + PKCE (S256) via Chrome Custom Tabs
-        return runInteractivePkceFlow(activity, loginHint)
+        return runInteractivePkceFlow(
+            activity = activity,
+            loginHint = loginHint,
+            startGen = startGen,
+            clearPreviousAccount = forceAccountPicker,
+        )
     }
 
     suspend fun driveSignOut(revoke: Boolean) = withContext(Dispatchers.IO) {
-        val prefs = secretStore.oauthPrefs()
-        val tokenToRevoke = prefs?.getString(KEY_REFRESH_TOKEN, null)
-            ?: prefs?.getString(KEY_ACCESS_TOKEN, null)
-
-        clearStoredTokens()
+        val tokenToRevoke: String? = authMutex.withLock {
+            authGeneration.incrementAndGet()
+            pendingFlow.getAndSet(null)?.deferred?.cancel()
+            val prefs = secretStore.oauthPrefs()
+            val token = prefs?.getString(KEY_REFRESH_TOKEN, null)
+                ?: prefs?.getString(KEY_ACCESS_TOKEN, null)
+            clearStoredTokens()
+            token
+        }
 
         if (revoke && !tokenToRevoke.isNullOrEmpty()) {
             try {
@@ -161,10 +200,20 @@ class GoogleDriveAuthService(
 
     /**
      * Called by `OAuthRedirectActivity` when `<scheme>://oauth2redirect` returns from Custom Tabs.
+     * Validates URI and constant-time `state` BEFORE clearing `pendingFlow` so unsolicited or
+     * spoofed intents from other local apps cannot abort an active sign-in flow.
      */
-    fun onRedirectUri(uri: Uri) {
-        val flow = pendingFlow.getAndSet(null) ?: return
-        flow.deferred.complete(uri)
+    fun onRedirectUri(uri: Uri): Boolean {
+        if (!isExpectedRedirectUri(uri)) return false
+        val flow = pendingFlow.get() ?: return false
+        val returnedState = uri.getQueryParameter("state") ?: return false
+        if (!constantTimeEquals(returnedState, flow.state)) return false
+
+        if (pendingFlow.compareAndSet(flow, null)) {
+            flow.deferred.complete(uri)
+            return true
+        }
+        return false
     }
 
     /**
@@ -188,6 +237,8 @@ class GoogleDriveAuthService(
     private suspend fun runInteractivePkceFlow(
         activity: Activity,
         loginHint: String?,
+        startGen: Long,
+        clearPreviousAccount: Boolean,
     ): JSONObject {
         val codeVerifier = generateCodeVerifier()
         val codeChallenge = computeS256Challenge(codeVerifier)
@@ -222,7 +273,7 @@ class GoogleDriveAuthService(
                 pendingFlow.compareAndSet(flow, null)
                 throw NativeBridgeException(
                     NativeErrorCode.AUTH_FAILED,
-                    "Could not open browser for Google sign-in: ${e.message}",
+                    "Could not open browser for Google sign-in.",
                     cause = e,
                 )
             }
@@ -241,7 +292,7 @@ class GoogleDriveAuthService(
         }
 
         val returnedState = callbackUri.getQueryParameter("state")
-        if (returnedState != state) {
+        if (returnedState == null || !constantTimeEquals(returnedState, state)) {
             throw NativeBridgeException(
                 NativeErrorCode.AUTH_FAILED,
                 "OAuth state mismatch.",
@@ -250,15 +301,14 @@ class GoogleDriveAuthService(
 
         val error = callbackUri.getQueryParameter("error")
         if (!error.isNullOrEmpty()) {
-            val errorDesc = callbackUri.getQueryParameter("error_description") ?: error
             when (error) {
                 "access_denied" -> throw NativeBridgeException(
                     NativeErrorCode.AUTH_SCOPE_DENIED,
-                    "Google Drive permission was denied: $errorDesc",
+                    "Google Drive permission was denied.",
                 )
                 else -> throw NativeBridgeException(
                     NativeErrorCode.AUTH_FAILED,
-                    "Google sign-in failed: $errorDesc",
+                    "Google sign-in failed.",
                 )
             }
         }
@@ -271,12 +321,19 @@ class GoogleDriveAuthService(
             )
         }
 
-        return exchangeCodeForTokens(authCode, codeVerifier)
+        return exchangeCodeForTokens(
+            authCode = authCode,
+            codeVerifier = codeVerifier,
+            startGen = startGen,
+            clearPreviousAccount = clearPreviousAccount,
+        )
     }
 
     private suspend fun exchangeCodeForTokens(
         authCode: String,
         codeVerifier: String,
+        startGen: Long,
+        clearPreviousAccount: Boolean,
     ): JSONObject = withContext(Dispatchers.IO) {
         val body = FormBody.Builder()
             .add("client_id", clientId)
@@ -305,23 +362,45 @@ class GoogleDriveAuthService(
 
         val expiresInSec = responseJson.optLong("expires_in", 3600L).coerceAtLeast(60L)
         val expiresAt = System.currentTimeMillis() + expiresInSec * 1000L
-        val refreshToken = responseJson.optString("refresh_token", "").takeIf { it.isNotEmpty() }
-        val email = fetchDriveUserEmail(accessToken)
-            ?: secretStore.oauthPrefs()?.getString(KEY_EMAIL, null)
+        val returnedRefreshToken = responseJson.optString("refresh_token", "").takeIf { it.isNotEmpty() }
+        val fetchedEmail = fetchDriveUserEmail(accessToken)
 
-        persistTokens(
-            accessToken = accessToken,
-            refreshToken = refreshToken ?: secretStore.oauthPrefs()?.getString(KEY_REFRESH_TOKEN, null),
-            expiresAt = expiresAt,
-            email = email,
-        )
+        authMutex.withLock {
+            if (authGeneration.get() != startGen) {
+                throw NativeBridgeException(
+                    NativeErrorCode.AUTH_CANCELLED,
+                    "Google Drive sign-in was cancelled by sign-out.",
+                )
+            }
 
-        buildTokenResult(accessToken, expiresAt, email)
+            val prefs = secretStore.oauthPrefs()
+            val prevEmail = if (clearPreviousAccount) null else prefs?.getString(KEY_EMAIL, null)
+            val sameAccount = !clearPreviousAccount &&
+                (fetchedEmail == null || prevEmail == null || fetchedEmail.equals(prevEmail, ignoreCase = true))
+            val prevRefresh = if (sameAccount) prefs?.getString(KEY_REFRESH_TOKEN, null) else null
+
+            val finalEmail = fetchedEmail ?: prevEmail
+            val finalRefresh = returnedRefreshToken ?: prevRefresh
+
+            if (clearPreviousAccount || !sameAccount) {
+                clearStoredTokens()
+            }
+
+            persistTokens(
+                accessToken = accessToken,
+                refreshToken = finalRefresh,
+                expiresAt = expiresAt,
+                email = finalEmail,
+            )
+
+            buildTokenResult(accessToken, expiresAt, finalEmail)
+        }
     }
 
-    private suspend fun refreshAccessToken(
+    private suspend fun refreshAccessTokenLocked(
         refreshToken: String,
         existingEmail: String?,
+        startGen: Long,
     ): JSONObject = withContext(Dispatchers.IO) {
         val body = FormBody.Builder()
             .add("client_id", clientId)
@@ -344,6 +423,13 @@ class GoogleDriveAuthService(
             ?: refreshToken
         val email = existingEmail ?: fetchDriveUserEmail(accessToken)
 
+        if (authGeneration.get() != startGen) {
+            throw NativeBridgeException(
+                NativeErrorCode.AUTH_CANCELLED,
+                "Google Drive session was signed out.",
+            )
+        }
+
         persistTokens(
             accessToken = accessToken,
             refreshToken = nextRefresh,
@@ -365,7 +451,7 @@ class GoogleDriveAuthService(
         } catch (e: IOException) {
             throw NativeBridgeException(
                 NativeErrorCode.AUTH_NETWORK_ERROR,
-                "Network error contacting Google OAuth token endpoint: ${e.message}",
+                "Network error contacting Google OAuth token endpoint.",
                 cause = e,
             )
         }
@@ -383,23 +469,22 @@ class GoogleDriveAuthService(
             }
 
             val err = json.optString("error", "")
-            val errDesc = json.optString("error_description", err.ifEmpty { "HTTP ${res.code}" })
             if (isRefresh && err == "invalid_grant") {
                 clearStoredTokens()
                 throw NativeBridgeException(
                     NativeErrorCode.AUTH_REVOKED,
-                    "Google Drive access has been revoked or expired: $errDesc",
+                    "Google Drive access has been revoked or expired.",
                 )
             }
             if (err == "access_denied") {
                 throw NativeBridgeException(
                     NativeErrorCode.AUTH_SCOPE_DENIED,
-                    errDesc,
+                    "Google Drive permission was denied.",
                 )
             }
             throw NativeBridgeException(
                 NativeErrorCode.AUTH_FAILED,
-                "Google OAuth token error: $errDesc",
+                "Google OAuth token error (HTTP ${res.code}).",
             )
         }
     }
@@ -435,10 +520,14 @@ class GoogleDriveAuthService(
             putString(KEY_ACCESS_TOKEN, accessToken)
             if (!refreshToken.isNullOrEmpty()) {
                 putString(KEY_REFRESH_TOKEN, refreshToken)
+            } else {
+                remove(KEY_REFRESH_TOKEN)
             }
             putLong(KEY_EXPIRES_AT, expiresAt)
             if (!email.isNullOrEmpty()) {
                 putString(KEY_EMAIL, email)
+            } else {
+                remove(KEY_EMAIL)
             }
             commit()
         }
@@ -486,9 +575,17 @@ class GoogleDriveAuthService(
         )
     }
 
+    private fun constantTimeEquals(a: String, b: String): Boolean {
+        return MessageDigest.isEqual(
+            a.toByteArray(Charsets.UTF_8),
+            b.toByteArray(Charsets.UTF_8),
+        )
+    }
+
     companion object {
         const val DRIVE_APPDATA_SCOPE = "https://www.googleapis.com/auth/drive.appdata"
         const val TOKEN_SKEW_MS = 120_000L
+        const val REDIRECT_HOST = "oauth2redirect"
 
         private const val AUTH_ENDPOINT = "https://accounts.google.com/o/oauth2/v2/auth"
         private const val TOKEN_ENDPOINT = "https://oauth2.googleapis.com/token"

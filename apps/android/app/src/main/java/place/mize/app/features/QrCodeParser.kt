@@ -17,20 +17,12 @@ object QrCodeParser {
     )
 
     private val RAW_CODE_RE = Regex("^[0-9A-Za-z]{4}-?[0-9A-Za-z]{4}$")
-    private val SYNC_PATH_RE = Regex("""/sync/([0-9A-Za-z-]{8,9})(?:[/?#]|$)""", RegexOption.IGNORE_CASE)
+    private val STRICT_SYNC_PATH_RE = Regex("""^/sync/([0-9A-Za-z]{4}-?[0-9A-Za-z]{4})/?$""")
 
     fun parse(rawValue: String): ParsedQr? {
         val trimmed = rawValue.trim()
-        if (trimmed.isEmpty()) return null
-
-        val isUrl = trimmed.startsWith("https://", ignoreCase = true) ||
-            trimmed.startsWith("http://", ignoreCase = true) ||
-            trimmed.startsWith("mize://", ignoreCase = true)
-
-        if (isUrl) {
-            val codeFromUrl = extractCodeFromUrl(trimmed)
-            return ParsedQr(code = codeFromUrl, url = trimmed)
-        }
+        if (trimmed.isEmpty() || trimmed.length > DeepLinkParser.MAX_URL_LENGTH) return null
+        if (trimmed.any { it <= ' ' || it == '\u007F' }) return null
 
         if (RAW_CODE_RE.matches(trimmed)) {
             val normalized = normalizeCrockford(trimmed)
@@ -39,28 +31,44 @@ object QrCodeParser {
             }
         }
 
-        return null
-    }
-
-    private fun extractCodeFromUrl(url: String): String? {
-        // Handle mize://sync/<CODE>
-        if (url.startsWith("mize://", ignoreCase = true)) {
-            try {
-                val uri = URI(url)
-                if (uri.host?.equals("sync", ignoreCase = true) == true) {
-                    val seg = uri.path?.trim('/')?.substringBefore('/') ?: return null
-                    val norm = normalizeCrockford(seg)
-                    if (norm.length == 8) return formatCrockford(norm)
-                }
-            } catch (_: Throwable) {
-                // Fall through to regex
-            }
+        val uri = try {
+            URI(trimmed)
+        } catch (_: Throwable) {
+            return null
         }
 
-        val match = SYNC_PATH_RE.find(url) ?: return null
-        val candidate = match.groupValues[1]
-        val norm = normalizeCrockford(candidate)
-        return if (norm.length == 8) formatCrockford(norm) else null
+        // Reject userinfo and custom ports
+        if (uri.rawUserInfo != null || uri.userInfo != null) return null
+        if (uri.port != -1) return null
+
+        val rawPath = uri.rawPath.orEmpty()
+        if (DeepLinkParser.hasUnsafePathTraversal(rawPath)) return null
+
+        val normalizedUri = uri.normalize()
+        val normalizedPath = normalizedUri.path.orEmpty()
+        if (DeepLinkParser.hasUnsafePathTraversal(normalizedPath)) return null
+        if (uri.path != null && normalizedPath != uri.path) return null
+
+        val scheme = uri.scheme?.lowercase() ?: return null
+        val host = uri.host?.lowercase().orEmpty()
+
+        if (scheme == "mize") {
+            if (host != "sync") return null
+            val seg = normalizedPath.trim('/')
+            if (seg.contains('/') || !RAW_CODE_RE.matches(seg)) return null
+            val norm = normalizeCrockford(seg)
+            if (norm.length != 8) return null
+            return ParsedQr(code = formatCrockford(norm), url = trimmed)
+        }
+
+        if (scheme == "https" && host in DeepLinkParser.ALLOWED_WEB_HOSTS) {
+            val match = STRICT_SYNC_PATH_RE.matchEntire(normalizedPath) ?: return null
+            val norm = normalizeCrockford(match.groupValues[1])
+            if (norm.length != 8) return null
+            return ParsedQr(code = formatCrockford(norm), url = trimmed)
+        }
+
+        return null
     }
 
     fun normalizeCrockford(raw: String): String {

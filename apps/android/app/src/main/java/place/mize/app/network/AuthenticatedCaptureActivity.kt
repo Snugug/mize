@@ -3,6 +3,7 @@ package place.mize.app.network
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.Intent
+import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
@@ -16,6 +17,7 @@ import android.view.ViewGroup
 import android.webkit.CookieManager
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -32,11 +34,24 @@ import androidx.core.view.WindowInsetsCompat
 import org.json.JSONObject
 import org.json.JSONTokener
 import place.mize.app.R
+import java.io.ByteArrayInputStream
+import java.io.File
+import java.io.IOException
+import java.util.UUID
 
 /**
  * Modal Activity hosting a persistent-cookie WebView so the user can sign in to subscription /
  * paywalled recipe sites (e.g. NYT Cooking) and tap "Import Recipe" to run the bundled
  * `assets/extractors/share-extractor.js` inside the authenticated DOM (spec §6.1).
+ *
+ * Security controls:
+ * - Hardened WebSettings: no file/content access, no universal/file URL access, no popups/multi-window,
+ *   `MIXED_CONTENT_NEVER_ALLOW`.
+ * - Validates `initialUrl` and all navigations/subresources against public `http(s)` + SSRF DNS rules.
+ * - Updates `hostLabel` on `onPageStarted`, `doUpdateVisitedHistory`, and `onPageFinished`.
+ * - Runs extraction in a single self-contained IIFE returning JSON directly (no mutable `window` hook),
+ *   caps output at 512 KB, and transfers the payload via a private cache temp file to avoid Binder
+ *   `TransactionTooLargeException`.
  */
 class AuthenticatedCaptureActivity : AppCompatActivity() {
 
@@ -47,6 +62,7 @@ class AuthenticatedCaptureActivity : AppCompatActivity() {
     private lateinit var importButton: Button
     private lateinit var progressBar: ProgressBar
 
+    private val safeDns = NativeNetworkService.SafePublicDns()
     private var extractorJsCache: String? = null
     private var isExtracting = false
 
@@ -55,7 +71,9 @@ class AuthenticatedCaptureActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
 
         val initialUrl = intent.getStringExtra(EXTRA_URL).orEmpty()
-        if (initialUrl.isEmpty()) {
+        val validatedInitial = try {
+            NativeNetworkService.validatePublicHttpUrl(initialUrl)
+        } catch (_: Throwable) {
             setResult(Activity.RESULT_CANCELED)
             finish()
             return
@@ -82,7 +100,7 @@ class AuthenticatedCaptureActivity : AppCompatActivity() {
             insets
         }
 
-        // Top Toolbar: Cancel | Host label | Back | Forward | Import Recipe
+        // Top Toolbar: Cancel | Back | Forward | Host label | Import Recipe
         val toolbar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -117,7 +135,7 @@ class AuthenticatedCaptureActivity : AppCompatActivity() {
         }
 
         hostLabel = TextView(this).apply {
-            text = Uri.parse(initialUrl).host ?: initialUrl
+            text = validatedInitial.host
             setTextColor(creamColor)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
             typeface = Typeface.DEFAULT_BOLD
@@ -171,6 +189,7 @@ class AuthenticatedCaptureActivity : AppCompatActivity() {
         cookieManager.setAcceptCookie(true)
         cookieManager.setAcceptThirdPartyCookies(webView, true)
 
+        @Suppress("DEPRECATION")
         webView.settings.apply {
             javaScriptEnabled = true
             domStorageEnabled = true
@@ -180,7 +199,13 @@ class AuthenticatedCaptureActivity : AppCompatActivity() {
             useWideViewPort = true
             builtInZoomControls = true
             displayZoomControls = false
-            mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+            allowFileAccess = false
+            allowContentAccess = false
+            allowFileAccessFromFileURLs = false
+            allowUniversalAccessFromFileURLs = false
+            javaScriptCanOpenWindowsAutomatically = false
+            setSupportMultipleWindows(false)
+            mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
         }
 
         webView.webChromeClient = object : WebChromeClient() {
@@ -195,8 +220,40 @@ class AuthenticatedCaptureActivity : AppCompatActivity() {
                 view: WebView?,
                 request: WebResourceRequest?,
             ): Boolean {
-                val scheme = request?.url?.scheme?.lowercase()
-                return scheme != "http" && scheme != "https"
+                val urlStr = request?.url?.toString() ?: return true
+                // Fail-closed: allow only public http(s) URLs passing SSRF validation
+                return !NativeNetworkService.isPublicHttpUrl(urlStr)
+            }
+
+            override fun shouldInterceptRequest(
+                view: WebView?,
+                request: WebResourceRequest?,
+            ): WebResourceResponse? {
+                val uri = request?.url ?: return blockedResponse()
+                val scheme = uri.scheme?.lowercase().orEmpty()
+                if (!request.isForMainFrame && (scheme == "data" || scheme == "blob")) {
+                    return null
+                }
+                val parsed = try {
+                    NativeNetworkService.validatePublicHttpUrl(uri.toString())
+                } catch (_: Throwable) {
+                    return blockedResponse()
+                }
+                // Block DNS resolution to private/loopback/link-local/CGNAT/ULA addresses
+                try {
+                    safeDns.lookup(parsed.host)
+                } catch (_: Throwable) {
+                    return blockedResponse()
+                }
+                return null
+            }
+
+            override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
+                updateNavControls(url)
+            }
+
+            override fun doUpdateVisitedHistory(view: WebView?, url: String?, isReload: Boolean) {
+                updateNavControls(url)
             }
 
             override fun onPageFinished(view: WebView?, url: String?) {
@@ -225,11 +282,26 @@ class AuthenticatedCaptureActivity : AppCompatActivity() {
             },
         )
 
-        webView.loadUrl(initialUrl)
+        webView.loadUrl(validatedInitial.toString())
     }
 
+    private fun blockedResponse(): WebResourceResponse = WebResourceResponse(
+        "text/plain",
+        "utf-8",
+        403,
+        "Forbidden",
+        mapOf("X-Content-Type-Options" to "nosniff"),
+        ByteArrayInputStream(ByteArray(0)),
+    )
+
     private fun updateNavControls(url: String?) {
-        val host = url?.let { Uri.parse(it).host }
+        val host = url?.let {
+            try {
+                Uri.parse(it).host
+            } catch (_: Throwable) {
+                null
+            }
+        }
         if (!host.isNullOrBlank()) {
             hostLabel.text = host
         }
@@ -244,6 +316,12 @@ class AuthenticatedCaptureActivity : AppCompatActivity() {
 
     private fun extractAndFinish() {
         if (isExtracting) return
+        val currentUrl = webView.url
+        if (!NativeNetworkService.isPublicHttpUrl(currentUrl)) {
+            Toast.makeText(this, "Cannot extract recipe from this page", Toast.LENGTH_SHORT).show()
+            return
+        }
+
         isExtracting = true
         importButton.isEnabled = false
 
@@ -257,33 +335,81 @@ class AuthenticatedCaptureActivity : AppCompatActivity() {
 
         CookieManager.getInstance().flush()
 
-        // Inject bundled share-extractor.js, then invoke window.__mizeExtractRecipeJson()
-        webView.evaluateJavascript(extractorJs) {
-            webView.evaluateJavascript("window.__mizeExtractRecipeJson?.()") { rawResult ->
-                isExtracting = false
-                importButton.isEnabled = true
+        // Run extraction inside a single self-contained IIFE returning JSON directly without relying
+        // on any persistent mutable window hook, capped at 512 KB.
+        val iifeScript = """
+            (function() {
+              try {
+                var _stringify = JSON.stringify;
+                var globalThis = {};
+                var ExtensionPreprocessingJS;
+                $extractorJs
+                var scraped = __mizeShareExtractor.runShareExtractor(document, location.href);
+                var json = _stringify(scraped);
+                if (typeof json !== 'string' || json.length > $MAX_EXTRACTED_JSON_BYTES) {
+                  return null;
+                }
+                return json;
+              } catch (_err) {
+                return null;
+              }
+            })();
+        """.trimIndent()
 
-                val pageJson = unquoteEvaluateJsString(rawResult)
-                if (pageJson == null) {
-                    Toast.makeText(this, "Could not extract recipe from page", Toast.LENGTH_SHORT).show()
-                    return@evaluateJavascript
-                }
-                // Validate valid JSON object before returning
-                val valid = try {
-                    JSONObject(pageJson)
-                    true
-                } catch (_: Throwable) {
-                    false
-                }
-                if (!valid) {
-                    Toast.makeText(this, "Invalid recipe payload extracted", Toast.LENGTH_SHORT).show()
-                    return@evaluateJavascript
-                }
+        webView.evaluateJavascript(iifeScript) { rawResult ->
+            isExtracting = false
+            importButton.isEnabled = true
 
-                val data = Intent().putExtra(EXTRA_SCRAPED_PAGE_JSON, pageJson)
-                setResult(Activity.RESULT_OK, data)
-                finish()
+            val pageJson = unquoteEvaluateJsString(rawResult)
+            if (pageJson == null) {
+                Toast.makeText(this, "Could not extract recipe from page", Toast.LENGTH_SHORT).show()
+                return@evaluateJavascript
             }
+
+            val jsonBytes = pageJson.toByteArray(Charsets.UTF_8)
+            if (jsonBytes.size > MAX_EXTRACTED_JSON_BYTES) {
+                Toast.makeText(this, "Extracted page exceeds size limit", Toast.LENGTH_SHORT).show()
+                return@evaluateJavascript
+            }
+
+            // Validate valid JSON object before returning
+            val valid = try {
+                JSONObject(pageJson)
+                true
+            } catch (_: Throwable) {
+                false
+            }
+            if (!valid) {
+                Toast.makeText(this, "Invalid recipe payload extracted", Toast.LENGTH_SHORT).show()
+                return@evaluateJavascript
+            }
+
+            val fileName = writeCaptureResultTempFile(jsonBytes)
+            if (fileName == null) {
+                Toast.makeText(this, "Could not store extracted recipe", Toast.LENGTH_SHORT).show()
+                return@evaluateJavascript
+            }
+
+            val data = Intent().putExtra(EXTRA_SCRAPED_PAGE_FILE, fileName)
+            setResult(Activity.RESULT_OK, data)
+            finish()
+        }
+    }
+
+    private fun writeCaptureResultTempFile(bytes: ByteArray): String? {
+        return try {
+            cleanupStaleCaptureFiles(cacheDir)
+            val dir = File(cacheDir, CAPTURE_CACHE_SUBDIR).apply { mkdirs() }
+            val fileName = "capture-${UUID.randomUUID()}.json"
+            val target = File(dir, fileName)
+            val dirCanonical = dir.canonicalPath
+            if (!target.canonicalPath.startsWith("$dirCanonical${File.separator}")) {
+                return null
+            }
+            target.writeBytes(bytes)
+            fileName
+        } catch (_: IOException) {
+            null
         }
     }
 
@@ -342,7 +468,25 @@ class AuthenticatedCaptureActivity : AppCompatActivity() {
 
     companion object {
         const val EXTRA_URL = "place.mize.app.extra.CAPTURE_URL"
-        const val EXTRA_SCRAPED_PAGE_JSON = "place.mize.app.extra.SCRAPED_PAGE_JSON"
+        const val EXTRA_SCRAPED_PAGE_FILE = "place.mize.app.extra.SCRAPED_PAGE_FILE"
+        const val CAPTURE_CACHE_SUBDIR = "capture"
+        const val MAX_EXTRACTED_JSON_BYTES = 512 * 1024 // 512 KB
         private const val EXTRACTOR_ASSET_PATH = "extractors/share-extractor.js"
+        private const val STALE_CAPTURE_MAX_AGE_MS = 10 * 60 * 1000L
+
+        fun cleanupStaleCaptureFiles(cacheDir: File, maxAgeMs: Long = STALE_CAPTURE_MAX_AGE_MS) {
+            val dir = File(cacheDir, CAPTURE_CACHE_SUBDIR)
+            if (!dir.isDirectory) return
+            val cutoff = System.currentTimeMillis() - maxAgeMs
+            dir.listFiles()?.forEach { f ->
+                try {
+                    if (f.isFile && f.lastModified() <= cutoff) {
+                        f.delete()
+                    }
+                } catch (_: Throwable) {
+                    // Best-effort cleanup
+                }
+            }
+        }
     }
 }
