@@ -2,6 +2,7 @@
  * Schema.org JSON-LD Recipe parser supporting @graph, @id image refs, HowToSection/HowToStep,
  * ISO-8601 durations (including days and fractional values), and inert DOMParser text sanitization.
  */
+import { isSafePublicHttpUrl } from '../net/safe-url';
 import type { InstructionSection, StructuredRecipeHint } from './types';
 
 type JsonRecord = Record<string, unknown>;
@@ -32,7 +33,7 @@ export function resolveHttpUrl(raw: string, baseUrl: string): string | null {
   if (!trimmed || trimmed.startsWith('data:')) return null;
   try {
     const resolved = new URL(trimmed, baseUrl);
-    if (resolved.protocol !== 'http:' && resolved.protocol !== 'https:') {
+    if (!isSafePublicHttpUrl(resolved.href)) {
       return null;
     }
     return resolved.href;

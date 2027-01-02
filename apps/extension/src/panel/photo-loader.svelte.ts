@@ -5,6 +5,7 @@
  * is awaited before background compression finishes.
  */
 import { compressAndHashImage } from '$lib/media/image';
+import { isSafePublicHttpUrl } from '$lib/net/safe-url';
 import type { ImageRecord } from '$lib/types';
 import {
   fetchDishImage,
@@ -41,20 +42,21 @@ export class PhotoLoader {
   }
 
   /**
-   * Immediate display URL: prefers verified compressed blob URL, falling back to
-   * the candidate URL while background compression is still in flight.
+   * Verified local `blob:` display URL only — never renders raw remote candidate
+   * URLs directly in `<img src>` before credential-free verified fetch completes.
    */
   get displayUrl(): string | null {
     if (this.removed) return null;
-    return this.previewUrl ?? this.candidates[this.index] ?? null;
+    return this.previewUrl;
   }
 
   setCandidates(urls: string[]): void {
     this.clearCache();
-    this.candidates = [...urls];
+    const safeUrls = urls.filter((url) => isSafePublicHttpUrl(url));
+    this.candidates = [...safeUrls];
     this.index = 0;
     this.removed = false;
-    if (urls.length > 0) {
+    if (safeUrls.length > 0) {
       this.loadAt(0, 1);
     } else {
       this.clearCurrent();

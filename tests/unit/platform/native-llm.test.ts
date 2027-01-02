@@ -54,6 +54,7 @@ describe('native on-device LLM bridge and unavailable gating', () => {
     method: string,
     params: Record<string, unknown>,
     win: Partial<Window>,
+    id: string,
   ) => { ok: boolean; value: unknown } | 'defer';
   let fakeWindow: Partial<Window>;
 
@@ -73,7 +74,7 @@ describe('native on-device LLM bridge and unavailable gating', () => {
                 params: Record<string, unknown>;
               };
               calls.push({ method: req.method, params: req.params });
-              const reply = handler(req.method, req.params, fakeWindow);
+              const reply = handler(req.method, req.params, fakeWindow, req.id);
               if (reply !== 'defer') {
                 fakeWindow.__mizeNativeCallback?.(req.id, reply.ok, reply.value);
               }
@@ -96,7 +97,7 @@ describe('native on-device LLM bridge and unavailable gating', () => {
     const progress: number[] = [];
     let pendingPromptId = '';
 
-    handler = (method, params, win) => {
+    handler = (method, params, win, id) => {
       if (method === 'llm.availability') {
         return { ok: true, value: 'available' };
       }
@@ -107,7 +108,7 @@ describe('native on-device LLM bridge and unavailable gating', () => {
       }
       if (method === 'llm.promptText') {
         if (params.prompt === 'abort-me') {
-          pendingPromptId = calls.length > 0 ? `mize-${calls.length}` : '';
+          pendingPromptId = id;
           return 'defer';
         }
         return { ok: true, value: { text: '{"ok":true}' } };

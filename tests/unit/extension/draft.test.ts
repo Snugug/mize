@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { sha256HexSync } from '$lib/media/sha256';
 import { packSingleRecipe } from '$lib/recipe/pack';
 import { readArchive } from '$lib/sync/archive';
 import { isValidRecipe } from '$lib/sync/validate';
@@ -48,9 +49,11 @@ describe('extension recipe draft and record builder', () => {
 
     // Rebuilding after an inline edit keeps the same id and bumps updatedAt monotonically
     const edited = { ...draft, name: 'Extra Crispy Potatoes', lastUpdatedAt: first.updatedAt };
+    const imageBytes = new Uint8Array([9, 8, 7]);
+    const imageHash = sha256HexSync(imageBytes);
     const image: ImageRecord = {
-      hash: 'deadbeef',
-      blob: new Blob([new Uint8Array([9, 8, 7])], { type: 'image/webp' }),
+      hash: imageHash,
+      blob: new Blob([imageBytes], { type: 'image/webp' }),
       mimeType: 'image/webp',
       width: 600,
       height: 400,
@@ -59,7 +62,7 @@ describe('extension recipe draft and record builder', () => {
     const second = buildRecipeRecord(edited, image.hash);
     expect(second.recipe.id).toBe(first.recipe.id);
     expect(second.recipe.updatedAt).toBeGreaterThan(first.recipe.updatedAt);
-    expect(second.recipe.imageHash).toBe('deadbeef');
+    expect(second.recipe.imageHash).toBe(imageHash);
     expect(isValidRecipe(second.recipe)).toBe(true);
 
     // Round-trip through Mize's single-recipe packer and archive reader
@@ -69,6 +72,6 @@ describe('extension recipe draft and record builder', () => {
     expect(archive.recipes[0].name).toBe('Extra Crispy Potatoes');
     expect(archive.recipes[0].id).toBe(first.recipe.id);
     expect(archive.images).toHaveLength(1);
-    expect(archive.images[0].hash).toBe('deadbeef');
+    expect(archive.images[0].hash).toBe(imageHash);
   });
 });

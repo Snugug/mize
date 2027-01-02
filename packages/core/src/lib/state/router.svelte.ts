@@ -339,23 +339,29 @@ export function navigate(
   options?: { replace?: boolean },
 ): void {
   const target = href(path);
+  if (typeof window === 'undefined') return;
+
+  const baseHref =
+    window.location?.href && URL.canParse(window.location.href)
+      ? window.location.href
+      : window.location?.origin && window.location.origin !== 'null'
+        ? `${window.location.origin}/`
+        : 'https://mize.place/';
+  let dest: URL;
+  try {
+    dest = new URL(target, baseHref);
+  } catch {
+    return;
+  }
+  if (window.location?.origin && !sameOriginUrl(dest)) {
+    return;
+  }
+
   const nav = getNavigation();
   if (nav) {
     nav.navigate(target, {
       history: options?.replace ? 'replace' : 'auto',
     });
-    return;
-  }
-
-  if (typeof window === 'undefined') return;
-  const baseHref =
-    window.location?.href && URL.canParse(window.location.href)
-      ? window.location.href
-      : 'https://mize.place/';
-  let dest: URL;
-  try {
-    dest = new URL(target, baseHref);
-  } catch {
     return;
   }
 

@@ -89,16 +89,36 @@ export function isPersistableLocation(location: string): boolean {
   return true;
 }
 
+export function safeDecodeURIComponent(segment: string): string | null {
+  try {
+    return decodeURIComponent(segment);
+  } catch {
+    return null;
+  }
+}
+
 export function parseSyncDeepLink(pathname: string): string | undefined {
   const segments = stripBase(pathname).split('/').filter(Boolean);
   if (segments[0] === 'sync' && segments[1]) {
-    return decodeURIComponent(segments[1]);
+    const decoded = safeDecodeURIComponent(segments[1]);
+    return decoded || undefined;
   }
   return undefined;
 }
 
 export function href(path: string): string {
-  const clean = path.startsWith('/') ? path : `/${path}`;
+  const trimmed = path.trim();
+  if (
+    !trimmed ||
+    trimmed.startsWith('//') ||
+    trimmed.startsWith('\\\\') ||
+    trimmed.startsWith('/\\') ||
+    trimmed.startsWith('\\/') ||
+    /^[a-z][a-z0-9+.-]*:/i.test(trimmed)
+  ) {
+    return `${getActiveBase()}/`;
+  }
+  const clean = trimmed.startsWith('/') ? trimmed : `/${trimmed}`;
   return `${getActiveBase()}${clean}`;
 }
 
@@ -111,20 +131,28 @@ export function parseLocation(pathname: string, search = ''): Route {
     if (segments[1] === 'new') return { name: 'recipe-new' };
     const variantId = params.get('v')?.trim() || undefined;
     if (segments[1] && segments[2] === 'edit') {
-      return {
-        name: 'recipe-edit',
-        id: decodeURIComponent(segments[1]),
-        ...(variantId ? { variantId } : {}),
-      };
+      const id = safeDecodeURIComponent(segments[1]);
+      if (id) {
+        return {
+          name: 'recipe-edit',
+          id,
+          ...(variantId ? { variantId } : {}),
+        };
+      }
+      return { name: 'library' };
     }
     if (segments[1]) {
-      const mode = params.get('mode') === 'shop' ? 'shop' : 'cook';
-      return {
-        name: 'recipe-detail',
-        id: decodeURIComponent(segments[1]),
-        mode,
-        ...(variantId ? { variantId } : {}),
-      };
+      const id = safeDecodeURIComponent(segments[1]);
+      if (id) {
+        const mode = params.get('mode') === 'shop' ? 'shop' : 'cook';
+        return {
+          name: 'recipe-detail',
+          id,
+          mode,
+          ...(variantId ? { variantId } : {}),
+        };
+      }
+      return { name: 'library' };
     }
   }
   if (segments[0] === 'meals') {
@@ -134,16 +162,19 @@ export function parseLocation(pathname: string, search = ''): Route {
     return { name: 'grocery' };
   }
   if (segments[0] === 'meal' && segments[1]) {
-    const rawMode = params.get('mode');
-    const mode =
-      rawMode === 'shop' ? 'shop' : rawMode === 'plan' ? 'plan' : 'cook';
-    const recipeId = params.get('r') ?? undefined;
-    return {
-      name: 'meal-detail',
-      id: decodeURIComponent(segments[1]),
-      mode,
-      recipeId,
-    };
+    const id = safeDecodeURIComponent(segments[1]);
+    if (id) {
+      const rawMode = params.get('mode');
+      const mode =
+        rawMode === 'shop' ? 'shop' : rawMode === 'plan' ? 'plan' : 'cook';
+      const recipeId = params.get('r') ?? undefined;
+      return {
+        name: 'meal-detail',
+        id,
+        mode,
+        recipeId,
+      };
+    }
   }
   return { name: 'library' };
 }

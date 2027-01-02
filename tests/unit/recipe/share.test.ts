@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { sha256HexSync } from '$lib/media/sha256';
 import {
   makeRecipeFilename,
   packSingleRecipe,
@@ -16,6 +17,9 @@ vi.mock('$lib/db/client', () => ({
 
 import { database } from '$lib/db/client';
 
+const SAMPLE_IMAGE_BYTES = new Uint8Array([137, 80, 78, 71, 1, 2, 3]);
+const SAMPLE_IMAGE_HASH = sha256HexSync(SAMPLE_IMAGE_BYTES);
+
 const SAMPLE_RECIPE: RecipeRecord = {
   id: '11111111-1111-4111-8111-111111111111',
   updatedAt: 5000,
@@ -24,7 +28,7 @@ const SAMPLE_RECIPE: RecipeRecord = {
   yield: { min: 4, unit: 'servings' },
   difficulty: 'easy',
   equipment: ['Colander', 'Saucepan'],
-  imageHash: 'deadbeef',
+  imageHash: SAMPLE_IMAGE_HASH,
   rating: 5,
   favorite: true,
   groups: [
@@ -49,8 +53,8 @@ const SAMPLE_RECIPE: RecipeRecord = {
 };
 
 const SAMPLE_IMAGE: ImageRecord = {
-  hash: 'deadbeef',
-  blob: new Blob([new Uint8Array([137, 80, 78, 71, 1, 2, 3])], {
+  hash: SAMPLE_IMAGE_HASH,
+  blob: new Blob([SAMPLE_IMAGE_BYTES], {
     type: 'image/png',
   }),
   mimeType: 'image/png',
@@ -88,7 +92,7 @@ describe('packSingleRecipe', () => {
     expect(decoded.recipes[0].deletedAt).toBeUndefined();
     expect(decoded.meals).toEqual([]);
     expect(decoded.images).toHaveLength(1);
-    expect(decoded.images[0].hash).toBe('deadbeef');
+    expect(decoded.images[0].hash).toBe(SAMPLE_IMAGE_HASH);
     expect(decoded.images[0].mimeType).toBe('image/png');
     expect(decoded.images[0].byteLength).toBe(7);
   });
@@ -107,7 +111,7 @@ describe('parseMizeRecipeFile', () => {
     expect(parsed.fields.equipmentInput).toBe('Colander, Saucepan');
     expect(parsed.fields.groups).toHaveLength(1);
     expect(parsed.fields.groups[0].id).not.toBe('g1');
-    expect(parsed.image?.hash).toBe('deadbeef');
+    expect(parsed.image?.hash).toBe(SAMPLE_IMAGE_HASH);
   });
 
   it('rejects invalid files and multi-recipe archives clearly', async () => {
@@ -356,7 +360,7 @@ describe('shareRecipeFile', () => {
     expect(sharedFile.name).toBe('pierre-franeys-creamed-spinach.mizerecipe');
     const decoded = readArchive(await sharedFile.text());
     expect(decoded.recipes[0].id).toBe(SAMPLE_RECIPE.id);
-    expect(decoded.images[0].hash).toBe('deadbeef');
+    expect(decoded.images[0].hash).toBe(SAMPLE_IMAGE_HASH);
   });
 
   it('returns cancelled without fallback download when user dismisses share sheet', async () => {

@@ -57,12 +57,12 @@
     </div>
     {#if initHash}
       <div class="photo-box">
-        {#if cookbook.imageUrls[initHash]}
+        {#if Object.hasOwn(cookbook.imageUrls, initHash)}
           <img
             src={cookbook.imageUrls[initHash]}
             alt={revision.snapshot.name || 'Recipe'}
           />
-        {:else if missingHashes[initHash]}
+        {:else if Object.hasOwn(missingHashes, initHash)}
           <span class="photo-missing">Photo unavailable</span>
         {/if}
       </div>

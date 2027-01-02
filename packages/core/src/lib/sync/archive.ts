@@ -1,6 +1,7 @@
 /**
  * Unified sync index, delta calculation, and validated `.recipebook` archive serialization.
  */
+import { sha256HexSync } from '$lib/media/sha256';
 import { computeHistoryDigest } from '$lib/recipe/history';
 import type {
   ArchivePayload,
@@ -23,6 +24,16 @@ import {
 } from './validate';
 
 const VERSION = 1;
+export const MAX_ARCHIVE_BYTES = 100 * 1024 * 1024;
+export const MAX_ARCHIVE_RECIPES = 10_000;
+export const MAX_ARCHIVE_MEALS = 5_000;
+export const MAX_ARCHIVE_SESSIONS = 10_000;
+export const MAX_ARCHIVE_IMAGES = 5_000;
+export const MAX_ARCHIVE_IMAGE_BYTES = 15 * 1024 * 1024;
+export const MAX_ARCHIVE_TOTAL_IMAGE_BYTES = 100 * 1024 * 1024;
+const MAX_ARCHIVE_IMAGE_BASE64_LEN =
+  Math.ceil(MAX_ARCHIVE_IMAGE_BYTES / 3) * 4 + 4;
+const SHA256_HEX_RE = /^[a-f0-9]{64}$/i;
 
 export function buildIndex(
   recipes: RecipeRecord[],
@@ -113,7 +124,7 @@ export function computeDelta(
   });
 
   const deltaMeals = meals.filter((m) => {
-    const at = peerMeals[m.id];
+    const at = Object.hasOwn(peerMeals, m.id) ? peerMeals[m.id] : undefined;
     return !(typeof at === 'number' && at >= m.updatedAt);
   });
 
@@ -142,7 +153,7 @@ export function computeDelta(
 
   const deltaSessions = sessions.filter((s) => {
     if (s.updatedAt <= 0) return false;
-    const at = peerSessions[s.key];
+    const at = Object.hasOwn(peerSessions, s.key) ? peerSessions[s.key] : undefined;
     return !(typeof at === 'number' && at >= s.updatedAt);
   });
 
@@ -199,14 +210,27 @@ export function readArchive(text: string): {
   grocery?: GroceryListRecord;
   sessions: CookSessionRecord[];
 } {
+  if (typeof text !== 'string' || text.length > MAX_ARCHIVE_BYTES) {
+    throw new RangeError('Mize recipebook archive exceeds maximum allowed size');
+  }
+
   const parsed: unknown = JSON.parse(text);
   if (!isRecord(parsed) || parsed.version !== VERSION) {
     throw new TypeError('Not a valid Mize recipebook archive');
   }
 
-  const rawRecipes = Array.isArray(parsed.recipes) ? parsed.recipes : [];
-  const rawMeals = Array.isArray(parsed.meals) ? parsed.meals : [];
-  const rawImages = Array.isArray(parsed.images) ? parsed.images : [];
+  const rawRecipes = Array.isArray(parsed.recipes)
+    ? parsed.recipes.slice(0, MAX_ARCHIVE_RECIPES)
+    : [];
+  const rawMeals = Array.isArray(parsed.meals)
+    ? parsed.meals.slice(0, MAX_ARCHIVE_MEALS)
+    : [];
+  const rawImages = Array.isArray(parsed.images)
+    ? parsed.images.slice(0, MAX_ARCHIVE_IMAGES)
+    : [];
+  const rawSessions = Array.isArray(parsed.sessions)
+    ? parsed.sessions.slice(0, MAX_ARCHIVE_SESSIONS)
+    : undefined;
 
   const recipes = rawRecipes
     .map(sanitizeRecipe)
@@ -215,19 +239,40 @@ export function readArchive(text: string): {
     .map(sanitizeMeal)
     .filter((m): m is MealRecord => m !== undefined);
   const grocery = sanitizeGroceryList(parsed.grocery);
-  const sessions = sanitizeSessionList(parsed.sessions);
+  const sessions = sanitizeSessionList(rawSessions);
   const images: ImageRecord[] = [];
+  let totalImageBytes = 0;
 
   for (const entry of rawImages) {
     if (!isValidSerializedImage(entry)) continue;
+    if (
+      !SHA256_HEX_RE.test(entry.hash) ||
+      entry.base64.length === 0 ||
+      entry.base64.length > MAX_ARCHIVE_IMAGE_BASE64_LEN
+    ) {
+      continue;
+    }
     try {
       const bytes = base64ToBytes(entry.base64);
+      if (
+        bytes.byteLength === 0 ||
+        bytes.byteLength > MAX_ARCHIVE_IMAGE_BYTES ||
+        totalImageBytes + bytes.byteLength > MAX_ARCHIVE_TOTAL_IMAGE_BYTES
+      ) {
+        continue;
+      }
+      const actualHash = sha256HexSync(bytes);
+      if (actualHash !== entry.hash.toLowerCase()) {
+        continue;
+      }
+      totalImageBytes += bytes.byteLength;
+      const cleanMime = entry.mimeType.split(';')[0].trim().toLowerCase();
       images.push({
-        hash: entry.hash,
-        blob: new Blob([bytes], { type: entry.mimeType }),
-        mimeType: entry.mimeType,
-        width: entry.width,
-        height: entry.height,
+        hash: actualHash,
+        blob: new Blob([bytes], { type: cleanMime }),
+        mimeType: cleanMime,
+        width: Math.round(entry.width),
+        height: Math.round(entry.height),
         byteLength: bytes.byteLength,
       });
     } catch {

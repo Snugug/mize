@@ -3,6 +3,7 @@
  * iOS-safe image downscaling for both Gemini multimodal base64 payloads
  * and Chrome Prompt API Blob payloads.
  */
+import { parseSafePublicHttpUrl } from '$lib/net/safe-url';
 import { bytesToBase64 } from '$lib/sync/secret';
 import { ImportError } from './errors';
 
@@ -71,15 +72,10 @@ export function createPhotoPreviews(
 export function classifyTextInput(raw: string): ClassifiedText {
   const trimmed = raw.trim();
   if (!trimmed) return {};
-  if (/\s/.test(trimmed) || !URL.canParse(trimmed)) return { text: trimmed };
+  if (/\s/.test(trimmed)) return { text: trimmed };
 
-  const parsed = new URL(trimmed);
-  const isHttp = parsed.protocol === 'http:' || parsed.protocol === 'https:';
-  const hasPublicHost =
-    parsed.hostname.includes('.') &&
-    !parsed.hostname.endsWith('.local') &&
-    parsed.hostname !== 'localhost';
-  return isHttp && hasPublicHost ? { url: parsed.toString() } : { text: trimmed };
+  const parsed = parseSafePublicHttpUrl(trimmed);
+  return parsed ? { url: parsed.toString() } : { text: trimmed };
 }
 
 async function downscaleImageToBlob(

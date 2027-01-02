@@ -2,6 +2,7 @@
  * Native CORS-free URL fetching, persistent-cookie authenticated page capture,
  * remote dish photo fetching, and ScrapedPage -> native LLM structuring helpers.
  */
+import { isSafePublicHttpUrl } from '$lib/net/safe-url';
 import { isNativeBridgeAvailable } from '$lib/platform/bridge';
 import {
   FEATURE_NATIVE_URL_FETCH,
@@ -11,6 +12,7 @@ import { nativeRpc } from '$lib/platform/native-rpc';
 import { extractRecipeFromDocument } from '$lib/scrape/dom-extractor';
 import type { ScrapedPage, StructuredRecipeHint } from '$lib/scrape/types';
 import { base64ToBytes } from '$lib/sync/secret';
+import { isAllowedImageMimeType } from '$lib/sync/validate';
 import { ImportError } from './errors';
 import { mapExtractedToEditorInput } from './mapper';
 import { extractRecipeWithPromptApi } from './prompt-api-import';
@@ -19,6 +21,9 @@ import type { ImportedRecipeFields } from './schema';
 const DEFAULT_MAX_SCRAPED_CHARS = 12_000;
 const MIN_UNSTRUCTURED_CHARS = 180;
 const MAX_IMAGE_CANDIDATES_TO_TRY = 3;
+export const MAX_NATIVE_DISH_PHOTO_BYTES = 15 * 1024 * 1024;
+const MAX_NATIVE_DISH_PHOTO_BASE64_LEN =
+  Math.ceil(MAX_NATIVE_DISH_PHOTO_BYTES / 3) * 4 + 4;
 
 const PAYWALL_PATTERNS = [
   /\b(?:sign in|log in|create an? (?:free )?account)\s+to\s+(?:view|read|continue|access|unlock)/i,
@@ -143,17 +148,29 @@ export async function fetchOrCaptureNativeUrl(
   if (options?.signal?.aborted) {
     throw new ImportError('aborted', 'Import canceled.');
   }
+  if (!isSafePublicHttpUrl(url)) {
+    throw new ImportError(
+      'blocked_url',
+      'Only public http(s) recipe URLs are supported.',
+    );
+  }
   options?.onStage?.('Fetching recipe…');
 
-  let fetchUrlTarget = url;
+  let fetchUrlTarget = url.trim();
   let needsInteractiveCapture = false;
 
   try {
-    const fetched = await nativeRpc('net.fetchUrl', { url });
+    const fetched = await nativeRpc('net.fetchUrl', { url: fetchUrlTarget });
     if (options?.signal?.aborted) {
       throw new ImportError('aborted', 'Import canceled.');
     }
     if (fetched.finalUrl) {
+      if (!isSafePublicHttpUrl(fetched.finalUrl)) {
+        throw new ImportError(
+          'blocked_url',
+          'That link redirected to a blocked or non-public address.',
+        );
+      }
       fetchUrlTarget = fetched.finalUrl;
     }
     if (fetched.ok && fetched.html && !fetched.needsAuth) {
@@ -173,6 +190,12 @@ export async function fetchOrCaptureNativeUrl(
   if (needsInteractiveCapture) {
     if (options?.signal?.aborted) {
       throw new ImportError('aborted', 'Import canceled.');
+    }
+    if (!isSafePublicHttpUrl(fetchUrlTarget)) {
+      throw new ImportError(
+        'blocked_url',
+        'Only public http(s) recipe URLs are supported.',
+      );
     }
     options?.onStage?.('Open page to sign in…');
     const captured = await nativeRpc('net.captureAuthenticatedPage', {
@@ -195,6 +218,7 @@ function extensionForMime(mimeType: string): string {
   if (lower.includes('png')) return 'png';
   if (lower.includes('webp')) return 'webp';
   if (lower.includes('avif')) return 'avif';
+  if (lower.includes('gif')) return 'gif';
   return 'jpg';
 }
 
@@ -208,15 +232,29 @@ export async function fetchBestNativeDishPhoto(
   if (!isNativeBridgeAvailable() || imageCandidates.length === 0) {
     return undefined;
   }
-  for (const candidate of imageCandidates.slice(0, MAX_IMAGE_CANDIDATES_TO_TRY)) {
+  const safeCandidates = imageCandidates
+    .filter((candidate) => isSafePublicHttpUrl(candidate))
+    .slice(0, MAX_IMAGE_CANDIDATES_TO_TRY);
+
+  for (const candidate of safeCandidates) {
     try {
-      const res = await nativeRpc('net.fetchImage', { url: candidate });
+      const res = await nativeRpc('net.fetchImage', {
+        url: candidate,
+        maxBytes: MAX_NATIVE_DISH_PHOTO_BYTES,
+      });
       if (!res.ok || !res.base64) continue;
-      const mimeType = res.mimeType || 'image/jpeg';
+      if (res.base64.length > MAX_NATIVE_DISH_PHOTO_BASE64_LEN) continue;
+      if (!isAllowedImageMimeType(res.mimeType)) continue;
+      const cleanMime = res.mimeType.split(';')[0].trim().toLowerCase();
       const bytes = base64ToBytes(res.base64);
-      if (bytes.byteLength === 0) continue;
-      const ext = extensionForMime(mimeType);
-      return new File([bytes], `dish.${ext}`, { type: mimeType });
+      if (
+        bytes.byteLength === 0 ||
+        bytes.byteLength > MAX_NATIVE_DISH_PHOTO_BYTES
+      ) {
+        continue;
+      }
+      const ext = extensionForMime(cleanMime);
+      return new File([bytes], `dish.${ext}`, { type: cleanMime });
     } catch {
       // Try next candidate
     }

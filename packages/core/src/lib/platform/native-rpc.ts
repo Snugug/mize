@@ -237,14 +237,39 @@ function handleNativeEvent(eventName: NativeEventName, payload: unknown): void {
   }
 }
 
+function defineLockedGlobal(
+  name: '__mizeNativeCallback' | '__mizeNativeEvent',
+  value: unknown,
+): void {
+  const existing = Object.getOwnPropertyDescriptor(window, name);
+  if (existing && !existing.configurable) return;
+  Object.defineProperty(window, name, {
+    value,
+    writable: false,
+    configurable: false,
+    enumerable: false,
+  });
+}
+
 /**
  * Installs `window.__mizeNativeCallback` and `window.__mizeNativeEvent`
- * synchronously. Safe to call multiple times (idempotent).
+ * synchronously. Safe to call multiple times (idempotent). Locks properties as
+ * non-writable/non-configurable outside Vitest tests.
  */
-export function installNativeBridge(): void {
+export function installNativeBridge(options?: { lock?: boolean }): void {
   if (typeof window === 'undefined') return;
-  window.__mizeNativeCallback = handleNativeCallback;
-  window.__mizeNativeEvent = handleNativeEvent;
+  const shouldLock = options?.lock ?? import.meta.env.MODE !== 'test';
+  if (shouldLock) {
+    defineLockedGlobal('__mizeNativeCallback', handleNativeCallback);
+    defineLockedGlobal('__mizeNativeEvent', handleNativeEvent);
+  } else {
+    if (window.__mizeNativeCallback !== handleNativeCallback) {
+      window.__mizeNativeCallback = handleNativeCallback;
+    }
+    if (window.__mizeNativeEvent !== handleNativeEvent) {
+      window.__mizeNativeEvent = handleNativeEvent;
+    }
+  }
 }
 
 // Install synchronously when module loads in a browser/WebView environment.
@@ -280,6 +305,13 @@ export function onNativeEvent<E extends NativeEventName>(
   };
 }
 
+function generateRpcId(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return `mize-${crypto.randomUUID()}`;
+  }
+  return `mize-${++requestCounter}`;
+}
+
 export function nativeRpc<M extends NativeMethodName>(
   method: M,
   params: NativeMethodMap[M]['params'],
@@ -296,7 +328,7 @@ export function nativeRpc<M extends NativeMethodName>(
     );
   }
 
-  const id = `mize-${++requestCounter}`;
+  const id = generateRpcId();
   const timeoutMs =
     options?.timeoutMs !== undefined
       ? options.timeoutMs

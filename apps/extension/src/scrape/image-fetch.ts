@@ -3,6 +3,7 @@
  * `credentials: 'omit'`, and compression/hashing via Mize's `compressAndHashImage`.
  */
 import { compressAndHashImage } from '$lib/media/image';
+import { isSafePublicHttpUrl } from '$lib/net/safe-url';
 import type { ImageRecord } from '$lib/types';
 
 export const MAX_IMAGE_BYTES = 15 * 1024 * 1024;
@@ -68,14 +69,8 @@ export async function fetchDishImage(
   url: string,
   options: FetchDishImageOptions = {},
 ): Promise<ImageRecord> {
-  let parsedUrl: URL;
-  try {
-    parsedUrl = new URL(url);
-  } catch {
-    throw new Error('Invalid dish image URL.');
-  }
-  if (parsedUrl.protocol !== 'http:' && parsedUrl.protocol !== 'https:') {
-    throw new Error('Unsupported dish image URL scheme.');
+  if (!isSafePublicHttpUrl(url)) {
+    throw new Error('Unsupported or non-public dish image URL.');
   }
 
   const fetchImpl = options.fetchImpl ?? fetch;
@@ -89,6 +84,10 @@ export async function fetchDishImage(
     credentials: 'omit',
     signal,
   });
+
+  if (response.url && !isSafePublicHttpUrl(response.url)) {
+    throw new Error('Unsupported or non-public dish image redirect URL.');
+  }
 
   if (!response.ok) {
     throw new Error(`Could not load dish image (${response.status}).`);

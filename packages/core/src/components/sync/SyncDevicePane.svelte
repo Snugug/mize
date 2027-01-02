@@ -17,12 +17,25 @@
   import { getNativeErrorCode, nativeRpc } from '$lib/platform/native-rpc';
   import { loadCookbook } from '$lib/state/cookbook.svelte';
   import { href, parseSyncDeepLink } from '$lib/state/router.svelte';
-  import { formatCode, formatCodeInput, normalizeCode } from '$lib/sync/code';
+  import { safeDecodeURIComponent } from '$lib/state/routes';
+  import {
+    formatCode,
+    formatCodeInput,
+    isValidSyncCode,
+    normalizeCode,
+    SYNC_CODE_LENGTH,
+  } from '$lib/sync/code';
   import { formatMergeSummary } from '$lib/sync/format-summary';
   import { renderQrSvg } from '$lib/sync/qr';
   import { connect, host, stop, syncState } from '$lib/sync/session.svelte';
 
   const DEFAULT_PUBLIC_ORIGIN = 'https://mize.place';
+  const ACCEPTED_QR_HOSTS = new Set([
+    'mize.place',
+    'www.mize.place',
+    'mize.app',
+    'www.mize.app',
+  ]);
 
   interface Props {
     active: boolean;
@@ -33,8 +46,10 @@
   const { active, initialCode, offline }: Props = $props();
 
   let peerCode = $state('');
+  let pendingExternalCode = $state('');
   let scanningQr = $state(false);
   let scanError = $state('');
+  let lastAppliedInitialCode: string | undefined;
 
   onDestroy(() => {
     stop();
@@ -43,12 +58,28 @@
   $effect(() => {
     if (!active || offline) {
       stop();
+      pendingExternalCode = '';
+      lastAppliedInitialCode = undefined;
       return;
     }
-    if (initialCode) {
-      peerCode = formatCode(initialCode);
-      void connect(initialCode, () => void loadCookbook());
-    } else if (syncState.phase === 'idle') {
+    if (initialCode && initialCode !== lastAppliedInitialCode) {
+      lastAppliedInitialCode = initialCode;
+      const normalized = normalizeCode(initialCode).slice(0, SYNC_CODE_LENGTH);
+      peerCode = formatCode(normalized);
+      pendingExternalCode = peerCode || initialCode;
+      scanError =
+        isValidSyncCode(normalized)
+          ? ''
+          : 'This sync link does not contain a valid 8-character sync code.';
+      // Never auto-connect on deep link: require an explicit user click on "Connect & Sync".
+      if (syncState.phase !== 'idle') {
+        stop();
+      }
+    } else if (
+      !initialCode &&
+      !pendingExternalCode &&
+      syncState.phase === 'idle'
+    ) {
       void host(() => void loadCookbook());
     }
   });
@@ -84,30 +115,40 @@
       isNativeBridgeAvailable(),
   );
 
+  const canSubmitCode = $derived(isValidSyncCode(peerCode));
+
   function extractScannedSyncCode(result: {
     code?: string;
     url?: string;
   }): string | null {
     if (result.code) {
       const normalized = normalizeCode(result.code);
-      if (normalized.length >= 4) return normalized;
+      if (isValidSyncCode(normalized)) return normalized;
     }
     if (result.url) {
       try {
         const parsed = new URL(result.url);
-        const fromPath = parseSyncDeepLink(parsed.pathname);
-        if (fromPath && normalizeCode(fromPath).length >= 4) {
-          return normalizeCode(fromPath);
+        if (
+          parsed.protocol === 'https:' &&
+          ACCEPTED_QR_HOSTS.has(parsed.hostname.toLowerCase())
+        ) {
+          const fromPath = parseSyncDeepLink(parsed.pathname);
+          if (fromPath) {
+            const normalized = normalizeCode(fromPath);
+            if (isValidSyncCode(normalized)) return normalized;
+          }
         }
         if (parsed.protocol === 'mize:' && parsed.hostname === 'sync') {
           const seg = parsed.pathname.split('/').filter(Boolean)[0];
-          if (seg && normalizeCode(seg).length >= 4) {
-            return normalizeCode(decodeURIComponent(seg));
+          const decoded = seg ? safeDecodeURIComponent(seg) : null;
+          if (decoded) {
+            const normalized = normalizeCode(decoded);
+            if (isValidSyncCode(normalized)) return normalized;
           }
         }
       } catch {
         const normalized = normalizeCode(result.url);
-        if (normalized.length >= 4) return normalized;
+        if (isValidSyncCode(normalized)) return normalized;
       }
     }
     return null;
@@ -122,11 +163,14 @@
       if (res.cancelled) return;
       const code = extractScannedSyncCode(res);
       if (!code) {
-        scanError = 'Could not read a Mize sync code from that QR code.';
+        scanError = 'Could not read a valid 8-character Mize sync code from that QR code.';
         return;
       }
-      peerCode = formatCode(code);
-      void connect(code, () => void loadCookbook());
+      // Never auto-connect after QR scan: prefill and require explicit user confirmation.
+      const formatted = formatCode(code);
+      peerCode = formatted;
+      pendingExternalCode = formatted;
+      stop();
     } catch (err) {
       if (getNativeErrorCode(err) === 'PERMISSION_DENIED') {
         scanError = 'Camera permission is required to scan a QR code.';
@@ -157,15 +201,69 @@
 
   function handleConnect(e: SubmitEvent): void {
     e.preventDefault();
-    if (normalizeCode(peerCode).length < 4) return;
+    if (!isValidSyncCode(peerCode)) return;
+    pendingExternalCode = '';
     scanError = '';
     void connect(peerCode, () => void loadCookbook());
+  }
+
+  function handleCancelExternalCode(): void {
+    pendingExternalCode = '';
+    peerCode = '';
+    scanError = '';
+    void host(() => void loadCookbook());
   }
 </script>
 
 <section class="sync-section" aria-live="polite" aria-label="Device sync">
   {#if offline}
     <p class="status">Offline</p>
+  {:else if pendingExternalCode && syncState.phase === 'idle'}
+    <div class="pair-box" role="region" aria-label="Confirm device sync">
+      <div class="confirm-banner" role="alert">
+        <Icon name="warning" size={18} />
+        <p>
+          Connecting to <strong class="tabular">{peerCode || pendingExternalCode}</strong>
+          will share your entire cookbook and merge changes from the other device into
+          yours. Only connect with a device you trust.
+        </p>
+      </div>
+
+      <form class="connect-form" onsubmit={handleConnect}>
+        <label class="sr-only" for="sync-code-input">Other device code</label>
+        <input
+          id="sync-code-input"
+          type="text"
+          class="field code-input"
+          placeholder="XXXX-XXXX"
+          maxlength="9"
+          autocomplete="off"
+          autocapitalize="characters"
+          spellcheck="false"
+          value={peerCode}
+          oninput={handleCodeInput}
+        />
+        <button
+          type="submit"
+          class="btn btn-primary"
+          disabled={!canSubmitCode}
+        >
+          Connect &amp; Sync
+        </button>
+      </form>
+
+      <button
+        type="button"
+        class="btn btn-sm cancel-confirm-btn"
+        onclick={handleCancelExternalCode}
+      >
+        Show my sync code instead
+      </button>
+
+      {#if scanError}
+        <p class="status-err" role="alert">{scanError}</p>
+      {/if}
+    </div>
   {:else if syncState.phase === 'waiting'}
     <div class="pair-box">
       <div class="code-display">
@@ -204,9 +302,9 @@
         <button
           type="submit"
           class="btn btn-primary"
-          disabled={normalizeCode(peerCode).length < 4}
+          disabled={!canSubmitCode}
         >
-          Connect
+          Connect &amp; Sync
         </button>
       </form>
 
@@ -243,7 +341,9 @@
     </div>
   {:else}
     <p class="status">
-      {#if syncState.phase === 'finding'}
+      {#if syncState.phase === 'idle'}
+        Starting sync…
+      {:else if syncState.phase === 'finding'}
         Looking for device…
       {:else if syncState.phase === 'connecting'}
         Connecting…
@@ -268,6 +368,33 @@
     gap: var(--space-3);
     inline-size: min(100%, 24rem);
     margin-inline: auto;
+  }
+
+  .confirm-banner {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--space-2);
+    padding: var(--space-3);
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius-md);
+    background: var(--surface-subtle);
+    color: var(--ink);
+    font-size: 0.88rem;
+    line-height: 1.45;
+  }
+
+  .confirm-banner p {
+    margin: 0;
+  }
+
+  .confirm-banner :global(.icon) {
+    flex-shrink: 0;
+    color: var(--accent);
+    margin-block-start: 0.1rem;
+  }
+
+  .cancel-confirm-btn {
+    justify-self: start;
   }
 
   .code-display {

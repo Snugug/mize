@@ -2,6 +2,7 @@
  * Defensive CookSessionRecord validation, LWW deduplication, and tombstoned-entity filtering
  * for `.recipebook` exports, P2P sync, and Google Drive sync.
  */
+import { clampFutureTimestamp, isValidTimestamp } from '$lib/recipe/history';
 import { isSafeId, VARIANT_KEY_SEP } from '$lib/recipe/variants';
 import type { CookSessionRecord, MealRecord, RecipeRecord } from '$lib/types';
 
@@ -88,8 +89,7 @@ export function sanitizeSession(value: unknown): CookSessionRecord | undefined {
   if (
     !isValidSessionKey(value.key) ||
     !isPositiveScale(value.scale) ||
-    typeof value.updatedAt !== 'number' ||
-    !Number.isFinite(value.updatedAt) ||
+    !isValidTimestamp(value.updatedAt) ||
     value.updatedAt <= 0
   ) {
     return undefined;
@@ -103,7 +103,7 @@ export function sanitizeSession(value: unknown): CookSessionRecord | undefined {
     checkedGroupIds: sanitizeStringList(value.checkedGroupIds),
     checkedShopKeys: sanitizeStringList(value.checkedShopKeys),
     ...(excluded.length > 0 ? { excludedOptionalGroupIds: excluded } : {}),
-    updatedAt: value.updatedAt,
+    updatedAt: clampFutureTimestamp(value.updatedAt),
   };
 }
 

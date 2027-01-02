@@ -3,7 +3,10 @@
  */
 import { SignallingClient, type DirectMessageEvent } from '@metered-ca/realtime';
 
-const KEY = 'pk_live_1ff7035630e4a4b14b0d2a37a859b7efb8bffca6';
+// Configure VITE_METERED_SIGNAL_KEY via CI/env vars and rotate the fallback key for production deployments.
+const FALLBACK_SIGNAL_KEY = 'pk_live_1ff7035630e4a4b14b0d2a37a859b7efb8bffca6';
+const KEY =
+  (import.meta.env.VITE_METERED_SIGNAL_KEY ?? '').trim() || FALLBACK_SIGNAL_KEY;
 
 export interface Note {
   here?: true;

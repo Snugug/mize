@@ -2,6 +2,7 @@
  * Bounded defensive sanitizer for synced/imported RecipeRevision[] history arrays.
  */
 import {
+  clampFutureTimestamp,
   isValidTimestamp,
   MAX_RECIPE_HISTORY,
   normalizeRevisionComment,
@@ -18,6 +19,8 @@ import {
   sanitizeEquipmentList,
   sanitizeYield,
 } from './validate-recipe-fields';
+
+const SAFE_IMAGE_HASH_RE = /^[a-z0-9_-]{8,128}$/i;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -57,8 +60,14 @@ function sanitizeSnapshot(
     groups,
   };
 
-  if (typeof value.imageHash === 'string' && value.imageHash.trim().length > 0) {
-    snapshot.imageHash = value.imageHash.trim();
+  if (typeof value.imageHash === 'string') {
+    const rawHash = value.imageHash.trim();
+    if (
+      SAFE_IMAGE_HASH_RE.test(rawHash) &&
+      !Object.hasOwn(Object.prototype, rawHash)
+    ) {
+      snapshot.imageHash = rawHash;
+    }
   }
 
   if (Array.isArray(value.variants)) {
@@ -86,6 +95,7 @@ export function sanitizeRecipeHistory(
 ): RecipeRevision[] | undefined {
   if (!Array.isArray(value)) return undefined;
 
+  const now = Date.now();
   // Lightweight candidate pre-filter + sort before deep snapshot sanitization (DoS bound)
   const candidatesById = new Map<
     string,
@@ -109,7 +119,7 @@ export function sanitizeRecipeHistory(
     if (!candidatesById.has(entry.id)) {
       candidatesById.set(entry.id, {
         id: entry.id,
-        savedAt: entry.savedAt,
+        savedAt: clampFutureTimestamp(entry.savedAt, now),
         raw: entry,
       });
     }

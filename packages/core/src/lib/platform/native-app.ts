@@ -10,6 +10,7 @@ import {
   navigate,
   router,
 } from '$lib/state/router.svelte';
+import { safeDecodeURIComponent } from '$lib/state/routes';
 import { isNativeBridgeAvailable } from './bridge';
 import { IS_NATIVE } from './features';
 import { nativeRpc, onNativeEvent } from './native-rpc';
@@ -23,6 +24,13 @@ const ACCEPTED_DEEP_LINK_HOSTS = new Set([
   'www.mize.place',
   'mize.app',
   'www.mize.app',
+]);
+
+const BLOCKED_ANCHOR_SCHEMES = new Set([
+  'javascript:',
+  'data:',
+  'file:',
+  'vbscript:',
 ]);
 
 export type ParsedDeepLink =
@@ -64,7 +72,9 @@ export function parseNativeDeepLink(rawUrl: string): ParsedDeepLink | null {
     return { kind: 'handoff' };
   }
   if (head === 'sync' && segments[1]) {
-    return { kind: 'sync', code: decodeURIComponent(segments[1]) };
+    const code = safeDecodeURIComponent(segments[1]);
+    if (!code) return null;
+    return { kind: 'sync', code };
   }
   if (head === 'meals') {
     return { kind: 'route', path: `/meals${search}` };
@@ -77,22 +87,28 @@ export function parseNativeDeepLink(rawUrl: string): ParsedDeepLink | null {
       return { kind: 'route', path: '/recipe/new' };
     }
     if (segments[1] && segments[2] === 'edit') {
+      const id = safeDecodeURIComponent(segments[1]);
+      if (!id) return null;
       return {
         kind: 'route',
-        path: `/recipe/${encodeURIComponent(decodeURIComponent(segments[1]))}/edit${search}`,
+        path: `/recipe/${encodeURIComponent(id)}/edit${search}`,
       };
     }
     if (segments[1]) {
+      const id = safeDecodeURIComponent(segments[1]);
+      if (!id) return null;
       return {
         kind: 'route',
-        path: `/recipe/${encodeURIComponent(decodeURIComponent(segments[1]))}${search}`,
+        path: `/recipe/${encodeURIComponent(id)}${search}`,
       };
     }
   }
   if (head === 'meal' && segments[1]) {
+    const id = safeDecodeURIComponent(segments[1]);
+    if (!id) return null;
     return {
       kind: 'route',
-      path: `/meal/${encodeURIComponent(decodeURIComponent(segments[1]))}${search}`,
+      path: `/meal/${encodeURIComponent(id)}${search}`,
     };
   }
   return null;
@@ -231,6 +247,20 @@ export function initNativeAppLifecycle(
     const target = event.target as Element | null;
     const anchor = target?.closest?.('a[href]') as HTMLAnchorElement | null;
     if (!anchor) return;
+    const rawHref = anchor.getAttribute('href')?.trim();
+    if (rawHref) {
+      let scheme = '';
+      try {
+        scheme = new URL(rawHref, window.location.href).protocol.toLowerCase();
+      } catch {
+        const match = /^([a-z][a-z0-9+.-]*:)/i.exec(rawHref);
+        scheme = match ? match[1].toLowerCase() : '';
+      }
+      if (BLOCKED_ANCHOR_SCHEMES.has(scheme)) {
+        event.preventDefault();
+        return;
+      }
+    }
     const externalUrl = resolveExternalTargetUrl(anchor);
     if (!externalUrl) return;
     event.preventDefault();

@@ -120,14 +120,14 @@
             {#if beforePhotoHash}
               <figure class="photo-fig">
                 <div class="photo-box box-del">
-                  {#if cookbook.imageUrls[beforePhotoHash]}
+                  {#if Object.hasOwn(cookbook.imageUrls, beforePhotoHash)}
                     <img
                       src={cookbook.imageUrls[beforePhotoHash]}
                       alt={diff.photoDiff.kind === 'removed'
                         ? 'Removed recipe version'
                         : 'Previous recipe version'}
                     />
-                  {:else if missingHashes[beforePhotoHash]}
+                  {:else if Object.hasOwn(missingHashes, beforePhotoHash)}
                     <span class="photo-missing">Photo unavailable</span>
                   {/if}
                 </div>
@@ -139,14 +139,14 @@
             {#if afterPhotoHash}
               <figure class="photo-fig">
                 <div class="photo-box box-add">
-                  {#if cookbook.imageUrls[afterPhotoHash]}
+                  {#if Object.hasOwn(cookbook.imageUrls, afterPhotoHash)}
                     <img
                       src={cookbook.imageUrls[afterPhotoHash]}
                       alt={diff.photoDiff.kind === 'added'
                         ? 'Added recipe version'
                         : 'Updated recipe version'}
                     />
-                  {:else if missingHashes[afterPhotoHash]}
+                  {:else if Object.hasOwn(missingHashes, afterPhotoHash)}
                     <span class="photo-missing">Photo unavailable</span>
                   {/if}
                 </div>

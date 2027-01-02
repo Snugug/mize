@@ -4,6 +4,8 @@
   import { FEATURE_SERVICE_WORKER, IS_NATIVE } from '$lib/platform/features';
   import {
     clearHandoffMessage,
+    confirmPendingHandoffArchive,
+    dismissPendingHandoffArchive,
     flushPendingNativeHandoffs,
     handoffState,
     initNativeHandoffs,
@@ -27,6 +29,7 @@
     reconnectGoogleDrive,
   } from '$lib/sync/gdrive-session.svelte';
   import AppNav from '$components/ui/AppNav.svelte';
+  import ConfirmDialog from '$components/ui/ConfirmDialog.svelte';
   import UpdatePrompt, {
     type ActionToastItem,
   } from '$components/ui/UpdatePrompt.svelte';
@@ -244,6 +247,34 @@
     }
   });
 
+  const archiveConfirmMessage = $derived.by(() => {
+    const pending = handoffState.pendingArchiveImport;
+    if (!pending) return '';
+    const { counts, filename } = pending;
+    const parts: string[] = [];
+    if (counts.recipes > 0) {
+      parts.push(`${counts.recipes} ${counts.recipes === 1 ? 'recipe' : 'recipes'}`);
+    }
+    if (counts.meals > 0) {
+      parts.push(`${counts.meals} ${counts.meals === 1 ? 'meal' : 'meals'}`);
+    }
+    if (counts.images > 0) {
+      parts.push(`${counts.images} ${counts.images === 1 ? 'photo' : 'photos'}`);
+    }
+    if (counts.hasGrocery) {
+      parts.push('grocery list');
+    }
+    if (counts.sessions > 0) {
+      parts.push(`${counts.sessions} ${counts.sessions === 1 ? 'session' : 'sessions'}`);
+    }
+    const deletions = counts.deletedRecipes + counts.deletedMeals;
+    if (deletions > 0) {
+      parts.push(`${deletions} ${deletions === 1 ? 'deletion' : 'deletions'}`);
+    }
+    const summary = parts.length > 0 ? parts.join(', ') : 'cookbook data';
+    return `Merge ${summary} from "${filename}" into your cookbook? Existing items with older timestamps may be updated or deleted.`;
+  });
+
   function handleDriveToastReconnect(): void {
     if (driveState.gisError) {
       void prepareGoogleSignIn();
@@ -304,6 +335,19 @@
     onClose={closeSync}
   />
 {/if}
+
+<ConfirmDialog
+  open={Boolean(handoffState.pendingArchiveImport)}
+  title="Import cookbook archive"
+  message={archiveConfirmMessage}
+  confirmLabel="Import & Merge"
+  danger={false}
+  busy={handoffState.busy}
+  onConfirm={async () => {
+    await confirmPendingHandoffArchive();
+  }}
+  onCancel={dismissPendingHandoffArchive}
+/>
 
 <style>
   .skip-link {

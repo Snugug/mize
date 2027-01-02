@@ -8,6 +8,7 @@ const CHUNK = 16384;
 const HIGH = 1048576;
 const END = 'end';
 const ACK = 'ack';
+export const MAX_RECEIVE_BYTES = 100 * 1024 * 1024;
 
 export class Disconnected extends Error {}
 export class Unverified extends Error {}
@@ -20,6 +21,8 @@ export interface Exchange {
   index: () => Promise<string>;
   archive: (peerIndex: string) => Promise<string>;
   absorb: (archive: string) => Promise<void>;
+  /** Optional lower cap on received binary bytes (clamped to MAX_RECEIVE_BYTES). */
+  maxReceiveBytes?: number;
 }
 
 interface Trust {
@@ -47,9 +50,22 @@ export async function stream(
   channel.send(END);
 }
 
+function toArrayBuffer(data: unknown): ArrayBuffer | null {
+  if (data instanceof ArrayBuffer) return data;
+  if (ArrayBuffer.isView(data)) {
+    return data.buffer.slice(
+      data.byteOffset,
+      data.byteOffset + data.byteLength,
+    ) as ArrayBuffer;
+  }
+  return null;
+}
+
 function gather(
   channel: RTCDataChannel,
   receive: (text: string, streamed: boolean) => void | Promise<void>,
+  canAcceptBinary: () => boolean,
+  onPreAuthBinary: () => void,
   cap: () => number,
   closed: () => void,
 ): void {
@@ -62,15 +78,34 @@ function gather(
   channel.addEventListener(
     'message',
     (e: MessageEvent) => {
-      if (e.data instanceof ArrayBuffer) {
-        held += e.data.byteLength;
+      const binary = toArrayBuffer(e.data);
+      if (binary !== null) {
+        if (!canAcceptBinary()) {
+          chunks = [];
+          held = 0;
+          refused.abort();
+          onPreAuthBinary();
+          channel.close();
+          return;
+        }
+        held += binary.byteLength;
         if (held <= cap()) {
-          chunks.push(e.data);
+          chunks.push(binary);
         } else {
+          chunks = [];
+          held = 0;
           refused.abort();
           channel.close();
         }
       } else if (e.data === END) {
+        if (!canAcceptBinary()) {
+          chunks = [];
+          held = 0;
+          refused.abort();
+          onPreAuthBinary();
+          channel.close();
+          return;
+        }
         const textPromise = new Blob(chunks).text();
         chunks = [];
         held = 0;
@@ -100,8 +135,19 @@ async function vouch(
       if (verified) return trust.message(text, streamed);
       if (verified === false) return;
       verified = !streamed && (await check(text));
-      if (verified) trust.open();
-      else trust.refused();
+      if (verified) {
+        trust.open();
+      } else {
+        trust.refused();
+        channel.close();
+      }
+    },
+    () => verified === true,
+    () => {
+      if (verified !== false) {
+        verified = false;
+        trust.refused();
+      }
     },
     cap,
     trust.closed,
@@ -116,8 +162,15 @@ export function exchange({
   index,
   archive,
   absorb,
+  maxReceiveBytes,
 }: Exchange): Promise<void> {
   channel.bufferedAmountLowThreshold = CHUNK * 16;
+  const receiveCap =
+    typeof maxReceiveBytes === 'number' &&
+    Number.isFinite(maxReceiveBytes) &&
+    maxReceiveBytes > 0
+      ? Math.min(maxReceiveBytes, MAX_RECEIVE_BYTES)
+      : MAX_RECEIVE_BYTES;
 
   return new Promise((resolve, reject) => {
     let indexed = false;
@@ -155,7 +208,7 @@ export function exchange({
       }
     };
 
-    const proven = vouch(channel, proof, check, () => Infinity, {
+    const proven = vouch(channel, proof, check, () => receiveCap, {
       open: () => announce().catch(reject),
       refused: () => reject(new Unverified()),
       message,

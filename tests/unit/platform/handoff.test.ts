@@ -56,6 +56,7 @@ vi.mock('$lib/db/client', () => ({
 
 import {
   _resetHandoffsForTests,
+  confirmPendingHandoffArchive,
   consumePendingHandoffRecipe,
   enqueueHandoffEnvelope,
   flushPendingNativeHandoffs,
@@ -395,6 +396,13 @@ describe('native share handoff pipeline (platform/handoff.ts)', () => {
       },
     });
 
+    // Must stage for user confirmation rather than silently merging
+    expect(mergedArchives).toHaveLength(0);
+    expect(handoffState.pendingArchiveImport).not.toBeNull();
+    expect(handoffState.pendingArchiveImport?.counts.recipes).toBe(2);
+
+    await confirmPendingHandoffArchive();
+    expect(handoffState.pendingArchiveImport).toBeNull();
     expect(mergedArchives).toHaveLength(1);
     expect(handoffState.notice).toMatch(/Imported cookbook:/i);
   });

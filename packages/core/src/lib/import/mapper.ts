@@ -55,20 +55,51 @@ export function normalizeEquipmentItems(rawItems: readonly string[]): string[] {
   return out;
 }
 
+const MAX_EXTRACTED_GROUPS = 50;
+const MAX_INGREDIENTS_PER_GROUP = 100;
+const MAX_STEPS_PER_GROUP = 100;
+const MAX_EQUIPMENT_ITEMS = 50;
+const MAX_NAME_CHARS = 300;
+const MAX_SOURCE_CHARS = 2048;
+const MAX_YIELD_CHARS = 120;
+const MAX_EQUIPMENT_ITEM_CHARS = 120;
+const MAX_GROUP_TITLE_CHARS = 200;
+const MAX_INGREDIENT_CHARS = 500;
+const MAX_STEP_CHARS = 2000;
+export const MAX_PHASE_MINUTES = 14_400;
+
+const ASCII_CONTROL_RE = new RegExp(
+  '[\\u0000-\\u0008\\u000B\\u000C\\u000E-\\u001F\\u007F]',
+  'g',
+);
+
+function cleanBoundedText(raw: string, maxLen: number): string {
+  return raw.replace(ASCII_CONTROL_RE, '').trim().slice(0, maxLen);
+}
+
 function isRecord(val: unknown): val is Record<string, unknown> {
   return typeof val === 'object' && val !== null && !Array.isArray(val);
 }
 
-function asStringArray(val: unknown): string[] {
+function asStringArray(
+  val: unknown,
+  maxItems: number,
+  maxItemChars: number,
+): string[] {
   if (!Array.isArray(val)) return [];
-  return val
-    .map((item) => (typeof item === 'string' ? item.trim() : ''))
-    .filter((item) => item.length > 0);
+  const out: string[] = [];
+  for (const item of val) {
+    if (out.length >= maxItems) break;
+    if (typeof item !== 'string') continue;
+    const cleaned = cleanBoundedText(item, maxItemChars);
+    if (cleaned.length > 0) out.push(cleaned);
+  }
+  return out;
 }
 
 function asNonNegativeMinutes(val: unknown): number {
   if (typeof val !== 'number' || !Number.isFinite(val) || val <= 0) return 0;
-  return Math.round(val);
+  return Math.min(MAX_PHASE_MINUTES, Math.round(val));
 }
 
 /**
@@ -85,10 +116,22 @@ export function parseStructuredRecipe(rawJson: string): ExtractedRecipe | null {
 
   const groups: ExtractedGroup[] = [];
   for (const g of parsed.groups) {
+    if (groups.length >= MAX_EXTRACTED_GROUPS) break;
     if (!isRecord(g)) continue;
-    const title = typeof g.title === 'string' ? g.title.trim() : '';
-    const ingredients = asStringArray(g.ingredients);
-    const procedureLines = asStringArray(g.procedureLines);
+    const title =
+      typeof g.title === 'string'
+        ? cleanBoundedText(g.title, MAX_GROUP_TITLE_CHARS)
+        : '';
+    const ingredients = asStringArray(
+      g.ingredients,
+      MAX_INGREDIENTS_PER_GROUP,
+      MAX_INGREDIENT_CHARS,
+    );
+    const procedureLines = asStringArray(
+      g.procedureLines,
+      MAX_STEPS_PER_GROUP,
+      MAX_STEP_CHARS,
+    );
     if (ingredients.length === 0 && procedureLines.length === 0) continue;
     groups.push({
       title,
@@ -117,12 +160,24 @@ export function parseStructuredRecipe(rawJson: string): ExtractedRecipe | null {
       : undefined;
 
   return {
-    name: typeof parsed.name === 'string' ? parsed.name.trim() : '',
-    source: typeof parsed.source === 'string' ? parsed.source.trim() : '',
+    name:
+      typeof parsed.name === 'string'
+        ? cleanBoundedText(parsed.name, MAX_NAME_CHARS)
+        : '',
+    source:
+      typeof parsed.source === 'string'
+        ? cleanBoundedText(parsed.source, MAX_SOURCE_CHARS)
+        : '',
     yieldText:
-      typeof parsed.yieldText === 'string' ? parsed.yieldText.trim() : '',
+      typeof parsed.yieldText === 'string'
+        ? cleanBoundedText(parsed.yieldText, MAX_YIELD_CHARS)
+        : '',
     difficulty,
-    equipment: asStringArray(parsed.equipment),
+    equipment: asStringArray(
+      parsed.equipment,
+      MAX_EQUIPMENT_ITEMS,
+      MAX_EQUIPMENT_ITEM_CHARS,
+    ),
     ...(dishPhotoIndex !== undefined ? { dishPhotoIndex } : {}),
     groups,
   };
@@ -134,7 +189,7 @@ export function parseStructuredRecipe(rawJson: string): ExtractedRecipe | null {
  */
 export function normalizeYieldInput(raw?: string): string {
   if (!raw) return '4 servings';
-  let cleaned = raw.trim();
+  let cleaned = cleanBoundedText(raw, MAX_YIELD_CHARS);
   while (LEADING_YIELD_PREFIX_RE.test(cleaned)) {
     cleaned = cleaned.replace(LEADING_YIELD_PREFIX_RE, '').trim();
   }
@@ -168,9 +223,9 @@ export function reconcileGroupTimes(
 ): GroupTimes {
   const prose = parseProcedureTimes(procedure);
   const estimate: Record<'active' | 'inactive' | 'rest', number> = {
-    active: extracted.activeMinutes,
-    inactive: extracted.inactiveMinutes,
-    rest: extracted.restMinutes,
+    active: asNonNegativeMinutes(extracted.activeMinutes),
+    inactive: asNonNegativeMinutes(extracted.inactiveMinutes),
+    rest: asNonNegativeMinutes(extracted.restMinutes),
   };
 
   const times: GroupTimes = {};
@@ -214,29 +269,46 @@ export function mapExtractedToEditorInput(
   extracted: ExtractedRecipe,
   fallbackSource = '',
 ): ImportedRecipeFields {
-  const name = extracted.name || 'Untitled Recipe';
-  const trimmedFallback = fallbackSource.trim();
+  const name =
+    cleanBoundedText(extracted.name || '', MAX_NAME_CHARS) || 'Untitled Recipe';
+  const trimmedFallback = cleanBoundedText(fallbackSource, MAX_SOURCE_CHARS);
+  const cleanedExtractedSource = cleanBoundedText(
+    extracted.source || '',
+    MAX_SOURCE_CHARS,
+  );
+  // Pin canonical fetched/scraped URL so prompt-injected LLM output can never spoof source links.
   const source = isHttpUrl(trimmedFallback)
-    ? isHttpUrl(extracted.source)
-      ? extracted.source
-      : trimmedFallback
-    : extracted.source || trimmedFallback;
+    ? trimmedFallback
+    : cleanedExtractedSource || trimmedFallback;
   const yieldInput = normalizeYieldInput(extracted.yieldText);
-  const difficulty: Difficulty = extracted.difficulty;
+  const difficulty: Difficulty = VALID_DIFFICULTIES.has(extracted.difficulty)
+    ? extracted.difficulty
+    : 'medium';
 
-  const uniqueEquip = normalizeEquipmentItems(extracted.equipment);
+  const uniqueEquip = normalizeEquipmentItems(
+    extracted.equipment
+      .slice(0, MAX_EQUIPMENT_ITEMS)
+      .map((item) => cleanBoundedText(item, MAX_EQUIPMENT_ITEM_CHARS)),
+  );
 
   const groups: RecipeGroup[] = [];
-  for (const g of extracted.groups) {
+  for (const g of extracted.groups.slice(0, MAX_EXTRACTED_GROUPS)) {
+    const title = cleanBoundedText(g.title || '', MAX_GROUP_TITLE_CHARS);
     const ingredients = g.ingredients
-      .map((line) => parseIngredientLine(line))
+      .slice(0, MAX_INGREDIENTS_PER_GROUP)
+      .map((line) => parseIngredientLine(cleanBoundedText(line, MAX_INGREDIENT_CHARS)))
       .filter((item) => item.raw.length > 0 && item.name.length > 0);
-    const procedure = g.procedureLines.join('\n').trim();
+    const procedure = g.procedureLines
+      .slice(0, MAX_STEPS_PER_GROUP)
+      .map((line) => cleanBoundedText(line, MAX_STEP_CHARS))
+      .filter(Boolean)
+      .join('\n')
+      .trim();
     if (ingredients.length === 0 && !procedure) continue;
 
     groups.push({
       id: crypto.randomUUID(),
-      ...(g.title ? { title: g.title } : {}),
+      ...(title ? { title } : {}),
       ingredients,
       procedure,
       times: reconcileGroupTimes(procedure, g),

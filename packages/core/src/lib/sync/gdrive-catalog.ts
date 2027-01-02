@@ -94,7 +94,21 @@ export function serializeDriveCatalog(input: {
   return JSON.stringify(payload);
 }
 
+export const MAX_DRIVE_CATALOG_BYTES = 25 * 1024 * 1024;
+const catalogEncoder = new TextEncoder();
+
 export function parseDriveCatalog(text: string): DriveCatalogPayload {
+  if (
+    typeof text !== 'string' ||
+    text.length > MAX_DRIVE_CATALOG_BYTES ||
+    (text.length > MAX_DRIVE_CATALOG_BYTES / 3 &&
+      catalogEncoder.encode(text).byteLength > MAX_DRIVE_CATALOG_BYTES)
+  ) {
+    throw new CorruptCatalogError(
+      'Remote cookbook.json exceeds maximum allowed size',
+    );
+  }
+
   let parsed: unknown;
   try {
     parsed = JSON.parse(text);

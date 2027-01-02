@@ -16,6 +16,7 @@ export {
 export const MAX_RECIPE_HISTORY = 50;
 export const MAX_REVISION_COMMENT_LENGTH = 500;
 export const MAX_VALID_TIMESTAMP = 8_640_000_000_000_000;
+export const MAX_FUTURE_CLOCK_SKEW_MS = 7 * 24 * 60 * 60 * 1000;
 
 export function isValidTimestamp(value: unknown): value is number {
   return (
@@ -23,6 +24,14 @@ export function isValidTimestamp(value: unknown): value is number {
     Number.isFinite(value) &&
     Math.abs(value) <= MAX_VALID_TIMESTAMP
   );
+}
+
+/**
+ * Clamps unreasonably far-future timestamps (> now + 7 days) back to `now`
+ * to prevent LWW tombstone/record pinning from malicious sync peers.
+ */
+export function clampFutureTimestamp(ts: number, now: number = Date.now()): number {
+  return ts > now + MAX_FUTURE_CLOCK_SKEW_MS ? now : ts;
 }
 
 function clonePlain<T>(value: T): T {

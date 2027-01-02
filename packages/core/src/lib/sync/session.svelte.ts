@@ -13,7 +13,7 @@ import {
   packArchive,
   readArchive,
 } from './archive';
-import { generateCode, normalizeCode } from './code';
+import { generateCode, isValidSyncCode, normalizeCode } from './code';
 import { WAIT, attend, channel, offer, open, prepare } from './connection';
 import {
   DISCONNECTED,
@@ -219,7 +219,7 @@ export async function connect(
   onSynced?: () => void,
 ): Promise<void> {
   const code = normalizeCode(rawCode);
-  if (code.length < 4) return fail(SILENT);
+  if (!isValidSyncCode(code)) return fail(SILENT);
 
   stop();
   const session = generation;

@@ -71,7 +71,7 @@ describe('native-rpc transport, timeouts, errors, and events', () => {
     expect(res).toEqual(['recipe-1']);
     expect(posted).toHaveLength(1);
     expect(JSON.parse(posted[0])).toEqual({
-      id: 'mize-1',
+      id: expect.stringMatching(/^mize-[0-9a-f-]{36}$/i),
       method: 'db.allDraftKeys',
       params: {},
     });
@@ -94,7 +94,7 @@ describe('native-rpc transport, timeouts, errors, and events', () => {
     const res = await nativeRpc('wakelock.set', { enabled: true });
     expect(res).toEqual({ active: true });
     expect(JSON.parse(posted[0])).toEqual({
-      id: 'mize-1',
+      id: expect.stringMatching(/^mize-[0-9a-f-]{36}$/i),
       method: 'wakelock.set',
       params: { enabled: true },
     });

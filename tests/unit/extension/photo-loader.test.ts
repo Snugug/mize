@@ -73,7 +73,7 @@ describe('PhotoLoader', () => {
     loader.dispose();
   });
 
-  it('exposes candidate displayUrl immediately and caches compressed photos across flips', async () => {
+  it('keeps displayUrl null until verified blob fetch completes and caches compressed photos across flips', async () => {
     const fetcher = vi.fn(async (url: string) =>
       makeImage(url.includes('1') ? 'hash-1' : 'hash-2'),
     );
@@ -83,7 +83,7 @@ describe('PhotoLoader', () => {
       'https://example.com/1.jpg',
       'https://example.com/2.jpg',
     ]);
-    expect(loader.displayUrl).toBe('https://example.com/1.jpg');
+    expect(loader.displayUrl).toBeNull();
     expect((await loader.ensureReady())?.hash).toBe('hash-1');
     expect(loader.displayUrl).toMatch(/^blob:test-/);
 

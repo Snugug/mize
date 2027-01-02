@@ -2,7 +2,7 @@
  * Defensive sanitizer for synced/imported RecipeRecord payloads, including
  * optional steps, embedded step-level recipe variants, and revision history.
  */
-import { isValidTimestamp } from '$lib/recipe/history';
+import { clampFutureTimestamp, isValidTimestamp } from '$lib/recipe/history';
 import { isSafeId } from '$lib/recipe/variants';
 import type {
   IngredientItem,
@@ -150,6 +150,11 @@ export function sanitizeVariant(value: unknown): RecipeVariant | undefined {
   };
 }
 
+function sanitizeRating(value: unknown): number {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return 0;
+  return Math.min(5, Math.max(0, Math.round(value)));
+}
+
 export function sanitizeRecipe(value: unknown): RecipeRecord | undefined {
   if (!isRecord(value)) return undefined;
   const cleanYield = sanitizeYield(value.yield);
@@ -165,44 +170,7 @@ export function sanitizeRecipe(value: unknown): RecipeRecord | undefined {
     return undefined;
   }
 
-  const copy = { ...(value as unknown as RecipeRecord) };
-  copy.source = typeof value.source === 'string' ? value.source : '';
-  copy.yield = cleanYield;
-  copy.difficulty = sanitizeDifficulty(value.difficulty);
-  copy.equipment = sanitizeEquipmentList(value.equipment);
-
-  if ('imageHash' in copy) {
-    const rawHash = typeof value.imageHash === 'string' ? value.imageHash.trim() : '';
-    if (
-      SAFE_IMAGE_HASH_RE.test(rawHash) &&
-      !Object.hasOwn(Object.prototype, rawHash)
-    ) {
-      copy.imageHash = rawHash;
-    } else {
-      delete copy.imageHash;
-    }
-  }
-
-  if ('editedAt' in copy) {
-    if (
-      typeof value.editedAt === 'number' &&
-      Number.isFinite(value.editedAt) &&
-      value.editedAt > 0
-    ) {
-      copy.editedAt = value.editedAt;
-    } else {
-      delete copy.editedAt;
-    }
-  }
-
-  if ('deletedAt' in copy) {
-    if (isValidTimestamp(value.deletedAt)) {
-      copy.deletedAt = value.deletedAt;
-    } else {
-      delete copy.deletedAt;
-    }
-  }
-
+  const now = Date.now();
   const seenGroups = new Set<string>();
   const groups: RecipeGroup[] = [];
   for (const rawGroup of value.groups) {
@@ -211,7 +179,41 @@ export function sanitizeRecipe(value: unknown): RecipeRecord | undefined {
     seenGroups.add(clean.id);
     groups.push(clean);
   }
-  copy.groups = groups;
+
+  const out: RecipeRecord = {
+    id: value.id,
+    updatedAt: clampFutureTimestamp(value.updatedAt, now),
+    name: value.name,
+    source: typeof value.source === 'string' ? value.source : '',
+    yield: cleanYield,
+    difficulty: sanitizeDifficulty(value.difficulty),
+    equipment: sanitizeEquipmentList(value.equipment),
+    rating: sanitizeRating(value.rating),
+    favorite: value.favorite === true,
+    groups,
+  };
+
+  if (typeof value.imageHash === 'string') {
+    const rawHash = value.imageHash.trim();
+    if (
+      SAFE_IMAGE_HASH_RE.test(rawHash) &&
+      !Object.hasOwn(Object.prototype, rawHash)
+    ) {
+      out.imageHash = rawHash;
+    }
+  }
+
+  if (
+    typeof value.editedAt === 'number' &&
+    isValidTimestamp(value.editedAt) &&
+    value.editedAt > 0
+  ) {
+    out.editedAt = clampFutureTimestamp(value.editedAt, now);
+  }
+
+  if (isValidTimestamp(value.deletedAt)) {
+    out.deletedAt = clampFutureTimestamp(value.deletedAt, now);
+  }
 
   if (Array.isArray(value.variants)) {
     const seenVariants = new Set<string>();
@@ -223,27 +225,19 @@ export function sanitizeRecipe(value: unknown): RecipeRecord | undefined {
       variants.push(cleanVar);
     }
     if (variants.length > 0) {
-      copy.variants = variants;
-    } else {
-      delete copy.variants;
+      out.variants = variants;
     }
-  } else if ('variants' in copy) {
-    delete copy.variants;
   }
 
-  if (copy.deletedAt !== undefined) {
-    delete copy.history;
-  } else {
+  if (out.deletedAt === undefined) {
     const cleanHistory = sanitizeRecipeHistory(value.history, {
       sanitizeGroup,
       sanitizeVariant,
     });
     if (cleanHistory) {
-      copy.history = cleanHistory;
-    } else {
-      delete copy.history;
+      out.history = cleanHistory;
     }
   }
 
-  return copy;
+  return out;
 }

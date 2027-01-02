@@ -2,14 +2,17 @@
  * Defensive schema validators and sanitizers for synced/imported `.recipebook` records.
  */
 import { parseIngredientLine } from '$lib/nlp/ingredients';
+import { clampFutureTimestamp, isValidTimestamp } from '$lib/recipe/history';
 import { isSafeId, recipeEntryKey } from '$lib/recipe/variants';
 import type {
   GroceryListRecord,
   GroceryRecipeEntry,
   IngredientItem,
   ManualGroceryItem,
+  MealPlanConfig,
   MealRecipeEntry,
   MealRecord,
+  MealStepOverride,
   RecipeRecord,
   SerializedImageRecord,
 } from '$lib/types';
@@ -23,6 +26,7 @@ export {
 } from './validate-session';
 
 const MAX_SCALE = 20;
+const MAX_IMAGE_DIMENSION = 32768;
 const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -82,6 +86,63 @@ function sanitizeSafeIdList(value: unknown): string[] {
   return out;
 }
 
+function sanitizeMealPlan(value: unknown): MealPlanConfig | undefined {
+  if (!isRecord(value)) return undefined;
+  const plan: MealPlanConfig = {};
+
+  if (value.strategy === 'auto' || value.strategy === 'conservative') {
+    plan.strategy = value.strategy;
+  }
+
+  if (isRecord(value.overrides)) {
+    const cleanOverrides: Record<string, MealStepOverride> = {};
+    for (const [key, rawOv] of Object.entries(value.overrides)) {
+      if (
+        !key ||
+        key.length > 160 ||
+        Object.hasOwn(Object.prototype, key) ||
+        !isRecord(rawOv)
+      ) {
+        continue;
+      }
+      const ov: MealStepOverride = {};
+      if (
+        typeof rawOv.dayOffset === 'number' &&
+        Number.isFinite(rawOv.dayOffset)
+      ) {
+        ov.dayOffset = Math.round(rawOv.dayOffset);
+      }
+      if (
+        typeof rawOv.minutesBeforeServe === 'number' &&
+        Number.isFinite(rawOv.minutesBeforeServe)
+      ) {
+        ov.minutesBeforeServe = Math.round(rawOv.minutesBeforeServe);
+      }
+      if (typeof rawOv.order === 'number' && Number.isFinite(rawOv.order)) {
+        ov.order = Math.round(rawOv.order);
+      }
+      if (typeof rawOv.dismissed === 'boolean') {
+        ov.dismissed = rawOv.dismissed;
+      }
+      if (Object.keys(ov).length > 0) {
+        cleanOverrides[key] = ov;
+      }
+    }
+    if (Object.keys(cleanOverrides).length > 0) {
+      plan.overrides = cleanOverrides;
+    }
+  }
+
+  if (Array.isArray(value.checkedSyntheticIds)) {
+    const checked = sanitizeStringList(value.checkedSyntheticIds);
+    if (checked.length > 0) {
+      plan.checkedSyntheticIds = checked;
+    }
+  }
+
+  return Object.keys(plan).length > 0 ? plan : undefined;
+}
+
 export function isValidRecipe(value: unknown): value is RecipeRecord {
   if (!isRecord(value)) return false;
   return (
@@ -102,8 +163,7 @@ export function sanitizeMeal(value: unknown): MealRecord | undefined {
   if (
     typeof value.id !== 'string' ||
     !UUID_RE.test(value.id) ||
-    typeof value.updatedAt !== 'number' ||
-    !Number.isFinite(value.updatedAt) ||
+    !isValidTimestamp(value.updatedAt) ||
     typeof value.name !== 'string' ||
     !Array.isArray(value.items) ||
     !Array.isArray(value.checkedShopKeys)
@@ -111,23 +171,7 @@ export function sanitizeMeal(value: unknown): MealRecord | undefined {
     return undefined;
   }
 
-  const copy = { ...(value as unknown as MealRecord) };
-  if ('deletedAt' in copy) {
-    if (typeof value.deletedAt === 'number' && Number.isFinite(value.deletedAt)) {
-      copy.deletedAt = value.deletedAt;
-    } else {
-      delete copy.deletedAt;
-    }
-  }
-  copy.checkedShopKeys = sanitizeStringList(value.checkedShopKeys);
-
-  if (
-    'includeInGroceryList' in copy &&
-    typeof copy.includeInGroceryList !== 'boolean'
-  ) {
-    delete copy.includeInGroceryList;
-  }
-
+  const now = Date.now();
   const dedupedItems = new Map<string, MealRecipeEntry>();
   for (const rawItem of value.items) {
     if (!isRecord(rawItem)) continue;
@@ -135,8 +179,7 @@ export function sanitizeMeal(value: unknown): MealRecord | undefined {
       typeof rawItem.recipeId !== 'string' ||
       !UUID_RE.test(rawItem.recipeId) ||
       !isPositiveScale(rawItem.scale) ||
-      typeof rawItem.addedAt !== 'number' ||
-      !Number.isFinite(rawItem.addedAt)
+      !isValidTimestamp(rawItem.addedAt)
     ) {
       continue;
     }
@@ -152,7 +195,7 @@ export function sanitizeMeal(value: unknown): MealRecord | undefined {
       recipeId: rawItem.recipeId,
       ...(variantId ? { variantId } : {}),
       scale: rawItem.scale,
-      addedAt: rawItem.addedAt,
+      addedAt: clampFutureTimestamp(rawItem.addedAt, now),
     };
     if (Array.isArray(rawItem.checkedShopKeys)) {
       entry.checkedShopKeys = sanitizeStringList(rawItem.checkedShopKeys);
@@ -166,8 +209,41 @@ export function sanitizeMeal(value: unknown): MealRecord | undefined {
       dedupedItems.set(entryKey, entry);
     }
   }
-  copy.items = [...dedupedItems.values()];
-  return copy;
+
+  const out: MealRecord = {
+    id: value.id,
+    updatedAt: clampFutureTimestamp(value.updatedAt, now),
+    name: value.name,
+    items: [...dedupedItems.values()],
+    checkedShopKeys: sanitizeStringList(value.checkedShopKeys),
+  };
+
+  if (isValidTimestamp(value.deletedAt)) {
+    out.deletedAt = clampFutureTimestamp(value.deletedAt, now);
+  }
+  if (
+    typeof value.serveDate === 'string' &&
+    value.serveDate.length > 0 &&
+    value.serveDate.length <= 32
+  ) {
+    out.serveDate = value.serveDate;
+  }
+  if (
+    typeof value.serveTime === 'string' &&
+    value.serveTime.length > 0 &&
+    value.serveTime.length <= 32
+  ) {
+    out.serveTime = value.serveTime;
+  }
+  if (typeof value.includeInGroceryList === 'boolean') {
+    out.includeInGroceryList = value.includeInGroceryList;
+  }
+  const cleanPlan = sanitizeMealPlan(value.plan);
+  if (cleanPlan) {
+    out.plan = cleanPlan;
+  }
+
+  return out;
 }
 
 export function sanitizeGroceryList(
@@ -176,8 +252,7 @@ export function sanitizeGroceryList(
   if (!isRecord(value)) return undefined;
   if (
     value.id !== 'global' ||
-    typeof value.updatedAt !== 'number' ||
-    !Number.isFinite(value.updatedAt) ||
+    !isValidTimestamp(value.updatedAt) ||
     value.updatedAt <= 0 ||
     !Array.isArray(value.recipes) ||
     !Array.isArray(value.manualItems)
@@ -185,6 +260,7 @@ export function sanitizeGroceryList(
     return undefined;
   }
 
+  const now = Date.now();
   const dedupedRecipes = new Map<string, GroceryRecipeEntry>();
   for (const raw of value.recipes) {
     if (!isRecord(raw)) continue;
@@ -192,8 +268,7 @@ export function sanitizeGroceryList(
       typeof raw.recipeId !== 'string' ||
       !UUID_RE.test(raw.recipeId) ||
       !isPositiveScale(raw.scale) ||
-      typeof raw.addedAt !== 'number' ||
-      !Number.isFinite(raw.addedAt)
+      !isValidTimestamp(raw.addedAt)
     ) {
       continue;
     }
@@ -209,7 +284,7 @@ export function sanitizeGroceryList(
       recipeId: raw.recipeId,
       ...(variantId ? { variantId } : {}),
       scale: raw.scale,
-      addedAt: raw.addedAt,
+      addedAt: clampFutureTimestamp(raw.addedAt, now),
       checkedShopKeys: sanitizeStringList(raw.checkedShopKeys),
       ...(excludedOptionalGroupIds.length > 0
         ? { excludedOptionalGroupIds }
@@ -231,8 +306,7 @@ export function sanitizeGroceryList(
       raw.id.length === 0 ||
       text.length === 0 ||
       typeof raw.checked !== 'boolean' ||
-      typeof raw.addedAt !== 'number' ||
-      !Number.isFinite(raw.addedAt)
+      !isValidTimestamp(raw.addedAt)
     ) {
       continue;
     }
@@ -240,7 +314,7 @@ export function sanitizeGroceryList(
       id: raw.id,
       text,
       checked: raw.checked,
-      addedAt: raw.addedAt,
+      addedAt: clampFutureTimestamp(raw.addedAt, now),
     });
   }
 
@@ -263,7 +337,7 @@ export function sanitizeGroceryList(
 
   return {
     id: 'global',
-    updatedAt: value.updatedAt,
+    updatedAt: clampFutureTimestamp(value.updatedAt, now),
     recipes: [...dedupedRecipes.values()],
     ...(extraIngredients.length > 0 ? { extraIngredients } : {}),
     ...(extraCheckedShopKeys.length > 0 ? { extraCheckedShopKeys } : {}),
@@ -278,9 +352,16 @@ export function isValidSerializedImage(
   return (
     typeof value.hash === 'string' &&
     SAFE_IMAGE_HASH_RE.test(value.hash) &&
+    !Object.hasOwn(Object.prototype, value.hash) &&
     typeof value.base64 === 'string' &&
     isAllowedImageMimeType(value.mimeType) &&
     typeof value.width === 'number' &&
-    typeof value.height === 'number'
+    Number.isFinite(value.width) &&
+    value.width > 0 &&
+    value.width <= MAX_IMAGE_DIMENSION &&
+    typeof value.height === 'number' &&
+    Number.isFinite(value.height) &&
+    value.height > 0 &&
+    value.height <= MAX_IMAGE_DIMENSION
   );
 }

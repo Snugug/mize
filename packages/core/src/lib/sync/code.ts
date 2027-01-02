@@ -3,10 +3,12 @@
  */
 
 const ALPHABET = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
+export const SYNC_CODE_LENGTH = 8;
+const CROCKFORD_CODE_RE = /^[0-9A-HJKMNP-TV-Z]{8}$/;
 
 export function generateCode(): string {
   return Array.from(
-    crypto.getRandomValues(new Uint8Array(8)),
+    crypto.getRandomValues(new Uint8Array(SYNC_CODE_LENGTH)),
     (byte) => ALPHABET[byte % ALPHABET.length],
   ).join('');
 }
@@ -17,6 +19,13 @@ export function normalizeCode(code: string): string {
     .replace(/[IL]/g, '1')
     .replace(/O/g, '0')
     .replace(/[^0-9A-Z]/g, '');
+}
+
+export function isValidSyncCode(code: string): boolean {
+  const normalized = normalizeCode(code);
+  return (
+    normalized.length === SYNC_CODE_LENGTH && CROCKFORD_CODE_RE.test(normalized)
+  );
 }
 
 export function formatCode(code: string): string {
