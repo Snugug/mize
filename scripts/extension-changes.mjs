@@ -5,8 +5,11 @@
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { assertValidCwsVersion } from './extension-version.mjs';
 
 const ZERO_SHA = '0000000000000000000000000000000000000000';
+const GIT_SHA_RE = /^[0-9a-f]{40}$/i;
 
 const EXACT_PATHS = new Set([
   'scripts/generate-ext-icons.mjs',
@@ -14,6 +17,9 @@ const EXACT_PATHS = new Set([
   'apps/extension/vite.extension.config.ts',
   'apps/extension/vite.content.config.ts',
   'apps/extension/tsconfig.extension.json',
+  'packages/core/package.json',
+  'packages/core/src/index.ts',
+  'svelte.config.js',
   'pnpm-workspace.yaml',
   'package.json',
   'pnpm-lock.yaml',
@@ -36,7 +42,13 @@ export function isExtensionPath(filePath) {
   return false;
 }
 
+function isSafeGitRef(ref, allowHead = false) {
+  if (allowHead && ref === 'HEAD') return true;
+  return GIT_SHA_RE.test(ref);
+}
+
 function commitExists(ref, cwd) {
+  if (!isSafeGitRef(ref, true)) return false;
   try {
     execFileSync('git', ['cat-file', '-e', `${ref}^{commit}`], {
       cwd,
@@ -56,15 +68,22 @@ export function detectExtensionChanges(options = {}) {
   if (!before || before === ZERO_SHA) {
     return { changed: true, matchedFiles: [], reason: 'unbounded-range' };
   }
+  if (!isSafeGitRef(before, false) || !isSafeGitRef(sha, true)) {
+    return { changed: true, matchedFiles: [], reason: 'invalid-ref' };
+  }
   if (!commitExists(before, cwd) || !commitExists(sha, cwd)) {
     return { changed: true, matchedFiles: [], reason: 'missing-commit' };
   }
 
-  const raw = execFileSync('git', ['diff', '--name-only', before, sha], {
-    cwd,
-    encoding: 'utf8',
-    stdio: ['ignore', 'pipe', 'ignore'],
-  });
+  const raw = execFileSync(
+    'git',
+    ['-c', 'core.quotepath=false', 'diff', '--name-only', before, sha, '--'],
+    {
+      cwd,
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'ignore'],
+    },
+  );
   const changedFiles = raw
     .split('\n')
     .map((line) => line.trim())
@@ -87,7 +106,7 @@ export async function writeExtensionMetadata(options = {}) {
   const sha = (options.sha ?? process.env.GIT_SHA ?? '').trim();
 
   const manifest = JSON.parse(await fs.readFile(manifestPath, 'utf8'));
-  const version = manifest.version;
+  const version = assertValidCwsVersion(manifest.version);
   const zip = `dist-extension-v${version}.zip`;
 
   const changeInfo =
@@ -108,7 +127,10 @@ export async function writeExtensionMetadata(options = {}) {
   return metadata;
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (
+  process.argv[1] &&
+  import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href
+) {
   const meta = await writeExtensionMetadata();
   console.log(
     `Extension metadata: v${meta.version} (${meta.zip}), changed=${meta.changed} (${meta.reason})`,

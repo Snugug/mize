@@ -17,8 +17,20 @@ async function appendStepSummary(lines) {
   await fs.appendFile(summaryPath, `${lines.join('\n')}\n`, 'utf8');
 }
 
+function sanitizeSummaryMessage(message) {
+  const clean = String(message ?? '')
+    .replace(/[\r\n]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return clean.length > 240 ? `${clean.slice(0, 240)}...` : clean;
+}
+
 async function fail(message) {
-  await appendStepSummary(['### Chrome Web Store Deploy Failed', '', message]);
+  await appendStepSummary([
+    '### Chrome Web Store Deploy Failed',
+    '',
+    sanitizeSummaryMessage(message),
+  ]);
   throw new Error(message);
 }
 

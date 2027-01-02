@@ -21,8 +21,19 @@ on:
           - all
           - firebase
           - chrome-web-store
+          - google-play
+          - app-store
+      android_track:
+        description: 'Google Play release track'
+        type: choice
+        default: internal
+        options:
+          - internal
+          - alpha
+          - beta
+          - production
       upload_only:
-        description: 'Chrome Web Store: upload draft without submitting for review'
+        description: 'Upload draft/build without submitting for store review or rollout'
         type: boolean
         default: false
       publish_type:
@@ -33,7 +44,7 @@ on:
           - DEFAULT_PUBLISH
           - STAGED_PUBLISH
       force:
-        description: 'Chrome Web Store: skip remote version check and attempt upload anyway'
+        description: 'Skip remote version / change-detection checks and attempt upload anyway'
         type: boolean
         default: false
 
@@ -49,7 +60,10 @@ jobs:
   resolve:
     name: Resolve CI Build
     if: >-
-      github.event_name == 'workflow_dispatch' ||
+      (
+        github.event_name == 'workflow_dispatch' &&
+        github.ref == 'refs/heads/main'
+      ) ||
       (
         github.event.workflow_run.conclusion == 'success' &&
         github.event.workflow_run.event == 'push' &&
@@ -57,13 +71,22 @@ jobs:
         github.event.workflow_run.head_repository.full_name == github.repository
       )
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     outputs:
       run_id: ${{ steps.ci.outputs.run_id }}
       head_sha: ${{ steps.ci.outputs.head_sha }}
       deploy_firebase: ${{ steps.ci.outputs.deploy_firebase }}
-      deploy_cws: ${{ steps.cws.outputs.deploy_cws }}
-      ext_version: ${{ steps.cws.outputs.version }}
-      ext_zip: ${{ steps.cws.outputs.zip }}
+      deploy_cws: ${{ steps.gates.outputs.deploy_cws }}
+      ext_version: ${{ steps.gates.outputs.ext_version }}
+      ext_zip: ${{ steps.gates.outputs.ext_zip }}
+      deploy_google_play: ${{ steps.gates.outputs.deploy_google_play }}
+      android_version_name: ${{ steps.gates.outputs.android_version_name }}
+      android_version_code: ${{ steps.gates.outputs.android_version_code }}
+      android_aab: ${{ steps.gates.outputs.android_aab }}
+      deploy_app_store: ${{ steps.gates.outputs.deploy_app_store }}
+      ios_marketing_version: ${{ steps.gates.outputs.ios_marketing_version }}
+      ios_build_number: ${{ steps.gates.outputs.ios_build_number }}
+      ios_ipa: ${{ steps.gates.outputs.ios_ipa }}
     steps:
       - name: Resolve passing CI run
         id: ci
@@ -75,6 +98,7 @@ jobs:
           INPUT_CI_RUN_ID: ${{ inputs.ci_run_id || '' }}
           INPUT_TARGET: ${{ inputs.target || 'all' }}
         run: |
+          set -euo pipefail
           if [ "${EVENT_NAME}" = "workflow_run" ]; then
             RUN_ID="${WORKFLOW_RUN_ID}"
             HEAD_SHA="${WORKFLOW_RUN_SHA}"
@@ -86,6 +110,9 @@ jobs:
             RUN_JSON=$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${INPUT_CI_RUN_ID}")
             RUN_PATH=$(jq -r '.path // ""' <<< "${RUN_JSON}")
             RUN_CONCLUSION=$(jq -r '.conclusion // ""' <<< "${RUN_JSON}")
+            RUN_REPO=$(jq -r '.head_repository.full_name // ""' <<< "${RUN_JSON}")
+            RUN_BRANCH=$(jq -r '.head_branch // ""' <<< "${RUN_JSON}")
+            RUN_EVENT=$(jq -r '.event // ""' <<< "${RUN_JSON}")
             if [ "${RUN_PATH}" != ".github/workflows/ci.yml" ]; then
               echo "::error::Run ${INPUT_CI_RUN_ID} belongs to '${RUN_PATH}', expected '.github/workflows/ci.yml'."
               exit 1
@@ -94,90 +121,308 @@ jobs:
               echo "::error::CI run ${INPUT_CI_RUN_ID} did not succeed (conclusion: '${RUN_CONCLUSION}')."
               exit 1
             fi
+            if [ "${RUN_REPO}" != "${GITHUB_REPOSITORY}" ]; then
+              echo "::error::Refusing to deploy CI run ${INPUT_CI_RUN_ID} from external repository '${RUN_REPO}'."
+              exit 1
+            fi
+            if [ "${RUN_BRANCH}" != "main" ] || { [ "${RUN_EVENT}" != "push" ] && [ "${RUN_EVENT}" != "workflow_dispatch" ]; }; then
+              echo "::error::Refusing to deploy CI run ${INPUT_CI_RUN_ID} (event='${RUN_EVENT}', branch='${RUN_BRANCH}'). Only main push/workflow_dispatch runs are allowed."
+              exit 1
+            fi
             RUN_ID="${INPUT_CI_RUN_ID}"
             HEAD_SHA=$(jq -r '.head_sha // ""' <<< "${RUN_JSON}")
           else
-            RUN_JSON=$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/ci.yml/runs?branch=main&status=success&per_page=1" --jq '.workflow_runs[0] // empty')
+            RUNS_JSON=$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/ci.yml/runs?branch=main&event=push&status=success&per_page=20")
+            RUN_JSON=$(jq -c --arg repo "${GITHUB_REPOSITORY}" '
+              [.workflow_runs[]
+                | select(
+                    .head_repository.full_name == $repo
+                    and .head_branch == "main"
+                    and .conclusion == "success"
+                    and .event == "push"
+                  )
+              ][0] // empty
+            ' <<< "${RUNS_JSON}")
             if [ -z "${RUN_JSON}" ]; then
-              echo "::error::No successful CI workflow runs found on main."
+              echo "::error::No successful main push CI workflow runs found for ${GITHUB_REPOSITORY}."
               exit 1
             fi
             RUN_ID=$(jq -r '.id // ""' <<< "${RUN_JSON}")
             HEAD_SHA=$(jq -r '.head_sha // ""' <<< "${RUN_JSON}")
           fi
 
-          if [ -z "${RUN_ID}" ] || [ -z "${HEAD_SHA}" ]; then
-            echo "::error::Could not resolve CI run ID or commit SHA."
+          if ! [[ "${RUN_ID}" =~ ^[0-9]+$ ]]; then
+            echo "::error::Resolved invalid CI run ID."
+            exit 1
+          fi
+          if ! [[ "${HEAD_SHA}" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::Resolved invalid commit SHA."
             exit 1
           fi
 
           IS_MANUAL="false"
+          TARGET="all"
           DEPLOY_FIREBASE="true"
           WANT_CWS="true"
+          WANT_PLAY="true"
+          WANT_ASC="true"
           if [ "${EVENT_NAME}" = "workflow_dispatch" ]; then
             IS_MANUAL="true"
-            if [ "${INPUT_TARGET}" = "firebase" ]; then
-              WANT_CWS="false"
-            elif [ "${INPUT_TARGET}" = "chrome-web-store" ]; then
-              DEPLOY_FIREBASE="false"
-            fi
+            TARGET="${INPUT_TARGET}"
+            DEPLOY_FIREBASE="false"
+            WANT_CWS="false"
+            WANT_PLAY="false"
+            WANT_ASC="false"
+            case "${TARGET}" in
+              all)
+                DEPLOY_FIREBASE="true"
+                WANT_CWS="true"
+                WANT_PLAY="true"
+                WANT_ASC="true"
+                ;;
+              firebase)
+                DEPLOY_FIREBASE="true"
+                ;;
+              chrome-web-store)
+                WANT_CWS="true"
+                ;;
+              google-play)
+                WANT_PLAY="true"
+                ;;
+              app-store)
+                WANT_ASC="true"
+                ;;
+              *)
+                echo "::error::Unknown target '${TARGET}'."
+                exit 1
+                ;;
+            esac
           fi
 
           {
             echo "run_id=${RUN_ID}"
             echo "head_sha=${HEAD_SHA}"
+            echo "target=${TARGET}"
             echo "deploy_firebase=${DEPLOY_FIREBASE}"
             echo "want_cws=${WANT_CWS}"
+            echo "want_play=${WANT_PLAY}"
+            echo "want_asc=${WANT_ASC}"
             echo "is_manual=${IS_MANUAL}"
           } >> "$GITHUB_OUTPUT"
 
       - name: Download Chrome extension artifact metadata
         if: ${{ steps.ci.outputs.want_cws == 'true' }}
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: chrome-extension
           path: _ext_meta
           run-id: ${{ steps.ci.outputs.run_id }}
           github-token: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Evaluate Chrome Web Store deploy gate
-        id: cws
+      - name: Download Android artifact metadata
+        if: ${{ steps.ci.outputs.want_play == 'true' }}
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: android-release
+          path: _android_meta
+          run-id: ${{ steps.ci.outputs.run_id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Download iOS artifact metadata
+        if: ${{ steps.ci.outputs.want_asc == 'true' }}
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: ios-release
+          path: _ios_meta
+          run-id: ${{ steps.ci.outputs.run_id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Evaluate store deploy gates & write summary
+        id: gates
         env:
-          WANT_CWS: ${{ steps.ci.outputs.want_cws }}
+          TARGET: ${{ steps.ci.outputs.target }}
           IS_MANUAL: ${{ steps.ci.outputs.is_manual }}
+          FORCE: ${{ inputs.force || false }}
+          ANDROID_TRACK: ${{ inputs.android_track || 'internal' }}
+          UPLOAD_ONLY: ${{ inputs.upload_only || false }}
+          WANT_CWS: ${{ steps.ci.outputs.want_cws }}
+          WANT_PLAY: ${{ steps.ci.outputs.want_play }}
+          WANT_ASC: ${{ steps.ci.outputs.want_asc }}
           RUN_ID: ${{ steps.ci.outputs.run_id }}
           HEAD_SHA: ${{ steps.ci.outputs.head_sha }}
           DEPLOY_FIREBASE: ${{ steps.ci.outputs.deploy_firebase }}
         run: |
           node --input-type=module -e '
             import fs from "node:fs";
+            import path from "node:path";
+
+            const SHA_RE = /^[0-9a-f]{40}$/;
+            const CWS_VER_RE = /^\d+(?:\.\d+){0,3}$/;
+            const SEMVER_RE = /^\d+\.\d+\.\d+$/;
+            const BUILD_NUM_RE = /^[1-9]\d{0,9}$/;
+            const REASON_RE = /^[a-z0-9_-]{1,64}$/i;
+
+            function assertCleanOutput(name, raw, pattern, allowEmpty = false) {
+              const val = String(raw ?? "").trim();
+              if (/[\r\n]/.test(val)) {
+                throw new Error(`Disallowed newline in output "${name}".`);
+              }
+              if (val === "") {
+                if (allowEmpty) return "";
+                throw new Error(`Missing required output "${name}".`);
+              }
+              if (pattern && !pattern.test(val)) {
+                throw new Error(`Output "${name}" failed validation: ${JSON.stringify(val)}`);
+              }
+              return val;
+            }
+
+            function safeArtifactFile(dir, raw, expectedExt, required) {
+              const name = String(raw ?? "").trim();
+              if (!name) {
+                if (required) throw new Error(`Missing required artifact filename in ${dir}.`);
+                return "";
+              }
+              if (
+                name !== path.basename(name) ||
+                name.includes("..") ||
+                /[\r\n]/.test(name) ||
+                !/^[A-Za-z0-9._-]+$/.test(name)
+              ) {
+                throw new Error(`Unsafe artifact filename in metadata: ${JSON.stringify(name)}`);
+              }
+              if (expectedExt && !name.toLowerCase().endsWith(expectedExt)) {
+                throw new Error(`Unexpected artifact extension for ${JSON.stringify(name)} (expected ${expectedExt})`);
+              }
+              const resolvedDir = path.resolve(dir);
+              const resolvedFile = path.resolve(resolvedDir, name);
+              if (!resolvedFile.startsWith(resolvedDir + path.sep)) {
+                throw new Error(`Artifact path escaped ${dir}: ${JSON.stringify(name)}`);
+              }
+              const stat = fs.lstatSync(resolvedFile);
+              if (stat.isSymbolicLink() || !stat.isFile() || stat.size === 0) {
+                throw new Error(`Artifact ${name} in ${dir} must be a non-empty regular file (non-symlink).`);
+              }
+              return name;
+            }
+
+            function safeReason(raw) {
+              const val = String(raw ?? "").trim();
+              return REASON_RE.test(val) ? val : "unknown";
+            }
+
+            const headSha = assertCleanOutput("head_sha", process.env.HEAD_SHA, SHA_RE, false);
+            const isManual = process.env.IS_MANUAL === "true";
+            const force = process.env.FORCE === "true";
+            const target = process.env.TARGET || "all";
+
             let deployCws = false;
-            let version = "";
-            let zip = "";
+            let extVersion = "";
+            let extZip = "";
             let cwsNote = "not selected";
             if (process.env.WANT_CWS === "true") {
               const meta = JSON.parse(fs.readFileSync("_ext_meta/extension-metadata.json", "utf8"));
-              version = meta.version;
-              zip = meta.zip;
-              deployCws = process.env.IS_MANUAL === "true" || meta.changed === true;
+              if (meta.sha !== headSha) {
+                throw new Error(`extension-metadata.json sha mismatch (${JSON.stringify(meta.sha)} !== ${headSha}).`);
+              }
+              extVersion = assertCleanOutput("ext_version", meta.version, CWS_VER_RE, false);
+              extZip = safeArtifactFile("_ext_meta", meta.zip, ".zip", true);
+              deployCws = isManual || force || meta.changed === true;
               cwsNote = deployCws
-                ? `v${version} (${meta.reason})`
+                ? `v${extVersion} (${safeReason(meta.reason)})`
                 : "skipped (no extension-relevant files changed)";
             }
-            fs.appendFileSync(process.env.GITHUB_OUTPUT, [
+
+            let deployPlay = false;
+            let androidVersionName = "";
+            let androidVersionCode = "";
+            let androidAab = "";
+            let playNote = "not selected";
+            if (process.env.WANT_PLAY === "true") {
+              const meta = JSON.parse(fs.readFileSync("_android_meta/android-metadata.json", "utf8"));
+              if (meta.sha !== headSha) {
+                throw new Error(`android-metadata.json sha mismatch (${JSON.stringify(meta.sha)} !== ${headSha}).`);
+              }
+              androidVersionName = assertCleanOutput("android_version_name", meta.versionName, SEMVER_RE, false);
+              androidVersionCode = assertCleanOutput("android_version_code", meta.versionCode, BUILD_NUM_RE, false);
+              const hasSigned = meta.signed === true && String(meta.artifact ?? "").trim().length > 0;
+              if (!hasSigned) {
+                if (target === "google-play") {
+                  console.error(`::error::CI run #${process.env.RUN_ID} does not contain a signed Android .aab artifact.`);
+                  process.exit(1);
+                }
+                deployPlay = false;
+                playNote = "skipped (no signed .aab artifact in CI run)";
+              } else {
+                androidAab = safeArtifactFile("_android_meta", meta.artifact, ".aab", true);
+                deployPlay = isManual || force || meta.changed === true;
+                playNote = deployPlay
+                  ? `v${androidVersionName} (${androidVersionCode}), track=${process.env.ANDROID_TRACK} (${safeReason(meta.reason)})`
+                  : "skipped (no Android-relevant files changed)";
+              }
+            }
+
+            let deployAsc = false;
+            let iosMarketingVersion = "";
+            let iosBuildNumber = "";
+            let iosIpa = "";
+            let ascNote = "not selected";
+            if (process.env.WANT_ASC === "true") {
+              const meta = JSON.parse(fs.readFileSync("_ios_meta/ios-metadata.json", "utf8"));
+              if (meta.sha !== headSha) {
+                throw new Error(`ios-metadata.json sha mismatch (${JSON.stringify(meta.sha)} !== ${headSha}).`);
+              }
+              iosMarketingVersion = assertCleanOutput("ios_marketing_version", meta.marketingVersion, SEMVER_RE, false);
+              iosBuildNumber = assertCleanOutput("ios_build_number", meta.buildNumber, BUILD_NUM_RE, false);
+              const hasSigned = meta.signed === true && String(meta.artifact ?? "").trim().length > 0;
+              if (!hasSigned) {
+                if (target === "app-store") {
+                  console.error(`::error::CI run #${process.env.RUN_ID} does not contain a signed iOS .ipa artifact.`);
+                  process.exit(1);
+                }
+                deployAsc = false;
+                ascNote = "skipped (no signed .ipa artifact in CI run)";
+              } else {
+                iosIpa = safeArtifactFile("_ios_meta", meta.artifact, ".ipa", true);
+                deployAsc = isManual || force || meta.changed === true;
+                ascNote = deployAsc
+                  ? `v${iosMarketingVersion} (${iosBuildNumber}) (${safeReason(meta.reason)})`
+                  : "skipped (no iOS-relevant files changed)";
+              }
+            }
+
+            const outputs = [
               `deploy_cws=${deployCws}`,
-              `version=${version}`,
-              `zip=${zip}`,
-            ].join("\n") + "\n");
+              `ext_version=${extVersion}`,
+              `ext_zip=${extZip}`,
+              `deploy_google_play=${deployPlay}`,
+              `android_version_name=${androidVersionName}`,
+              `android_version_code=${androidVersionCode}`,
+              `android_aab=${androidAab}`,
+              `deploy_app_store=${deployAsc}`,
+              `ios_marketing_version=${iosMarketingVersion}`,
+              `ios_build_number=${iosBuildNumber}`,
+              `ios_ipa=${iosIpa}`,
+            ];
+            for (const line of outputs) {
+              if (/[\r\n]/.test(line)) {
+                throw new Error("Refusing to write multiline GITHUB_OUTPUT entry.");
+              }
+            }
+            fs.appendFileSync(process.env.GITHUB_OUTPUT, outputs.join("\n") + "\n");
+
             if (process.env.GITHUB_STEP_SUMMARY) {
               const url = `${process.env.GITHUB_SERVER_URL}/${process.env.GITHUB_REPOSITORY}/actions/runs/${process.env.RUN_ID}`;
               fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, [
                 "### Deploying Artifacts from CI",
                 "",
                 `- **CI Run:** [#${process.env.RUN_ID}](${url})`,
-                `- **Commit:** \`${process.env.HEAD_SHA}\``,
+                `- **Commit:** \`${headSha}\``,
+                `- **Upload Only:** \`${process.env.UPLOAD_ONLY}\``,
                 `- **Firebase Hosting:** \`${process.env.DEPLOY_FIREBASE}\``,
                 `- **Chrome Web Store:** \`${deployCws}\` (${cwsNote})`,
+                `- **Google Play:** \`${deployPlay}\` (${playNote})`,
+                `- **App Store Connect:** \`${deployAsc}\` (${ascNote})`,
               ].join("\n") + "\n");
             }
           '
@@ -186,26 +431,37 @@ jobs:
     name: Deploy to Firebase Hosting
     needs: resolve
     if: ${{ needs.resolve.outputs.deploy_firebase == 'true' }}
+    environment: firebase
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       actions: read
       contents: read
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
-          ref: ${{ needs.resolve.outputs.head_sha }}
+          ref: main
+          sparse-checkout: |
+            firebase.json
+            .firebaserc
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: web-dist
           path: dist
           run-id: ${{ needs.resolve.outputs.run_id }}
           github-token: ${{ secrets.GITHUB_TOKEN }}
 
-      - uses: FirebaseExtended/action-hosting-deploy@v0
+      - uses: FirebaseExtended/action-hosting-deploy@29553fc0f0df023a63adbadd02d89f8e4011932a # v0
         with:
-          repoToken: ${{ secrets.GITHUB_TOKEN }}
           firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_MIZE_EN_PLACE }}
+          firebaseToolsVersion: '16.0.1'
           channelId: live
           projectId: mize-en-place
 
@@ -213,31 +469,34 @@ jobs:
     name: Deploy to Chrome Web Store
     needs: resolve
     if: ${{ needs.resolve.outputs.deploy_cws == 'true' }}
+    environment: chrome-web-store
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     permissions:
       actions: read
       contents: read
       id-token: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
-          ref: ${{ needs.resolve.outputs.head_sha }}
+          ref: main
+          persist-credentials: false
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 22
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: chrome-extension
-          path: .
+          path: _ext_release
           run-id: ${{ needs.resolve.outputs.run_id }}
           github-token: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Authenticate via Google Cloud OIDC (optional)
         id: gcp_auth
         if: ${{ vars.CWS_WIF_PROVIDER != '' && vars.CWS_SERVICE_ACCOUNT_EMAIL != '' }}
-        uses: google-github-actions/auth@v2
+        uses: google-github-actions/auth@c200f3691d83b41bf9bbd8638997a462592937ed # v2
         with:
           workload_identity_provider: ${{ vars.CWS_WIF_PROVIDER }}
           service_account: ${{ vars.CWS_SERVICE_ACCOUNT_EMAIL }}
@@ -252,9 +511,116 @@ jobs:
           CWS_EXTENSION_ID: ${{ vars.CWS_EXTENSION_ID || secrets.CWS_EXTENSION_ID }}
           CWS_SERVICE_ACCOUNT: ${{ secrets.CWS_SERVICE_ACCOUNT }}
           CWS_ACCESS_TOKEN: ${{ steps.gcp_auth.outputs.access_token }}
-          CWS_ZIP_PATH: ${{ needs.resolve.outputs.ext_zip }}
+          CWS_ZIP_PATH: _ext_release/${{ needs.resolve.outputs.ext_zip }}
           CWS_VERSION: ${{ needs.resolve.outputs.ext_version }}
           CWS_UPLOAD_ONLY: ${{ inputs.upload_only || false }}
           CWS_PUBLISH_TYPE: ${{ inputs.publish_type || 'DEFAULT_PUBLISH' }}
           CWS_FORCE: ${{ inputs.force || false }}
         run: node scripts/publish-extension.mjs
+
+      - name: Clean up downloaded Chrome extension artifacts
+        if: always()
+        run: rm -rf _ext_release
+
+  deploy_google_play:
+    name: Deploy to Google Play
+    needs: resolve
+    if: ${{ needs.resolve.outputs.deploy_google_play == 'true' }}
+    environment: google-play
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      actions: read
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: main
+          persist-credentials: false
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: android-release
+          path: _android_release
+          run-id: ${{ needs.resolve.outputs.run_id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Authenticate via Google Cloud OIDC (optional)
+        id: gcp_play_auth
+        if: ${{ vars.PLAY_WIF_PROVIDER != '' && vars.PLAY_SERVICE_ACCOUNT_EMAIL != '' }}
+        uses: google-github-actions/auth@c200f3691d83b41bf9bbd8638997a462592937ed # v2
+        with:
+          workload_identity_provider: ${{ vars.PLAY_WIF_PROVIDER }}
+          service_account: ${{ vars.PLAY_SERVICE_ACCOUNT_EMAIL }}
+          token_format: access_token
+          access_token_scopes: https://www.googleapis.com/auth/androidpublisher
+          create_credentials_file: false
+          export_environment_variables: false
+
+      - name: Upload & Publish to Google Play (API v3)
+        env:
+          PLAY_PACKAGE_NAME: ${{ vars.PLAY_PACKAGE_NAME || 'place.mize.app' }}
+          PLAY_TRACK: ${{ inputs.android_track || 'internal' }}
+          PLAY_UPLOAD_ONLY: ${{ inputs.upload_only || false }}
+          PLAY_FORCE: ${{ inputs.force || false }}
+          PLAY_CHANGES_NOT_SENT_FOR_REVIEW: ${{ vars.PLAY_CHANGES_NOT_SENT_FOR_REVIEW || 'false' }}
+          PLAY_ACCESS_TOKEN: ${{ steps.gcp_play_auth.outputs.access_token }}
+          PLAY_SERVICE_ACCOUNT: ${{ secrets.PLAY_SERVICE_ACCOUNT }}
+          PLAY_AAB_PATH: _android_release/${{ needs.resolve.outputs.android_aab }}
+          PLAY_VERSION_CODE: ${{ needs.resolve.outputs.android_version_code }}
+          PLAY_RELEASE_NAME: '${{ needs.resolve.outputs.android_version_name }} (${{ needs.resolve.outputs.android_version_code }})'
+        run: node scripts/publish-android.mjs
+
+      - name: Clean up downloaded Android release artifacts
+        if: always()
+        run: rm -rf _android_release
+
+  deploy_app_store:
+    name: Deploy to App Store Connect
+    needs: resolve
+    if: ${{ needs.resolve.outputs.deploy_app_store == 'true' }}
+    environment: app-store
+    runs-on: macos-15
+    timeout-minutes: 25
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: main
+          persist-credentials: false
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: ios-release
+          path: _ios_release
+          run-id: ${{ needs.resolve.outputs.run_id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Upload & Submit to App Store Connect / TestFlight
+        env:
+          ASC_KEY_ID: ${{ vars.ASC_KEY_ID || secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ vars.ASC_ISSUER_ID || secrets.ASC_ISSUER_ID }}
+          ASC_PRIVATE_KEY: ${{ secrets.ASC_PRIVATE_KEY }}
+          ASC_BUNDLE_ID: ${{ vars.ASC_BUNDLE_ID || 'app.mize.ios' }}
+          ASC_IPA_PATH: _ios_release/${{ needs.resolve.outputs.ios_ipa }}
+          ASC_BUILD_NUMBER: ${{ needs.resolve.outputs.ios_build_number }}
+          ASC_UPLOAD_ONLY: ${{ inputs.upload_only || false }}
+          ASC_SUBMIT_MODE: ${{ vars.ASC_SUBMIT_MODE || 'testflight' }}
+          ASC_BETA_GROUP_ID: ${{ vars.ASC_BETA_GROUP_ID || '' }}
+          ASC_TEMP_DIR: ${{ runner.temp }}/asc-keys
+        run: node scripts/publish-ios.mjs
+
+      - name: Clean up temporary App Store Connect keys & artifacts
+        if: always()
+        run: rm -rf "${RUNNER_TEMP}/asc-keys" _ios_release

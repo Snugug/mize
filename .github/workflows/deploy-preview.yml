@@ -6,9 +6,7 @@ on:
     types: [completed]
 
 permissions:
-  actions: read
   contents: read
-  pull-requests: write
 
 concurrency:
   group: deploy-preview-${{ github.event.workflow_run.head_branch }}
@@ -21,7 +19,13 @@ jobs:
       github.event.workflow_run.conclusion == 'success' &&
       github.event.workflow_run.event == 'pull_request' &&
       github.event.workflow_run.head_repository.full_name == github.repository
+    environment: firebase-preview
     runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: read
+      pull-requests: write
     steps:
       - name: Resolve pull request number
         id: pr
@@ -30,25 +34,71 @@ jobs:
           PR_FROM_EVENT: ${{ github.event.workflow_run.pull_requests[0].number || '' }}
           HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
         run: |
+          set -euo pipefail
+          if ! [[ "${HEAD_SHA}" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::Invalid workflow_run head_sha."
+            exit 1
+          fi
           PR_NUMBER="${PR_FROM_EVENT}"
           if [ -z "${PR_NUMBER}" ]; then
-            PR_NUMBER=$(gh api "repos/${GITHUB_REPOSITORY}/commits/${HEAD_SHA}/pulls" --jq '.[0].number // empty')
+            PR_NUMBER=$(gh api "repos/${GITHUB_REPOSITORY}/commits/${HEAD_SHA}/pulls" \
+              | jq -r --arg sha "${HEAD_SHA}" --arg repo "${GITHUB_REPOSITORY}" '
+                  [.[]
+                    | select(
+                        .state == "open"
+                        and .head.sha == $sha
+                        and .head.repo.full_name == $repo
+                      )
+                  ][0].number // empty
+                ')
           fi
           if [ -z "${PR_NUMBER}" ]; then
             echo "No open pull request found for ${HEAD_SHA}; skipping preview deploy."
             echo "skip=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
+          if ! [[ "${PR_NUMBER}" =~ ^[0-9]+$ ]]; then
+            echo "::error::Resolved non-numeric PR number '${PR_NUMBER}'."
+            exit 1
+          fi
           echo "number=${PR_NUMBER}" >> "$GITHUB_OUTPUT"
           echo "channel=pr-${PR_NUMBER}" >> "$GITHUB_OUTPUT"
           echo "skip=false" >> "$GITHUB_OUTPUT"
 
-      - uses: actions/checkout@v4
+      - name: Check out trusted Firebase config from main only
+        if: ${{ steps.pr.outputs.skip != 'true' }}
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: main
+          sparse-checkout: |
+            firebase.json
+            .firebaserc
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         if: ${{ steps.pr.outputs.skip != 'true' }}
         with:
-          ref: ${{ github.event.workflow_run.head_sha }}
+          node-version: 22
 
-      - uses: actions/download-artifact@v4
+      - name: Assert no Firebase lifecycle hooks or .npmrc exist
+        if: ${{ steps.pr.outputs.skip != 'true' }}
+        run: |
+          node --input-type=module -e '
+            import fs from "node:fs";
+            if (fs.existsSync(".npmrc")) {
+              throw new Error("Unexpected .npmrc present in preview deploy workspace.");
+            }
+            const cfg = JSON.parse(fs.readFileSync("firebase.json", "utf8"));
+            const hosting = Array.isArray(cfg.hosting) ? cfg.hosting : [cfg.hosting];
+            for (const entry of hosting) {
+              if (entry?.predeploy || entry?.postdeploy) {
+                throw new Error("Refusing preview deploy with firebase.json predeploy/postdeploy hooks.");
+              }
+            }
+          '
+
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         if: ${{ steps.pr.outputs.skip != 'true' }}
         with:
           name: web-dist
@@ -59,11 +109,13 @@ jobs:
       - name: Deploy preview channel
         id: deploy
         if: ${{ steps.pr.outputs.skip != 'true' }}
-        uses: FirebaseExtended/action-hosting-deploy@v0
+        uses: FirebaseExtended/action-hosting-deploy@29553fc0f0df023a63adbadd02d89f8e4011932a # v0
         with:
-          firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_MIZE_EN_PLACE }}
+          firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_PREVIEW || secrets.FIREBASE_SERVICE_ACCOUNT_MIZE_EN_PLACE }}
+          firebaseToolsVersion: '16.0.1'
+          disableComment: 'true'
           channelId: ${{ steps.pr.outputs.channel }}
-          projectId: mize-en-place
+          projectId: ${{ vars.FIREBASE_PREVIEW_PROJECT_ID || 'mize-en-place' }}
 
       - name: Comment preview URL on PR
         if: ${{ steps.pr.outputs.skip != 'true' && steps.deploy.outputs.details_url != '' }}
@@ -74,12 +126,20 @@ jobs:
           EXPIRES: ${{ steps.deploy.outputs.expire_time }}
           HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
         run: |
+          set -euo pipefail
           MARKER="<!-- mize-firebase-preview -->"
           SHORT_SHA="${HEAD_SHA:0:7}"
           BODY=$(printf '%s\n### Firebase Hosting Preview\n\n- **URL:** %s\n- **Commit:** `%s`\n- **Expires:** %s\n' \
             "${MARKER}" "${PREVIEW_URL}" "${SHORT_SHA}" "${EXPIRES}")
-          EXISTING_ID=$(gh api "repos/${GITHUB_REPOSITORY}/issues/${PR_NUMBER}/comments" \
-            --jq ".[] | select(.body | contains(\"${MARKER}\")) | .id" | head -n 1)
+          EXISTING_ID=$(gh api --paginate "repos/${GITHUB_REPOSITORY}/issues/${PR_NUMBER}/comments" \
+            | jq -r --arg marker "${MARKER}" '
+                [.[]
+                  | select(
+                      .user.login == "github-actions[bot]"
+                      and ((.body // "") | contains($marker))
+                    )
+                ][0].id // empty
+              ')
           if [ -n "${EXISTING_ID}" ]; then
             gh api --method PATCH "repos/${GITHUB_REPOSITORY}/issues/comments/${EXISTING_ID}" -f body="${BODY}" > /dev/null
           else

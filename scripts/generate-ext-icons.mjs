@@ -1,6 +1,6 @@
 /**
  * Pure Node.js PNG icon generator rendering Mize's gingham-and-spine icon at 16, 48, and 128 px
- * (matches public/icons/icon.svg geometry and palette with zero external dependencies).
+ * (matches apps/web/public/icons/icon.svg geometry and palette with zero external dependencies).
  */
 import fs from 'node:fs/promises';
 import path from 'node:path';

@@ -1,0 +1,52 @@
+/**
+ * Gradle init script for CI Android release builds (`gradle --init-script ../../scripts/android-release.init.gradle ...`).
+ *
+ * Injects monotonic `versionCode` / `versionName` and release keystore signing
+ * from environment variables without modifying `apps/android/app/build.gradle.kts`
+ * or passing keystore passwords on the command line (where they would appear in `ps`).
+ *
+ * Fails closed if signing environment variables are only partially configured.
+ */
+gradle.beforeProject { proj ->
+  proj.pluginManager.withPlugin("com.android.application") {
+    def androidExt = proj.extensions.findByName("android")
+    if (androidExt == null) return
+
+    def vcRaw = System.getenv("MIZE_ANDROID_VERSION_CODE")
+    if (vcRaw != null && vcRaw.trim()) {
+      androidExt.defaultConfig.versionCode = Integer.parseInt(vcRaw.trim())
+    }
+    def vnRaw = System.getenv("MIZE_ANDROID_VERSION_NAME")
+    if (vnRaw != null && vnRaw.trim()) {
+      androidExt.defaultConfig.versionName = vnRaw.trim()
+    }
+
+    def storePath = (System.getenv("ANDROID_KEYSTORE_PATH") ?: "").trim()
+    def storePass = System.getenv("ANDROID_KEYSTORE_PASSWORD") ?: ""
+    def aliasName = (System.getenv("ANDROID_KEY_ALIAS") ?: "").trim()
+    def keyPass = System.getenv("ANDROID_KEY_PASSWORD") ?: ""
+
+    def presentCount = [storePath, storePass, aliasName, keyPass].count { it != null && !it.isEmpty() }
+    if (presentCount > 0 && presentCount < 4) {
+      throw new GradleException(
+        "Partial Android signing configuration detected: ANDROID_KEYSTORE_PATH, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, and ANDROID_KEY_PASSWORD must all be set together."
+      )
+    }
+
+    if (presentCount == 4) {
+      def ksFile = new File(storePath)
+      if (!ksFile.isFile()) {
+        throw new GradleException("ANDROID_KEYSTORE_PATH does not point to an existing file: " + storePath)
+      }
+      androidExt.signingConfigs.create("mizeCiRelease") { cfg ->
+        cfg.storeFile = ksFile
+        cfg.storePassword = storePass
+        cfg.keyAlias = aliasName
+        cfg.keyPassword = keyPass
+      }
+      androidExt.buildTypes.named("release").configure { bt ->
+        bt.signingConfig = androidExt.signingConfigs.getByName("mizeCiRelease")
+      }
+    }
+  }
+}

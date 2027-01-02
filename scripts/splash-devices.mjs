@@ -1,7 +1,7 @@
 /**
  * Single source of truth for iOS PWA `apple-touch-startup-image` viewports.
  * Shared by the PNG generator (`scripts/generate-splash-screens.mjs`) and the
- * Vite HTML plugin in `vite.config.ts` so files and `<link>` tags never drift.
+ * Vite HTML plugin in `apps/web/vite.config.ts` so files and `<link>` tags never drift.
  */
 
 export const SPLASH_ICON_CSS_SIZE = 128;

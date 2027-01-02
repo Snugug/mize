@@ -12,6 +12,26 @@ on:
         type: string
         required: false
         default: ''
+      android_version_name:
+        description: 'Optional explicit Android versionName override (e.g. 0.2.0)'
+        type: string
+        required: false
+        default: ''
+      android_version_code:
+        description: 'Optional explicit Android versionCode override (positive integer)'
+        type: string
+        required: false
+        default: ''
+      ios_marketing_version:
+        description: 'Optional explicit iOS MARKETING_VERSION override (e.g. 0.2.0)'
+        type: string
+        required: false
+        default: ''
+      ios_build_number:
+        description: 'Optional explicit iOS CURRENT_PROJECT_VERSION override (positive integer)'
+        type: string
+        required: false
+        default: ''
 
 permissions:
   contents: read
@@ -24,12 +44,15 @@ jobs:
   test:
     name: Unit & Integration Tests
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
 
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 22
           cache: pnpm
@@ -40,12 +63,15 @@ jobs:
   build_web:
     name: Build Web App
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
 
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 22
           cache: pnpm
@@ -54,9 +80,9 @@ jobs:
       - run: pnpm check
       - run: pnpm build
         env:
-          VITE_GOOGLE_CLIENT_ID: ${{ github.event_name != 'pull_request' && vars.VITE_GOOGLE_CLIENT_ID || '' }}
+          VITE_GOOGLE_CLIENT_ID: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && vars.VITE_GOOGLE_CLIENT_ID || '' }}
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: web-dist
           path: dist
@@ -64,17 +90,42 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+  verify_native_bundles:
+    name: Verify Native Web Bundles & DCE
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build:ios-web
+      - run: pnpm build:android-web
+      - run: pnpm build:share-extractor
+      - name: Assert zero BYOK Gemini / GIS / SW leaks in native bundles
+        run: node scripts/verify-native-bundles.mjs
+
   build_extension:
     name: Build & Test Chrome Extension
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           fetch-depth: 0
+          persist-credentials: false
 
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 22
           cache: pnpm
@@ -97,14 +148,583 @@ jobs:
       - name: Resolve packaged zip path
         id: ext
         run: |
-          ZIP=$(node --input-type=module -e 'import fs from "node:fs"; console.log(JSON.parse(fs.readFileSync("extension-metadata.json", "utf8")).zip)')
-          echo "zip=${ZIP}" >> "$GITHUB_OUTPUT"
+          node --input-type=module -e '
+            import fs from "node:fs";
+            const meta = JSON.parse(fs.readFileSync("extension-metadata.json", "utf8"));
+            const zip = String(meta.zip ?? "");
+            if (!/^dist-extension-v\d+(?:\.\d+){0,3}\.zip$/.test(zip)) {
+              throw new Error(`Unsafe extension zip filename: ${JSON.stringify(zip)}`);
+            }
+            const stat = fs.lstatSync(zip);
+            if (stat.isSymbolicLink() || !stat.isFile()) {
+              throw new Error(`Extension zip is not a regular file: ${zip}`);
+            }
+            fs.appendFileSync(process.env.GITHUB_OUTPUT, `zip=${zip}\n`);
+          '
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: chrome-extension
           path: |
             ${{ steps.ext.outputs.zip }}
             extension-metadata.json
+          if-no-files-found: error
+          retention-days: 14
+
+  android:
+    name: Build & Test Android App
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build:android-web
+      - run: pnpm build:share-extractor
+      - name: Verify Android web bundle DCE
+        run: node scripts/verify-native-bundles.mjs --target android
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4.4.3
+        with:
+          gradle-version: '8.8'
+
+      - name: Resolve Android version
+        id: ver
+        env:
+          ANDROID_VERSION_NAME: ${{ inputs.android_version_name || '' }}
+          ANDROID_VERSION_CODE: ${{ inputs.android_version_code || '' }}
+          MOBILE_BUILD_OFFSET: ${{ vars.ANDROID_BUILD_OFFSET || '' }}
+        run: node scripts/mobile-version.mjs --github-output
+
+      - name: Run Android unit tests & assembleDebug
+        working-directory: apps/android
+        env:
+          MIZE_ANDROID_VERSION_CODE: ${{ steps.ver.outputs.android_version_code }}
+          MIZE_ANDROID_VERSION_NAME: ${{ steps.ver.outputs.android_version_name }}
+          MIZE_GOOGLE_CLIENT_ID: ''
+          MIZE_GOOGLE_REDIRECT_SCHEME: 'place.mize.app'
+        run: gradle --no-daemon --init-script ../../scripts/android-release.init.gradle testDebugUnitTest assembleDebug
+
+  android_sign:
+    name: Sign Android Release AAB (main)
+    needs: [android]
+    if: ${{ (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main' }}
+    environment: android-signing
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build:android-web
+      - run: pnpm build:share-extractor
+      - name: Verify Android web bundle DCE
+        run: node scripts/verify-native-bundles.mjs --target android
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4.4.3
+        with:
+          gradle-version: '8.8'
+
+      - name: Resolve Android version
+        id: ver
+        env:
+          ANDROID_VERSION_NAME: ${{ inputs.android_version_name || '' }}
+          ANDROID_VERSION_CODE: ${{ inputs.android_version_code || '' }}
+          MOBILE_BUILD_OFFSET: ${{ vars.ANDROID_BUILD_OFFSET || '' }}
+        run: node scripts/mobile-version.mjs --github-output
+
+      - name: Check Android release signing configuration
+        id: sign_check
+        env:
+          HAS_KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
+          HAS_STORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD != '' }}
+          HAS_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS != '' }}
+          HAS_KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD != '' }}
+        run: |
+          set -euo pipefail
+          COUNT=0
+          [ "${HAS_KEYSTORE}" = "true" ] && COUNT=$((COUNT + 1))
+          [ "${HAS_STORE_PASS}" = "true" ] && COUNT=$((COUNT + 1))
+          [ "${HAS_KEY_ALIAS}" = "true" ] && COUNT=$((COUNT + 1))
+          [ "${HAS_KEY_PASS}" = "true" ] && COUNT=$((COUNT + 1))
+          if [ "${COUNT}" -eq 4 ]; then
+            echo "can_sign=true" >> "$GITHUB_OUTPUT"
+          elif [ "${COUNT}" -eq 0 ]; then
+            echo "::notice::Android release signing secrets are not configured in android-signing environment; skipping signed AAB build."
+            echo "can_sign=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "::error::Partial Android signing secrets detected (${COUNT}/4 configured). Configure all 4 secrets or remove all."
+            exit 1
+          fi
+
+      - name: Build & verify signed Android release AAB
+        id: release
+        if: ${{ steps.sign_check.outputs.can_sign == 'true' }}
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          MIZE_ANDROID_VERSION_CODE: ${{ steps.ver.outputs.android_version_code }}
+          MIZE_ANDROID_VERSION_NAME: ${{ steps.ver.outputs.android_version_name }}
+          MIZE_GOOGLE_CLIENT_ID: ${{ vars.ANDROID_GOOGLE_CLIENT_ID || '' }}
+          MIZE_GOOGLE_REDIRECT_SCHEME: ${{ vars.ANDROID_GOOGLE_REDIRECT_SCHEME || 'place.mize.app' }}
+        run: |
+          set -euo pipefail
+          umask 077
+          KEYSTORE_PATH="${RUNNER_TEMP}/mize-android-release.jks"
+          printf '%s' "${ANDROID_KEYSTORE_BASE64}" | base64 --decode > "${KEYSTORE_PATH}"
+          chmod 600 "${KEYSTORE_PATH}"
+
+          export ANDROID_KEYSTORE_PATH="${KEYSTORE_PATH}"
+          gradle -p apps/android --no-daemon --init-script "${GITHUB_WORKSPACE}/scripts/android-release.init.gradle" bundleRelease
+
+          AAB_SRC="apps/android/app/build/outputs/bundle/release/app-release.aab"
+          if [ ! -s "${AAB_SRC}" ]; then
+            echo "::error::Expected signed release AAB at ${AAB_SRC}"
+            exit 1
+          fi
+
+          jarsigner -verify -strict "${AAB_SRC}"
+
+          AAB_NAME="mize-android-v${MIZE_ANDROID_VERSION_NAME}-${MIZE_ANDROID_VERSION_CODE}.aab"
+          if ! [[ "${AAB_NAME}" =~ ^mize-android-v[0-9]+\.[0-9]+\.[0-9]+-[1-9][0-9]*\.aab$ ]]; then
+            echo "::error::Invalid AAB artifact filename '${AAB_NAME}'."
+            exit 1
+          fi
+          cp "${AAB_SRC}" "${AAB_NAME}"
+          echo "aab=${AAB_NAME}" >> "$GITHUB_OUTPUT"
+
+      - name: Shred temporary Android keystore
+        if: always()
+        run: |
+          KEYSTORE_PATH="${RUNNER_TEMP}/mize-android-release.jks"
+          if [ -f "${KEYSTORE_PATH}" ]; then
+            shred -u "${KEYSTORE_PATH}" 2>/dev/null || rm -f "${KEYSTORE_PATH}"
+          fi
+
+      - name: Write Android artifact metadata
+        env:
+          GITHUB_EVENT_NAME: ${{ github.event_name }}
+          GIT_BEFORE: ${{ github.event.before || '' }}
+          GIT_SHA: ${{ github.sha }}
+          ANDROID_VERSION_NAME: ${{ steps.ver.outputs.android_version_name }}
+          ANDROID_VERSION_CODE: ${{ steps.ver.outputs.android_version_code }}
+          MOBILE_ARTIFACT: ${{ steps.release.outputs.aab || '' }}
+          MOBILE_SIGNED: ${{ steps.sign_check.outputs.can_sign == 'true' && steps.release.outputs.aab != '' }}
+        run: node scripts/mobile-changes.mjs --platform android
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: android-release
+          path: |
+            android-metadata.json
+            ${{ steps.release.outputs.aab }}
+          if-no-files-found: error
+          retention-days: 14
+
+  ios:
+    name: Build iOS Simulator Verification
+    runs-on: macos-15
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build:ios-web
+      - run: pnpm build:share-extractor
+      - name: Verify iOS web bundle DCE
+        run: node scripts/verify-native-bundles.mjs --target ios
+
+      - name: Install SHA-256 verified XcodeGen 2.49.1
+        env:
+          XCODEGEN_VERSION: '2.49.1'
+          XCODEGEN_SHA256: '85a9fc411a8d0c1679093b9cd56f6cc4d6b360758eb8a0819cc730e10730f63b'
+        run: |
+          set -euo pipefail
+          ARCHIVE="${RUNNER_TEMP}/xcodegen-${XCODEGEN_VERSION}.zip"
+          INSTALL_DIR="${RUNNER_TEMP}/xcodegen-${XCODEGEN_VERSION}"
+          curl -fsSL --proto '=https' --tlsv1.2 \
+            "https://github.com/yonaskolb/XcodeGen/releases/download/${XCODEGEN_VERSION}/xcodegen.zip" \
+            -o "${ARCHIVE}"
+          printf '%s  %s\n' "${XCODEGEN_SHA256}" "${ARCHIVE}" | shasum -a 256 -c -
+          rm -rf "${INSTALL_DIR}"
+          unzip -q "${ARCHIVE}" -d "${INSTALL_DIR}"
+          chmod +x "${INSTALL_DIR}/xcodegen/bin/xcodegen"
+          echo "${INSTALL_DIR}/xcodegen/bin" >> "$GITHUB_PATH"
+
+      - name: Resolve iOS version
+        id: ver
+        env:
+          IOS_MARKETING_VERSION: ${{ inputs.ios_marketing_version || '' }}
+          IOS_BUILD_NUMBER: ${{ inputs.ios_build_number || '' }}
+          MOBILE_BUILD_OFFSET: ${{ vars.IOS_BUILD_OFFSET || '' }}
+        run: node scripts/mobile-version.mjs --github-output
+
+      - name: Generate Xcode project
+        working-directory: apps/ios
+        run: xcodegen generate
+
+      - name: Build iOS simulator verification
+        working-directory: apps/ios
+        env:
+          MARKETING_VERSION: ${{ steps.ver.outputs.ios_marketing_version }}
+          CURRENT_PROJECT_VERSION: ${{ steps.ver.outputs.ios_build_number }}
+        run: |
+          xcodebuild \
+            -project Mize.xcodeproj \
+            -scheme Mize \
+            -configuration Debug \
+            -destination 'generic/platform=iOS Simulator' \
+            MARKETING_VERSION="${MARKETING_VERSION}" \
+            CURRENT_PROJECT_VERSION="${CURRENT_PROJECT_VERSION}" \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            build
+
+  ios_sign:
+    name: Archive & Sign iOS Release IPA (main)
+    needs: [ios]
+    if: ${{ (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main' }}
+    environment: ios-signing
+    runs-on: macos-15
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build:ios-web
+      - run: pnpm build:share-extractor
+      - name: Verify iOS web bundle DCE
+        run: node scripts/verify-native-bundles.mjs --target ios
+
+      - name: Install SHA-256 verified XcodeGen 2.49.1
+        env:
+          XCODEGEN_VERSION: '2.49.1'
+          XCODEGEN_SHA256: '85a9fc411a8d0c1679093b9cd56f6cc4d6b360758eb8a0819cc730e10730f63b'
+        run: |
+          set -euo pipefail
+          ARCHIVE="${RUNNER_TEMP}/xcodegen-${XCODEGEN_VERSION}.zip"
+          INSTALL_DIR="${RUNNER_TEMP}/xcodegen-${XCODEGEN_VERSION}"
+          curl -fsSL --proto '=https' --tlsv1.2 \
+            "https://github.com/yonaskolb/XcodeGen/releases/download/${XCODEGEN_VERSION}/xcodegen.zip" \
+            -o "${ARCHIVE}"
+          printf '%s  %s\n' "${XCODEGEN_SHA256}" "${ARCHIVE}" | shasum -a 256 -c -
+          rm -rf "${INSTALL_DIR}"
+          unzip -q "${ARCHIVE}" -d "${INSTALL_DIR}"
+          chmod +x "${INSTALL_DIR}/xcodegen/bin/xcodegen"
+          echo "${INSTALL_DIR}/xcodegen/bin" >> "$GITHUB_PATH"
+
+      - name: Resolve iOS version
+        id: ver
+        env:
+          IOS_MARKETING_VERSION: ${{ inputs.ios_marketing_version || '' }}
+          IOS_BUILD_NUMBER: ${{ inputs.ios_build_number || '' }}
+          MOBILE_BUILD_OFFSET: ${{ vars.IOS_BUILD_OFFSET || '' }}
+        run: node scripts/mobile-version.mjs --github-output
+
+      - name: Check iOS release signing configuration
+        id: sign_check
+        env:
+          HAS_CERT: ${{ secrets.IOS_DIST_CERT_BASE64 != '' }}
+          HAS_CERT_PASS: ${{ secrets.IOS_DIST_CERT_PASSWORD != '' }}
+          HAS_APP_PROFILE: ${{ secrets.IOS_APP_PROVISIONING_PROFILE_BASE64 != '' }}
+          HAS_EXT_PROFILE: ${{ secrets.IOS_SHARE_EXT_PROVISIONING_PROFILE_BASE64 != '' }}
+          HAS_TEAM_ID: ${{ vars.IOS_TEAM_ID != '' || secrets.IOS_TEAM_ID != '' }}
+        run: |
+          set -euo pipefail
+          COUNT=0
+          [ "${HAS_CERT}" = "true" ] && COUNT=$((COUNT + 1))
+          [ "${HAS_CERT_PASS}" = "true" ] && COUNT=$((COUNT + 1))
+          [ "${HAS_APP_PROFILE}" = "true" ] && COUNT=$((COUNT + 1))
+          [ "${HAS_EXT_PROFILE}" = "true" ] && COUNT=$((COUNT + 1))
+          [ "${HAS_TEAM_ID}" = "true" ] && COUNT=$((COUNT + 1))
+          if [ "${COUNT}" -eq 5 ]; then
+            echo "can_sign=true" >> "$GITHUB_OUTPUT"
+          elif [ "${COUNT}" -eq 0 ]; then
+            echo "::notice::iOS release signing secrets are not configured in ios-signing environment; skipping signed IPA archive."
+            echo "can_sign=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "::error::Partial iOS signing secrets detected (${COUNT}/5 configured). Configure all 5 secrets/variables or remove all."
+            exit 1
+          fi
+
+      - name: Archive & export signed iOS release IPA
+        id: release
+        if: ${{ steps.sign_check.outputs.can_sign == 'true' }}
+        env:
+          IOS_DIST_CERT_BASE64: ${{ secrets.IOS_DIST_CERT_BASE64 }}
+          IOS_DIST_CERT_PASSWORD: ${{ secrets.IOS_DIST_CERT_PASSWORD }}
+          IOS_APP_PROVISIONING_PROFILE_BASE64: ${{ secrets.IOS_APP_PROVISIONING_PROFILE_BASE64 }}
+          IOS_SHARE_EXT_PROVISIONING_PROFILE_BASE64: ${{ secrets.IOS_SHARE_EXT_PROVISIONING_PROFILE_BASE64 }}
+          IOS_TEAM_ID: ${{ vars.IOS_TEAM_ID || secrets.IOS_TEAM_ID }}
+          IOS_GOOGLE_CLIENT_ID: ${{ vars.IOS_GOOGLE_CLIENT_ID || '' }}
+          IOS_GOOGLE_REDIRECT_SCHEME: ${{ vars.IOS_GOOGLE_REDIRECT_SCHEME || 'com.googleusercontent.apps.REPLACE-ME' }}
+          MARKETING_VERSION: ${{ steps.ver.outputs.ios_marketing_version }}
+          CURRENT_PROJECT_VERSION: ${{ steps.ver.outputs.ios_build_number }}
+        run: |
+          set -euo pipefail
+          umask 077
+
+          SIGN_DIR="${RUNNER_TEMP}/mize-ios-signing"
+          mkdir -p "${SIGN_DIR}"
+          KEYCHAIN_PATH="${SIGN_DIR}/mize-build.keychain-db"
+          KEYCHAIN_PASS=$(openssl rand -base64 32)
+          echo "::add-mask::${KEYCHAIN_PASS}"
+          CERT_PATH="${SIGN_DIR}/dist.p12"
+          PROFILES_DIR="${HOME}/Library/MobileDevice/Provisioning Profiles"
+          mkdir -p "${PROFILES_DIR}"
+
+          zero_delete() {
+            local target="$1"
+            if [ -f "${target}" ]; then
+              python3 -c '
+          import os, sys
+          p = sys.argv[1]
+          sz = os.path.getsize(p)
+          with open(p, "r+b") as f:
+              f.write(b"\x00" * sz)
+              f.flush()
+              os.fsync(f.fileno())
+          os.unlink(p)
+          ' "${target}" 2>/dev/null || rm -f "${target}"
+            fi
+          }
+
+          printf '%s' "${IOS_DIST_CERT_BASE64}" | base64 --decode > "${CERT_PATH}"
+          chmod 600 "${CERT_PATH}"
+
+          security create-keychain -p "${KEYCHAIN_PASS}" "${KEYCHAIN_PATH}"
+          security set-keychain-settings -lut 21600 "${KEYCHAIN_PATH}"
+          security unlock-keychain -p "${KEYCHAIN_PASS}" "${KEYCHAIN_PATH}"
+          security import "${CERT_PATH}" \
+            -P "${IOS_DIST_CERT_PASSWORD}" \
+            -t cert -f pkcs12 \
+            -k "${KEYCHAIN_PATH}" \
+            -T /usr/bin/codesign \
+            -T /usr/bin/security \
+            -T /usr/bin/productsign
+          zero_delete "${CERT_PATH}"
+          security set-key-partition-list -S apple-tool:,apple: -s -k "${KEYCHAIN_PASS}" "${KEYCHAIN_PATH}"
+          security list-keychains -d user -s "${KEYCHAIN_PATH}" login.keychain-db
+
+          install_profile() {
+            local b64="$1"
+            local tmp_prof="${SIGN_DIR}/tmp.mobileprovision"
+            local tmp_plist="${SIGN_DIR}/tmp.plist"
+            printf '%s' "${b64}" | base64 --decode > "${tmp_prof}"
+            security cms -D -i "${tmp_prof}" > "${tmp_plist}"
+            local uuid name
+            uuid=$(/usr/libexec/PlistBuddy -c 'Print :UUID' "${tmp_plist}")
+            name=$(/usr/libexec/PlistBuddy -c 'Print :Name' "${tmp_plist}")
+            if ! [[ "${uuid}" =~ ^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$ ]]; then
+              echo "::error::Provisioning profile has invalid UUID."
+              exit 1
+            fi
+            cp "${tmp_prof}" "${PROFILES_DIR}/${uuid}.mobileprovision"
+            echo "${PROFILES_DIR}/${uuid}.mobileprovision" >> "${SIGN_DIR}/installed-profiles.txt"
+            rm -f "${tmp_prof}" "${tmp_plist}"
+            printf '%s' "${name}"
+          }
+
+          APP_PROFILE_NAME=$(install_profile "${IOS_APP_PROVISIONING_PROFILE_BASE64}")
+          EXT_PROFILE_NAME=$(install_profile "${IOS_SHARE_EXT_PROVISIONING_PROFILE_BASE64}")
+
+          python3 - "${SIGN_DIR}/signing.xcconfig" \
+            "${IOS_TEAM_ID}" \
+            "${MARKETING_VERSION}" \
+            "${CURRENT_PROJECT_VERSION}" \
+            "${IOS_GOOGLE_CLIENT_ID}" \
+            "${IOS_GOOGLE_REDIRECT_SCHEME}" \
+            "${APP_PROFILE_NAME}" \
+            "${EXT_PROFILE_NAME}" <<'PY'
+          import re, sys
+          out_path, team_id, marketing_ver, build_num, client_id, redirect_scheme, app_prof, ext_prof = sys.argv[1:9]
+          pairs = [
+              ("DEVELOPMENT_TEAM", team_id),
+              ("MARKETING_VERSION", marketing_ver),
+              ("CURRENT_PROJECT_VERSION", build_num),
+              ("MIZE_GOOGLE_CLIENT_ID", client_id),
+              ("MIZE_GOOGLE_REDIRECT_SCHEME", redirect_scheme),
+              ("MIZE_APP_PROFILE_NAME", app_prof),
+              ("MIZE_SHARE_EXT_PROFILE_NAME", ext_prof),
+          ]
+          if not re.fullmatch(r"[A-Z0-9]{10}", team_id):
+              raise SystemExit("Invalid IOS_TEAM_ID (expected 10 uppercase alphanumeric characters).")
+          for key, val in pairs:
+              if any(bad in val for bad in ("\r", "\n", "#include", "//", "$(", "`")):
+                  raise SystemExit(f"Disallowed characters/directive in xcconfig value for {key}.")
+          with open(out_path, "w", encoding="utf-8") as f:
+              for key, val in pairs:
+                  f.write(f"{key} = {val}\n")
+          PY
+
+          cat > "apps/ios/.ci-signing-spec.yml" <<'EOF'
+          include:
+            - path: project.yml
+          targets:
+            Mize:
+              settings:
+                configs:
+                  Release:
+                    CODE_SIGN_STYLE: Manual
+                    CODE_SIGN_IDENTITY: Apple Distribution
+                    PROVISIONING_PROFILE_SPECIFIER: $(MIZE_APP_PROFILE_NAME)
+            MizeShareExtension:
+              settings:
+                configs:
+                  Release:
+                    CODE_SIGN_STYLE: Manual
+                    CODE_SIGN_IDENTITY: Apple Distribution
+                    PROVISIONING_PROFILE_SPECIFIER: $(MIZE_SHARE_EXT_PROFILE_NAME)
+          EOF
+
+          xcodegen generate --spec apps/ios/.ci-signing-spec.yml --project apps/ios
+
+          ARCHIVE_PATH="${SIGN_DIR}/Mize.xcarchive"
+          EXPORT_DIR="${SIGN_DIR}/export"
+          EXPORT_PLIST="${SIGN_DIR}/ExportOptions.plist"
+
+          python3 - "${EXPORT_PLIST}" "${IOS_TEAM_ID}" "${APP_PROFILE_NAME}" "${EXT_PROFILE_NAME}" <<'PY'
+          import plistlib, sys
+          out_path, team_id, app_prof, ext_prof = sys.argv[1:5]
+          data = {
+              "method": "app-store-connect",
+              "signingStyle": "manual",
+              "teamID": team_id,
+              "uploadSymbols": True,
+              "provisioningProfiles": {
+                  "app.mize.ios": app_prof,
+                  "app.mize.ios.share-extension": ext_prof,
+              },
+          }
+          with open(out_path, "wb") as f:
+              plistlib.dump(data, f)
+          PY
+
+          xcodebuild \
+            -project apps/ios/Mize.xcodeproj \
+            -scheme Mize \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -xcconfig "${SIGN_DIR}/signing.xcconfig" \
+            -archivePath "${ARCHIVE_PATH}" \
+            archive
+
+          xcodebuild \
+            -exportArchive \
+            -archivePath "${ARCHIVE_PATH}" \
+            -exportPath "${EXPORT_DIR}" \
+            -exportOptionsPlist "${EXPORT_PLIST}"
+
+          IPA_SRC=$(find "${EXPORT_DIR}" -maxdepth 1 -name '*.ipa' | head -n 1)
+          if [ -z "${IPA_SRC}" ] || [ ! -s "${IPA_SRC}" ]; then
+            echo "::error::xcodebuild -exportArchive did not produce an .ipa file"
+            exit 1
+          fi
+          IPA_NAME="mize-ios-v${MARKETING_VERSION}-${CURRENT_PROJECT_VERSION}.ipa"
+          if ! [[ "${IPA_NAME}" =~ ^mize-ios-v[0-9]+\.[0-9]+\.[0-9]+-[1-9][0-9]*\.ipa$ ]]; then
+            echo "::error::Invalid IPA artifact filename '${IPA_NAME}'."
+            exit 1
+          fi
+          cp "${IPA_SRC}" "${IPA_NAME}"
+          echo "ipa=${IPA_NAME}" >> "$GITHUB_OUTPUT"
+
+      - name: Clean up ephemeral iOS keychain and signing material
+        if: always()
+        run: |
+          SIGN_DIR="${RUNNER_TEMP}/mize-ios-signing"
+          KEYCHAIN_PATH="${SIGN_DIR}/mize-build.keychain-db"
+          CERT_PATH="${SIGN_DIR}/dist.p12"
+          if [ -f "${CERT_PATH}" ]; then
+            python3 -c '
+          import os, sys
+          p = sys.argv[1]
+          sz = os.path.getsize(p)
+          with open(p, "r+b") as f:
+              f.write(b"\x00" * sz)
+              f.flush()
+              os.fsync(f.fileno())
+          os.unlink(p)
+          ' "${CERT_PATH}" 2>/dev/null || rm -f "${CERT_PATH}"
+          fi
+          security delete-keychain "${KEYCHAIN_PATH}" 2>/dev/null || true
+          if [ -f "${SIGN_DIR}/installed-profiles.txt" ]; then
+            while IFS= read -r prof_path; do
+              if [[ "${prof_path}" == "${HOME}/Library/MobileDevice/Provisioning Profiles/"*.mobileprovision ]]; then
+                rm -f "${prof_path}"
+              fi
+            done < "${SIGN_DIR}/installed-profiles.txt"
+          fi
+          rm -rf "${SIGN_DIR}" "apps/ios/.ci-signing-spec.yml"
+
+      - name: Write iOS artifact metadata
+        env:
+          GITHUB_EVENT_NAME: ${{ github.event_name }}
+          GIT_BEFORE: ${{ github.event.before || '' }}
+          GIT_SHA: ${{ github.sha }}
+          IOS_MARKETING_VERSION: ${{ steps.ver.outputs.ios_marketing_version }}
+          IOS_BUILD_NUMBER: ${{ steps.ver.outputs.ios_build_number }}
+          MOBILE_ARTIFACT: ${{ steps.release.outputs.ipa || '' }}
+          MOBILE_SIGNED: ${{ steps.sign_check.outputs.can_sign == 'true' && steps.release.outputs.ipa != '' }}
+        run: node scripts/mobile-changes.mjs --platform ios
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: ios-release
+          path: |
+            ios-metadata.json
+            ${{ steps.release.outputs.ipa }}
           if-no-files-found: error
           retention-days: 14

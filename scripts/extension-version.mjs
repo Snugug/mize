@@ -1,7 +1,7 @@
 /**
  * Monotonic Chrome Web Store version resolver:
  * Stamps `<major>.<minor>.<patch>.<build>` into `dist-extension/manifest.json`
- * from `extension/manifest.json`'s base version + git commit count (or explicit env overrides),
+ * from `apps/extension/manifest.json`'s base version + git commit count (or explicit env overrides),
  * keeping every commit strictly greater than the last while leaving the source manifest clean.
  */
 import { execFileSync } from 'node:child_process';

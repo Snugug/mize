@@ -50,6 +50,12 @@ export function extractHighestCwsVersion(statusPayload) {
   );
 }
 
+function maskSecretInCi(secret) {
+  if (process.env.GITHUB_ACTIONS === 'true' && secret) {
+    process.stdout.write(`::add-mask::${String(secret).replace(/[\r\n]+/g, '')}\n`);
+  }
+}
+
 /**
  * Exchange a Google Service Account JSON key for a short-lived OAuth2 access token
  * scoped strictly to `https://www.googleapis.com/auth/chromewebstore`.
@@ -58,14 +64,25 @@ export async function mintServiceAccountToken(
   serviceAccountJson,
   fetchImpl = fetch,
 ) {
-  const creds =
-    typeof serviceAccountJson === 'string'
-      ? JSON.parse(serviceAccountJson)
-      : serviceAccountJson;
+  let creds;
+  try {
+    creds =
+      typeof serviceAccountJson === 'string'
+        ? JSON.parse(serviceAccountJson)
+        : serviceAccountJson;
+  } catch {
+    throw new Error('CWS_SERVICE_ACCOUNT is not valid JSON.');
+  }
 
   if (!creds?.client_email || !creds?.private_key) {
     throw new Error(
       'CWS_SERVICE_ACCOUNT must be a valid Google Service Account JSON containing client_email and private_key.',
+    );
+  }
+
+  if (creds.token_uri && String(creds.token_uri).trim() !== OAUTH_TOKEN_URL) {
+    throw new Error(
+      `Disallowed Google OAuth token_uri: only ${OAUTH_TOKEN_URL} is permitted.`,
     );
   }
 
@@ -75,9 +92,9 @@ export async function mintServiceAccountToken(
     JSON.stringify({
       iss: creds.client_email,
       scope: CWS_SCOPE,
-      aud: creds.token_uri || OAUTH_TOKEN_URL,
+      aud: OAUTH_TOKEN_URL,
       iat: now,
-      exp: now + 3600,
+      exp: now + 300,
     }),
   );
 
@@ -88,7 +105,7 @@ export async function mintServiceAccountToken(
   const signature = base64Url(signer.sign(creds.private_key));
   const assertion = `${signingInput}.${signature}`;
 
-  const res = await fetchImpl(creds.token_uri || OAUTH_TOKEN_URL, {
+  const res = await fetchImpl(OAUTH_TOKEN_URL, {
     method: 'POST',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams({
@@ -99,12 +116,15 @@ export async function mintServiceAccountToken(
 
   const text = await res.text();
   if (!res.ok) {
-    throw new Error(`Google OAuth token exchange failed (${res.status}): ${text}`);
+    throw new Error(
+      `Google OAuth token exchange failed (${res.status}): ${text.slice(0, 300)}`,
+    );
   }
   const parsed = JSON.parse(text);
   if (!parsed.access_token) {
     throw new Error('Google OAuth response did not include an access_token.');
   }
+  maskSecretInCi(parsed.access_token);
   return parsed.access_token;
 }
 

@@ -5,6 +5,7 @@
  */
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import zlib from 'node:zlib';
 import { assertValidCwsVersion } from './extension-version.mjs';
 
@@ -144,11 +145,28 @@ export async function validateDistManifest(distDir) {
     ...Object.values(manifest.action?.default_icon ?? {}),
   ].filter((p) => typeof p === 'string' && p.length > 0);
 
+  const resolvedDistDir = path.resolve(distDir);
   for (const relPath of new Set(requiredFiles)) {
-    const abs = path.join(distDir, relPath);
+    if (path.isAbsolute(relPath)) {
+      throw new Error(
+        `manifest.json references disallowed absolute path: ${relPath}`,
+      );
+    }
+    const abs = path.resolve(resolvedDistDir, relPath);
+    if (abs !== resolvedDistDir && !abs.startsWith(resolvedDistDir + path.sep)) {
+      throw new Error(
+        `manifest.json references path escaping dist directory: ${relPath}`,
+      );
+    }
     try {
-      await fs.access(abs);
-    } catch {
+      const stat = await fs.lstat(abs);
+      if (stat.isSymbolicLink() || !stat.isFile()) {
+        throw new Error(`manifest.json references non-regular file: ${relPath}`);
+      }
+    } catch (err) {
+      if (err instanceof Error && err.message.startsWith('manifest.json references')) {
+        throw err;
+      }
       throw new Error(`manifest.json references missing file: ${relPath}`);
     }
   }
@@ -185,7 +203,10 @@ export async function packageExtension(
   };
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (
+  process.argv[1] &&
+  import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href
+) {
   const result = await packageExtension();
   console.log(
     `Packaged ${result.manifest.name} v${result.version} (${result.fileCount} files, ${(result.byteLength / 1024).toFixed(1)} KiB) -> ${result.zipPath}`,

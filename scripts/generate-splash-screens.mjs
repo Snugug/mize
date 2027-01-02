@@ -1,5 +1,5 @@
 /**
- * Pure Node.js generator for Mize iOS PWA startup splash images (`public/splash/`).
+ * Pure Node.js generator for Mize iOS PWA startup splash images (`apps/web/public/splash/`).
  * Renders the Mize gingham-and-spine icon centered at 128 CSS px on the app's
  * light tan background (`#efe0c6`, `--bg`) with zero external dependencies.
  */
