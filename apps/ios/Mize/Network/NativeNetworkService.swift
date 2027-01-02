@@ -8,11 +8,14 @@ final class NativeNetworkService {
     static let maxHtmlBytes = 5 * 1024 * 1024 // 5 MB (#3 §6.1)
     static let defaultMaxImageBytes = 15_728_640 // 15 MB (#3 §6.1)
     static let defaultTimeoutMs = 15_000
+    static let maxRedirects = 5
 
     private let session: URLSession
 
     init() {
         let config = URLSessionConfiguration.ephemeral
+        config.urlCache = nil
+        config.httpCookieStorage = nil
         config.httpCookieAcceptPolicy = .never
         config.httpShouldSetCookies = false
         config.waitsForConnectivity = false
@@ -28,6 +31,7 @@ final class NativeNetworkService {
 
     func fetchUrl(urlString: String, timeoutMs: Int?) async throws -> [String: Any] {
         let url = try validateHTTPURL(urlString)
+        try await SSRFGuard.validateURL(url)
         let timeoutSec = max(1.0, min(60.0, Double(timeoutMs ?? Self.defaultTimeoutMs) / 1000.0))
 
         var request = URLRequest(url: url, timeoutInterval: timeoutSec)
@@ -37,15 +41,31 @@ final class NativeNetworkService {
         )
         await attachCaptureCookies(to: &request, url: url)
 
-        let data: Data
+        let redirectDelegate = SafeRedirectDelegate(
+            initialScheme: url.scheme?.lowercased() ?? "https",
+            maxRedirects: Self.maxRedirects
+        )
+
+        let asyncBytes: URLSession.AsyncBytes
         let response: URLResponse
         do {
-            (data, response) = try await session.data(for: request)
+            (asyncBytes, response) = try await session.bytes(for: request, delegate: redirectDelegate)
+        } catch let bridgeErr as BridgeError {
+            throw bridgeErr
         } catch {
+            if let redirectErr = redirectDelegate.takeError() {
+                throw redirectErr
+            }
             throw BridgeError.netFailed("Network request failed: \(error.localizedDescription)")
         }
 
+        if let redirectErr = redirectDelegate.takeError() {
+            asyncBytes.task.cancel()
+            throw redirectErr
+        }
+
         guard let http = response as? HTTPURLResponse else {
+            asyncBytes.task.cancel()
             throw BridgeError.netFailed("Non-HTTP response received")
         }
 
@@ -66,14 +86,28 @@ final class NativeNetworkService {
             mimeType.contains("json")
 
         let html: String
-        if isTextContent && !data.isEmpty {
-            let cappedData = data.count > Self.maxHtmlBytes
-                ? data.prefix(Self.maxHtmlBytes)
-                : data
-            html = String(data: cappedData, encoding: .utf8)
-                ?? String(data: cappedData, encoding: .isoLatin1)
-                ?? ""
+        if isTextContent {
+            let data: Data
+            do {
+                data = try await Self.readStream(
+                    asyncBytes,
+                    maxBytes: Self.maxHtmlBytes,
+                    expectedContentLength: http.expectedContentLength,
+                    abortIfOverLimit: false
+                )
+            } catch {
+                throw BridgeError.netFailed("Failed while reading response body: \(error.localizedDescription)")
+            }
+
+            if !data.isEmpty {
+                html = String(data: data, encoding: .utf8)
+                    ?? String(data: data, encoding: .isoLatin1)
+                    ?? ""
+            } else {
+                html = ""
+            }
         } else {
+            asyncBytes.task.cancel()
             html = ""
         }
 
@@ -101,24 +135,55 @@ final class NativeNetworkService {
 
     func fetchImage(urlString: String, maxBytes: Int?) async throws -> [String: Any] {
         let url = try validateHTTPURL(urlString)
-        let limit = max(1024, maxBytes ?? Self.defaultMaxImageBytes)
+        try await SSRFGuard.validateURL(url)
+        let limit = max(1024, min(maxBytes ?? Self.defaultMaxImageBytes, Self.defaultMaxImageBytes))
 
         var request = URLRequest(url: url, timeoutInterval: 20)
         request.setValue("image/webp,image/avif,image/jpeg,image/png,image/*;q=0.8,*/*;q=0.5", forHTTPHeaderField: "Accept")
         await attachCaptureCookies(to: &request, url: url)
 
-        let data: Data
+        let redirectDelegate = SafeRedirectDelegate(
+            initialScheme: url.scheme?.lowercased() ?? "https",
+            maxRedirects: Self.maxRedirects
+        )
+
+        let asyncBytes: URLSession.AsyncBytes
         let response: URLResponse
         do {
-            (data, response) = try await session.data(for: request)
+            (asyncBytes, response) = try await session.bytes(for: request, delegate: redirectDelegate)
         } catch {
             return ["ok": false]
         }
 
+        if redirectDelegate.takeError() != nil {
+            asyncBytes.task.cancel()
+            return ["ok": false]
+        }
+
         guard let http = response as? HTTPURLResponse,
-              (200..<300).contains(http.statusCode),
-              !data.isEmpty,
-              data.count <= limit else {
+              (200..<300).contains(http.statusCode) else {
+            asyncBytes.task.cancel()
+            return ["ok": false]
+        }
+
+        if http.expectedContentLength > Int64(limit) {
+            asyncBytes.task.cancel()
+            return ["ok": false]
+        }
+
+        let data: Data
+        do {
+            data = try await Self.readStream(
+                asyncBytes,
+                maxBytes: limit,
+                expectedContentLength: http.expectedContentLength,
+                abortIfOverLimit: true
+            )
+        } catch {
+            return ["ok": false]
+        }
+
+        guard !data.isEmpty, data.count <= limit else {
             return ["ok": false]
         }
 
@@ -129,9 +194,15 @@ final class NativeNetworkService {
             .trimmingCharacters(in: .whitespacesAndNewlines)
             .lowercased() ?? ""
 
-        let detectedMime = headerMime.hasPrefix("image/")
-            ? headerMime
-            : (Self.sniffImageMimeType(data) ?? headerMime)
+        let sniffedMime = Self.sniffImageMimeType(data)
+        let detectedMime: String
+        if let sniffedMime {
+            detectedMime = sniffedMime
+        } else if headerMime.hasPrefix("image/") {
+            detectedMime = headerMime
+        } else {
+            return ["ok": false]
+        }
 
         guard detectedMime.hasPrefix("image/") else {
             return ["ok": false]
@@ -152,6 +223,35 @@ final class NativeNetworkService {
     }
 
     // MARK: - Helpers
+
+    private enum StreamCapError: Error {
+        case exceededLimit
+    }
+
+    private static func readStream(
+        _ asyncBytes: URLSession.AsyncBytes,
+        maxBytes: Int,
+        expectedContentLength: Int64,
+        abortIfOverLimit: Bool
+    ) async throws -> Data {
+        var data = Data()
+        if expectedContentLength > 0 {
+            let reserve = Int(min(expectedContentLength, Int64(maxBytes)))
+            data.reserveCapacity(reserve)
+        }
+
+        for try await byte in asyncBytes {
+            if data.count >= maxBytes {
+                asyncBytes.task.cancel()
+                if abortIfOverLimit {
+                    throw StreamCapError.exceededLimit
+                }
+                break
+            }
+            data.append(byte)
+        }
+        return data
+    }
 
     private func validateHTTPURL(_ raw: String) throws -> URL {
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -246,3 +346,98 @@ final class NativeNetworkService {
         return nil
     }
 }
+
+/// Per-request `URLSessionTaskDelegate` that validates every redirect hop against `SSRFGuard`,
+/// enforces a 5-hop cap and `http`/`https`-only schemes, strips any carried `Cookie` header,
+/// and recomputes matching cookies from `CaptureWebDataStore` (blocking cookie forwarding on
+/// `https -> http` protocol downgrades).
+private final class SafeRedirectDelegate: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
+    private let lock = NSLock()
+    private let maxRedirects: Int
+    private var redirectCount = 0
+    private var lastScheme: String
+    private var storedError: Error?
+
+    init(initialScheme: String, maxRedirects: Int) {
+        self.lastScheme = initialScheme
+        self.maxRedirects = maxRedirects
+        super.init()
+    }
+
+    func takeError() -> Error? {
+        lock.lock()
+        defer { lock.unlock() }
+        return storedError
+    }
+
+    private func recordError(_ error: Error) {
+        lock.lock()
+        if storedError == nil {
+            storedError = error
+        }
+        lock.unlock()
+    }
+
+    func urlSession(
+        _ session: URLSession,
+        task: URLSessionTask,
+        willPerformHTTPRedirection response: HTTPURLResponse,
+        newRequest request: URLRequest,
+        completionHandler: @escaping (URLRequest?) -> Void
+    ) {
+        lock.lock()
+        redirectCount += 1
+        let count = redirectCount
+        let priorScheme = response.url?.scheme?.lowercased() ?? lastScheme
+        lock.unlock()
+
+        if count > maxRedirects {
+            recordError(BridgeError.netFailed("Too many HTTP redirects (max \(maxRedirects))"))
+            completionHandler(nil)
+            return
+        }
+
+        guard let newURL = request.url,
+              let newScheme = newURL.scheme?.lowercased(),
+              (newScheme == "http" || newScheme == "https"),
+              newURL.host != nil else {
+            recordError(BridgeError.netFailed("Blocked redirect to unsupported URL scheme"))
+            completionHandler(nil)
+            return
+        }
+
+        let isDowngrade = (priorScheme == "https" && newScheme == "http")
+
+        lock.lock()
+        lastScheme = newScheme
+        lock.unlock()
+
+        Task {
+            do {
+                try await SSRFGuard.validateURL(newURL)
+            } catch {
+                self.recordError(error)
+                completionHandler(nil)
+                return
+            }
+
+            var sanitizedRequest = request
+            // Always strip Cookie header on redirect to prevent cross-origin & downgrade leakage
+            sanitizedRequest.setValue(nil, forHTTPHeaderField: "Cookie")
+
+            // Recompute cookies for newURL only when not downgrading https -> http
+            if !isDowngrade {
+                let cookies = await CaptureWebDataStore.shared.cookies(for: newURL)
+                if !cookies.isEmpty {
+                    let headers = HTTPCookie.requestHeaderFields(with: cookies)
+                    for (field, value) in headers {
+                        sanitizedRequest.setValue(value, forHTTPHeaderField: field)
+                    }
+                }
+            }
+
+            completionHandler(sanitizedRequest)
+        }
+    }
+}
+

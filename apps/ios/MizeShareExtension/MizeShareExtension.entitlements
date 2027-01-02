@@ -6,5 +6,7 @@
 	<array>
 		<string>group.app.mize.shared</string>
 	</array>
+	<key>com.apple.developer.default-data-protection</key>
+	<string>NSFileProtectionCompleteUntilFirstUserAuthentication</string>
 </dict>
 </plist>

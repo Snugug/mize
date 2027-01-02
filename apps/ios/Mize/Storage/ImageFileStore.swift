@@ -1,9 +1,15 @@
+import CryptoKit
 import Foundation
 
 /// Content-addressed filesystem store for recipe images under `<storageRoot>/images/<hash>.<ext>`.
-/// Validates SHA-256 hex hashes strictly to prevent path traversal, writes atomically,
+/// Validates SHA-256 hex hashes strictly to prevent path traversal, verifies decoded bytes match
+/// the declared SHA-256 digest and image MIME magic bytes, writes atomically with file protection,
 /// and maps out-of-space errors to `QUOTA_EXCEEDED` / `QuotaExceededError`.
 final class ImageFileStore {
+    static let maxDecodedImageBytes = 15 * 1024 * 1024 // 15 MB
+    // Standard base64 is 4 * ceil(N / 3); allow small headroom for optional line breaks/data-URI prefix
+    private static let maxEncodedBase64Chars = ((maxDecodedImageBytes + 2) / 3) * 4 + 4096
+
     private let paths: StoragePaths
     private let fileManager: FileManager
 
@@ -26,8 +32,8 @@ final class ImageFileStore {
         return true
     }
 
-    /// Maps MIME type to extension per #3 §1.3 (`webp|jpg|png|avif|heic|bin`).
-    static func fileExtension(for mimeType: String) -> String {
+    /// Maps an allowlisted image MIME type to its canonical file extension (`webp|jpg|png|avif|heic`).
+    static func allowedExtension(for mimeType: String) -> String? {
         let normalized = mimeType
             .split(separator: ";")
             .first?
@@ -46,7 +52,54 @@ final class ImageFileStore {
         case "image/heic", "image/heif":
             return "heic"
         default:
-            return "bin"
+            return nil
+        }
+    }
+
+    /// Verifies that decoded image bytes carry magic bytes matching the allowlisted format `expectedExt`.
+    private static func matchesImageMagicBytes(_ data: Data, expectedExt: String) -> Bool {
+        let header = [UInt8](data.prefix(64))
+        guard header.count >= 12 else { return false }
+
+        switch expectedExt {
+        case "jpg":
+            return header[0] == 0xFF && header[1] == 0xD8 && header[2] == 0xFF
+
+        case "png":
+            return header[0] == 0x89 && header[1] == 0x50 && header[2] == 0x4E && header[3] == 0x47 &&
+                header[4] == 0x0D && header[5] == 0x0A && header[6] == 0x1A && header[7] == 0x0A
+
+        case "webp":
+            return header[0] == 0x52 && header[1] == 0x49 && header[2] == 0x46 && header[3] == 0x46 &&
+                header[8] == 0x57 && header[9] == 0x45 && header[10] == 0x42 && header[11] == 0x50
+
+        case "avif", "heic":
+            // ISO BMFF box header: bytes 4..7 == "ftyp"
+            guard header[4] == 0x66 && header[5] == 0x74 && header[6] == 0x79 && header[7] == 0x70 else {
+                return false
+            }
+            let avifBrands: Set<String> = ["avif", "avis"]
+            let heicBrands: Set<String> = ["heic", "heix", "hevc", "hevx", "heim", "heis", "hevm", "hevs", "mif1", "msf1"]
+            let allowed = expectedExt == "avif" ? avifBrands.union(["mif1", "msf1"]) : heicBrands
+
+            let majorBrand = String(bytes: header[8..<12], encoding: .ascii) ?? ""
+            if allowed.contains(majorBrand) {
+                return true
+            }
+            // Also inspect compatible brands starting at byte 16 in 4-byte increments
+            var offset = 16
+            while offset + 4 <= header.count {
+                let compat = String(bytes: header[offset..<(offset + 4)], encoding: .ascii) ?? ""
+                if (expectedExt == "avif" && avifBrands.contains(compat)) ||
+                   (expectedExt == "heic" && heicBrands.contains(compat)) {
+                    return true
+                }
+                offset += 4
+            }
+            return false
+
+        default:
+            return false
         }
     }
 
@@ -61,14 +114,33 @@ final class ImageFileStore {
             throw BridgeError.invalidParams("Invalid image hash format; expected 64 lowercase hex characters")
         }
 
+        guard let ext = Self.allowedExtension(for: mimeType) else {
+            throw BridgeError.invalidParams("Unsupported image MIME type '\(mimeType)'")
+        }
+
+        // Reject oversized base64 payloads BEFORE decoding to prevent memory exhaustion
+        guard base64.utf8.count <= Self.maxEncodedBase64Chars else {
+            throw BridgeError.invalidParams("Image exceeds maximum allowed size of 15 MB")
+        }
+
         let cleanedBase64 = Self.stripOptionalDataURIPrefix(base64)
-        guard let data = Data(base64Encoded: cleanedBase64, options: .ignoreUnknownCharacters) else {
-            throw BridgeError.invalidParams("Invalid base64 image data")
+        guard let data = Data(base64Encoded: cleanedBase64, options: .ignoreUnknownCharacters),
+              !data.isEmpty,
+              data.count <= Self.maxDecodedImageBytes else {
+            throw BridgeError.invalidParams("Invalid or oversized base64 image data")
+        }
+
+        guard Self.matchesImageMagicBytes(data, expectedExt: ext) else {
+            throw BridgeError.invalidParams("Image bytes do not match declared MIME type '\(mimeType)'")
+        }
+
+        let computedHash = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+        guard computedHash == hash else {
+            throw BridgeError.invalidParams("Image SHA-256 content hash mismatch")
         }
 
         try ensureImagesDirectory()
 
-        let ext = Self.fileExtension(for: mimeType)
         let filename = "\(hash).\(ext)"
         let relativePath = "images/\(filename)"
         let destinationURL = paths.imagesDirectoryURL.appendingPathComponent(filename, isDirectory: false)
@@ -78,7 +150,10 @@ final class ImageFileStore {
         )
 
         do {
-            try data.write(to: tempURL, options: [.withoutOverwriting])
+            try data.write(
+                to: tempURL,
+                options: [.withoutOverwriting, .completeFileProtectionUntilFirstUserAuthentication]
+            )
             if fileManager.fileExists(atPath: destinationURL.path) {
                 _ = try fileManager.replaceItemAt(destinationURL, withItemAt: tempURL)
             } else {
@@ -113,18 +188,32 @@ final class ImageFileStore {
 
     /// Deletes a specific file URL (used for transaction rollback cleanup).
     func deleteFile(at url: URL) {
-        try? fileManager.removeItem(at: url)
+        let canonicalImagesDir = paths.imagesDirectoryURL.resolvingSymlinksInPath().standardizedFileURL
+        let imagesPrefix = canonicalImagesDir.path.hasSuffix("/")
+            ? canonicalImagesDir.path
+            : canonicalImagesDir.path + "/"
+        let canonicalTarget = url.resolvingSymlinksInPath().standardizedFileURL
+        guard canonicalTarget.path.hasPrefix(imagesPrefix) else { return }
+        try? fileManager.removeItem(at: canonicalTarget)
     }
 
     private func resolveSafeURL(relativePath: String) -> URL? {
         guard !relativePath.isEmpty,
               !relativePath.hasPrefix("/"),
-              !relativePath.contains("..") else {
+              !relativePath.contains(".."),
+              !relativePath.contains("\0") else {
             return nil
         }
-        let resolved = paths.rootURL.appendingPathComponent(relativePath).standardizedFileURL
-        let rootPath = paths.rootURL.standardizedFileURL.path
-        guard resolved.path.hasPrefix(rootPath + "/") else {
+        let canonicalImagesDir = paths.imagesDirectoryURL.resolvingSymlinksInPath().standardizedFileURL
+        let imagesPrefix = canonicalImagesDir.path.hasSuffix("/")
+            ? canonicalImagesDir.path
+            : canonicalImagesDir.path + "/"
+
+        let resolved = paths.rootURL
+            .appendingPathComponent(relativePath)
+            .resolvingSymlinksInPath()
+            .standardizedFileURL
+        guard resolved.path.hasPrefix(imagesPrefix) else {
             return nil
         }
         return resolved

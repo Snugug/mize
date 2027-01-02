@@ -7,6 +7,14 @@ import Foundation
 /// Depends ONLY on `Foundation` and `StoragePaths` (no app-only APIs).
 final class HandoffQueue: @unchecked Sendable {
     static let shared = HandoffQueue()
+    static let maxQueuedItems = 20
+    static let maxEnvelopeBytes = 15 * 1024 * 1024 // 15 MB
+
+    enum QueueError: Error {
+        case invalidPayload
+        case envelopeTooLarge
+        case queueFull
+    }
 
     private let paths: StoragePaths
     private let fileManager: FileManager
@@ -30,7 +38,15 @@ final class HandoffQueue: @unchecked Sendable {
             "payload": payload,
         ]
 
+        guard JSONSerialization.isValidJSONObject(envelope) else {
+            throw QueueError.invalidPayload
+        }
+
         let data = try JSONSerialization.data(withJSONObject: envelope, options: [])
+        guard data.count <= Self.maxEnvelopeBytes else {
+            throw QueueError.envelopeTooLarge
+        }
+
         let filename = "\(receivedAt)-\(id).json"
         let tempURL = paths.handoffsDirectoryURL.appendingPathComponent(".\(filename).tmp", isDirectory: false)
         let finalURL = paths.handoffsDirectoryURL.appendingPathComponent(filename, isDirectory: false)
@@ -38,8 +54,21 @@ final class HandoffQueue: @unchecked Sendable {
         lock.lock()
         defer { lock.unlock() }
 
+        let existing = (try? fileManager.contentsOfDirectory(
+            at: paths.handoffsDirectoryURL,
+            includingPropertiesForKeys: nil,
+            options: [.skipsHiddenFiles]
+        ))?.filter { $0.pathExtension.lowercased() == "json" } ?? []
+
+        guard existing.count < Self.maxQueuedItems else {
+            throw QueueError.queueFull
+        }
+
         do {
-            try data.write(to: tempURL, options: [.withoutOverwriting])
+            try data.write(
+                to: tempURL,
+                options: [.withoutOverwriting, .completeFileProtectionUntilFirstUserAuthentication]
+            )
             try fileManager.moveItem(at: tempURL, to: finalURL)
         } catch {
             try? fileManager.removeItem(at: tempURL)
@@ -58,7 +87,7 @@ final class HandoffQueue: @unchecked Sendable {
 
         guard let urls = try? fileManager.contentsOfDirectory(
             at: paths.handoffsDirectoryURL,
-            includingPropertiesForKeys: nil,
+            includingPropertiesForKeys: [.isRegularFileKey, .fileSizeKey],
             options: [.skipsHiddenFiles]
         ) else {
             return []
@@ -66,13 +95,24 @@ final class HandoffQueue: @unchecked Sendable {
 
         let jsonFiles = urls.filter { $0.pathExtension.lowercased() == "json" }
         var envelopes: [[String: Any]] = []
-        envelopes.reserveCapacity(jsonFiles.count)
+        envelopes.reserveCapacity(min(jsonFiles.count, Self.maxQueuedItems))
 
         for fileURL in jsonFiles {
             defer {
                 try? fileManager.removeItem(at: fileURL)
             }
+            guard envelopes.count < Self.maxQueuedItems else {
+                continue
+            }
+            guard let values = try? fileURL.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey]),
+                  values.isRegularFile == true,
+                  let fileSize = values.fileSize,
+                  fileSize > 0,
+                  fileSize <= Self.maxEnvelopeBytes else {
+                continue
+            }
             guard let data = try? Data(contentsOf: fileURL),
+                  data.count <= Self.maxEnvelopeBytes,
                   let obj = try? JSONSerialization.jsonObject(with: data, options: []),
                   let dict = obj as? [String: Any],
                   dict["id"] is String,

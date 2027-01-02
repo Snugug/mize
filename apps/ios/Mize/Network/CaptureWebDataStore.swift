@@ -42,7 +42,8 @@ final class CaptureWebDataStore {
                 let suffix = String(domain.dropFirst())
                 domainMatches = host == suffix || host.hasSuffix(domain)
             } else {
-                domainMatches = host == domain || host.hasSuffix(".\(domain)")
+                // RFC 6265 §5.1.3: host-only cookies (no leading dot) match exact host only
+                domainMatches = host == domain
             }
             guard domainMatches else { return false }
 

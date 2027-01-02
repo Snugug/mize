@@ -91,7 +91,15 @@ final class DocumentScannerService: NSObject {
 
     // MARK: - scanner.ocrImages
 
+    static let maxOcrImages = 30
+    static let maxOcrImageBytes = 15 * 1024 * 1024 // 15 MB
+    private static let maxOcrBase64Chars = ((maxOcrImageBytes + 2) / 3) * 4 + 4096
+
     func ocrImages(_ images: [[String: Any]]) async throws -> [String: Any] {
+        guard images.count <= Self.maxOcrImages else {
+            throw BridgeError.invalidParams("Too many images for OCR (maximum \(Self.maxOcrImages))")
+        }
+
         let pages: [[String: Any]] = try await Task.detached(priority: .userInitiated) {
             var results: [[String: Any]] = []
             results.reserveCapacity(images.count)
@@ -100,10 +108,15 @@ final class DocumentScannerService: NSObject {
                 guard let rawBase64 = item["base64"] as? String else {
                     throw BridgeError.invalidParams("Each image in scanner.ocrImages must include 'base64'")
                 }
+                guard rawBase64.utf8.count <= Self.maxOcrBase64Chars else {
+                    throw BridgeError.invalidParams("OCR image exceeds maximum allowed size of 15 MB")
+                }
                 let cleaned = Self.stripDataURIPrefix(rawBase64)
                 guard let data = Data(base64Encoded: cleaned, options: .ignoreUnknownCharacters),
+                      !data.isEmpty,
+                      data.count <= Self.maxOcrImageBytes,
                       let uiImage = UIImage(data: data) else {
-                    throw BridgeError.invalidParams("Unable to decode base64 image for OCR")
+                    throw BridgeError.invalidParams("Unable to decode base64 image for OCR or image exceeds 15 MB")
                 }
 
                 let text = try Self.recognizeText(in: uiImage)

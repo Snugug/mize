@@ -58,20 +58,39 @@ final class QRScannerService {
         }
     }
 
-    /// Parses a scanned QR string into `{ code?, url? }`.
+    private static let allowedSyncHosts: Set<String> = [
+        "mize.place", "www.mize.place", "mize.app", "www.mize.app",
+    ]
+    private static let maxQRPayloadLength = 2048
+
+    /// Parses a scanned QR string into `{ code, url? }`, strictly requiring either:
+    /// - `https://(www.)mize.(place|app)/sync/<CROCKFORD_CODE>`
+    /// - `mize://sync/<CROCKFORD_CODE>`
+    /// - a raw Crockford Base32 sync code (`XXXX-XXXX` / `XXXXXXXX`)
     static func parseQRPayload(_ raw: String) -> [String: Any]? {
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return nil }
+        guard !trimmed.isEmpty, trimmed.count <= Self.maxQRPayloadLength else { return nil }
 
         // Check URL form: https://mize.place/sync/<CODE>, https://mize.app/sync/<CODE>, mize://sync/<CODE>
-        if let url = URL(string: trimmed), let scheme = url.scheme?.lowercased(),
-           (scheme == "https" || scheme == "http" || scheme == "mize") {
-            let extractedCode = extractSyncCode(from: url)
-            var result: [String: Any] = ["url": trimmed]
-            if let extractedCode {
-                result["code"] = extractedCode
+        if let url = URL(string: trimmed), let scheme = url.scheme?.lowercased() {
+            if scheme == "https" {
+                guard let host = url.host?.lowercased(),
+                      Self.allowedSyncHosts.contains(host),
+                      let extractedCode = extractSyncCode(from: url) else {
+                    return nil
+                }
+                return ["url": trimmed, "code": extractedCode]
             }
-            return result
+
+            if scheme == "mize" {
+                guard url.host?.lowercased() == "sync",
+                      let extractedCode = extractSyncCode(from: url) else {
+                    return nil
+                }
+                return ["url": trimmed, "code": extractedCode]
+            }
+
+            return nil
         }
 
         // Check raw Crockford Base32 sync code (XXXX-XXXX or XXXXXXXX)
@@ -83,18 +102,16 @@ final class QRScannerService {
     }
 
     private static func extractSyncCode(from url: URL) -> String? {
+        let parts = url.pathComponents.filter { $0 != "/" }
         if url.scheme?.lowercased() == "mize", url.host?.lowercased() == "sync" {
-            let candidate = url.pathComponents.filter { $0 != "/" }.first ?? ""
-            return matchRawCrockfordCode(candidate) ?? (candidate.isEmpty ? nil : candidate)
+            guard parts.count == 1 else { return nil }
+            return matchRawCrockfordCode(parts[0])
         }
 
-        let parts = url.pathComponents.filter { $0 != "/" }
-        if let syncIndex = parts.firstIndex(where: { $0.lowercased() == "sync" }),
-           syncIndex + 1 < parts.count {
-            let candidate = parts[syncIndex + 1]
-            return matchRawCrockfordCode(candidate) ?? (candidate.isEmpty ? nil : candidate)
+        guard parts.count == 2, parts[0].lowercased() == "sync" else {
+            return nil
         }
-        return nil
+        return matchRawCrockfordCode(parts[1])
     }
 
     private static func matchRawCrockfordCode(_ raw: String) -> String? {

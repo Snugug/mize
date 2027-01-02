@@ -34,7 +34,10 @@ final class SQLiteDatabase: @unchecked Sendable {
 
     private func openAndMigrate() throws {
         try paths.ensureDirectoriesExist()
-        let flags = SQLITE_OPEN_CREATE | SQLITE_OPEN_READWRITE | SQLITE_OPEN_FULLMUTEX
+        let flags = SQLITE_OPEN_CREATE
+            | SQLITE_OPEN_READWRITE
+            | SQLITE_OPEN_FULLMUTEX
+            | SQLITE_OPEN_FILEPROTECTION_COMPLETEUNTILFIRSTUSERAUTHENTICATION
         var handle: OpaquePointer?
         let rc = sqlite3_open_v2(paths.databaseURL.path, &handle, flags, nil)
         guard rc == SQLITE_OK, let handle else {
@@ -302,7 +305,7 @@ final class SQLiteDatabase: @unchecked Sendable {
             let height = image.optionalInt64("height") ?? 0
 
             let written = try imageStore.writeImage(hash: hash, mimeType: mimeType, base64: base64)
-            let byteLength = image.optionalInt64("byteLength") ?? Int64(written.byteLength)
+            let byteLength = Int64(written.byteLength)
 
             do {
                 try upsertImageMetaLocked(
@@ -479,7 +482,7 @@ final class SQLiteDatabase: @unchecked Sendable {
 
                         let written = try imageStore.writeImage(hash: hash, mimeType: mimeType, base64: base64)
                         newlyWrittenFiles.append(written.fileURL)
-                        let byteLength = img.optionalInt64("byteLength") ?? Int64(written.byteLength)
+                        let byteLength = Int64(written.byteLength)
 
                         try upsertImageMetaLocked(
                             hash: hash,

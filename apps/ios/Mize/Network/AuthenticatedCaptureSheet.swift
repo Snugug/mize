@@ -18,6 +18,8 @@ final class AuthenticatedCaptureService {
             throw BridgeError.invalidParams("URL must be a valid http:// or https:// address")
         }
 
+        try await SSRFGuard.validateURL(url)
+
         guard let hostVC = presenter() else {
             throw BridgeError.internalError("No active view controller to present capture sheet")
         }
@@ -48,6 +50,8 @@ private final class AuthenticatedCaptureViewController: UIViewController,
     WKNavigationDelegate,
     UIAdaptivePresentationControllerDelegate
 {
+    private static let maxExtractedJsonBytes = 512 * 1024 // 512 KB
+
     private let initialURL: URL
     private let dataStore: WKWebsiteDataStore
     private var completion: ((Result<[String: Any], Error>) -> Void)?
@@ -160,6 +164,31 @@ private final class AuthenticatedCaptureViewController: UIViewController,
         webView.load(URLRequest(url: initialURL))
     }
 
+    // MARK: - WKNavigationDelegate (SSRF + Scheme Hardening)
+
+    func webView(
+        _ webView: WKWebView,
+        decidePolicyFor navigationAction: WKNavigationAction,
+        decisionHandler: @escaping (WKNavigationActionPolicy) -> Void
+    ) {
+        guard let url = navigationAction.request.url,
+              let scheme = url.scheme?.lowercased(),
+              (scheme == "http" || scheme == "https"),
+              url.host != nil else {
+            decisionHandler(.cancel)
+            return
+        }
+
+        Task { @MainActor in
+            do {
+                try await SSRFGuard.validateURL(url)
+                decisionHandler(.allow)
+            } catch {
+                decisionHandler(.cancel)
+            }
+        }
+    }
+
     private func observeWebViewState() {
         progressObservation = webView.observe(\.estimatedProgress, options: [.new]) { [weak self] wv, _ in
             Task { @MainActor in
@@ -215,15 +244,23 @@ private final class AuthenticatedCaptureViewController: UIViewController,
         Task { @MainActor in
             do {
                 let extractorSource = try Self.loadShareExtractorScript()
-                let script = """
-                \(extractorSource)
-                ;window.__mizeExtractRecipeJson();
-                """
-
-                let rawResult = try await webView.evaluateJavaScript(script)
+                // Execute share-extractor.js inside the isolated .defaultClient WKContentWorld
+                // so untrusted page scripts in .page cannot tamper with extraction or globals.
+                // Trailing `;null;` avoids WKError.javaScriptResultTypeIsUnsupported on function assignment.
+                _ = try await webView.evaluateJavaScript(
+                    "\(extractorSource)\n;null;",
+                    in: nil,
+                    in: .defaultClient
+                )
+                let rawResult = try await webView.evaluateJavaScript(
+                    "globalThis.__mizeExtractRecipeJson()",
+                    in: nil,
+                    in: .defaultClient
+                )
                 guard let jsonString = rawResult as? String,
+                      jsonString.utf8.count <= Self.maxExtractedJsonBytes,
                       let page = BridgeJSON.parseObject(from: jsonString) else {
-                    throw BridgeError.internalError("Failed to extract recipe payload from page.")
+                    throw BridgeError.internalError("Failed to extract recipe payload from page (invalid or exceeded 512 KB limit).")
                 }
 
                 dismiss(animated: true) {
@@ -235,6 +272,7 @@ private final class AuthenticatedCaptureViewController: UIViewController,
             } catch {
                 self.importUIButton.isEnabled = true
                 self.importButton.isEnabled = true
+                guard presentedViewController == nil else { return }
                 let alert = UIAlertController(
                     title: "Couldn't Extract Recipe",
                     message: error.localizedDescription,

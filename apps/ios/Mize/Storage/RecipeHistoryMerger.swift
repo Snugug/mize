@@ -9,7 +9,8 @@ enum RecipeHistoryMerger {
     // MARK: - Baseline ID & Snapshot Extraction
 
     static func makeBaselineRevisionId(recipeId: String, updatedAt: Double) -> String {
-        let ts: Int64 = updatedAt.isFinite ? max(0, Int64(floor(updatedAt))) : 0
+        let floored = floor(updatedAt)
+        let ts: Int64 = floored.isFinite ? max(0, BridgeJSON.clampedInt64(from: floored)) : 0
         return "baseline-\(recipeId)-\(ts)"
     }
 
@@ -192,10 +193,11 @@ enum RecipeHistoryMerger {
         guard let span, let rawMin = numericDouble(span["minMinutes"]) else {
             return NSNull()
         }
-        let minVal = Int(rawMin.rounded())
+        let minVal = BridgeJSON.clampedInt(from: rawMin.rounded())
         let maxVal: Int
-        if let rawMax = numericDouble(span["maxMinutes"]), Int(rawMax.rounded()) > minVal {
-            maxVal = Int(rawMax.rounded())
+        if let rawMax = numericDouble(span["maxMinutes"]) {
+            let roundedMax = BridgeJSON.clampedInt(from: rawMax.rounded())
+            maxVal = roundedMax > minVal ? roundedMax : minVal
         } else {
             maxVal = minVal
         }

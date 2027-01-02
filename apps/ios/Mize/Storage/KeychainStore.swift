@@ -18,6 +18,7 @@ final class KeychainStore: @unchecked Sendable {
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
             kSecAttrAccount as String: name,
+            kSecAttrSynchronizable as String: kCFBooleanFalse as Any,
             kSecReturnAttributes as String: false,
             kSecMatchLimit as String: kSecMatchLimitOne,
         ]
@@ -30,6 +31,7 @@ final class KeychainStore: @unchecked Sendable {
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
             kSecAttrAccount as String: name,
+            kSecAttrSynchronizable as String: kCFBooleanFalse as Any,
             kSecReturnData as String: true,
             kSecMatchLimit as String: kSecMatchLimitOne,
         ]
@@ -51,11 +53,12 @@ final class KeychainStore: @unchecked Sendable {
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
             kSecAttrAccount as String: name,
+            kSecAttrSynchronizable as String: kCFBooleanFalse as Any,
         ]
 
         let attributesToUpdate: [String: Any] = [
             kSecValueData as String: data,
-            kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly,
+            kSecAttrAccessible as String: kSecAttrAccessibleWhenUnlockedThisDeviceOnly,
         ]
 
         let updateStatus = SecItemUpdate(
@@ -70,16 +73,26 @@ final class KeychainStore: @unchecked Sendable {
         if updateStatus == errSecItemNotFound {
             var addQuery = baseQuery
             addQuery[kSecValueData as String] = data
-            addQuery[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+            addQuery[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
             let addStatus = SecItemAdd(addQuery as CFDictionary, nil)
             return addStatus == errSecSuccess
         }
 
-        // Fallback: delete and re-add if accessibility metadata differed
+        // Only delete-and-readd on attribute/schema mismatch errors; never destroy secrets
+        // on transient errors like errSecInteractionNotAllowed (locked device).
+        let isSchemaMismatch =
+            updateStatus == errSecParam ||
+            updateStatus == errSecDuplicateItem ||
+            updateStatus == errSecDecode ||
+            updateStatus == errSecNoSuchAttr
+        guard isSchemaMismatch else {
+            return false
+        }
+
         SecItemDelete(baseQuery as CFDictionary)
         var retryQuery = baseQuery
         retryQuery[kSecValueData as String] = data
-        retryQuery[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+        retryQuery[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
         return SecItemAdd(retryQuery as CFDictionary, nil) == errSecSuccess
     }
 
@@ -88,6 +101,7 @@ final class KeychainStore: @unchecked Sendable {
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
             kSecAttrAccount as String: name,
+            kSecAttrSynchronizable as String: kCFBooleanFalse as Any,
         ]
         SecItemDelete(query as CFDictionary)
     }

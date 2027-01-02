@@ -9,20 +9,50 @@ final class BundleSchemeHandler: NSObject, WKURLSchemeHandler {
     static let host = "app"
     static let entryURL = URL(string: "mize-app://app/")!
 
+    private static let htmlContentSecurityPolicy = [
+        "default-src 'self'",
+        "script-src 'self'",
+        "style-src 'self' 'unsafe-inline' https://use.typekit.net https://p.typekit.net",
+        "font-src 'self' https://use.typekit.net https://p.typekit.net",
+        "img-src 'self' data: blob: https:",
+        "connect-src 'self' https://www.googleapis.com https://*.metered.ca wss://*.metered.ca https://*.metered.live",
+        "worker-src 'self'",
+        "object-src 'none'",
+        "frame-src 'none'",
+        "frame-ancestors 'none'",
+        "base-uri 'self'",
+        "form-action 'self'",
+    ].joined(separator: "; ")
+
     private let bundleRootURL: URL?
+
+    static func isAppOrigin(_ url: URL?) -> Bool {
+        guard let url,
+              url.scheme?.lowercased() == Self.scheme,
+              url.host?.lowercased() == Self.host else {
+            return false
+        }
+        if let port = url.port, port != 0 {
+            return false
+        }
+        return true
+    }
 
     override init() {
         if let folderURL = Bundle.main.resourceURL?.appendingPathComponent("WebBundle", isDirectory: true),
            FileManager.default.fileExists(atPath: folderURL.path) {
-            self.bundleRootURL = folderURL.standardizedFileURL
+            self.bundleRootURL = folderURL.resolvingSymlinksInPath().standardizedFileURL
         } else {
-            self.bundleRootURL = Bundle.main.url(forResource: "WebBundle", withExtension: nil)?.standardizedFileURL
+            self.bundleRootURL = Bundle.main.url(forResource: "WebBundle", withExtension: nil)?
+                .resolvingSymlinksInPath()
+                .standardizedFileURL
         }
         super.init()
     }
 
     func webView(_ webView: WKWebView, start urlSchemeTask: WKURLSchemeTask) {
-        guard let requestURL = urlSchemeTask.request.url else {
+        guard let requestURL = urlSchemeTask.request.url,
+              Self.isAppOrigin(requestURL) else {
             urlSchemeTask.didFailWithError(URLError(.badURL))
             return
         }
@@ -40,13 +70,20 @@ final class BundleSchemeHandler: NSObject, WKURLSchemeHandler {
         }
 
         let mimeType = Self.mimeType(forPathExtension: fileURL.pathExtension)
-        let headers: [String: String] = [
+        let isHTML = mimeType == "text/html"
+        var headers: [String: String] = [
             "Content-Type": Self.contentTypeHeader(for: mimeType),
             "Content-Length": String(data.count),
-            "Cache-Control": fileURL.pathExtension.lowercased() == "html"
+            "Cache-Control": isHTML
                 ? "no-cache"
                 : "public, max-age=31536000, immutable",
+            "X-Content-Type-Options": "nosniff",
+            "Referrer-Policy": "no-referrer",
+            "X-Frame-Options": "DENY",
         ]
+        if isHTML {
+            headers["Content-Security-Policy"] = Self.htmlContentSecurityPolicy
+        }
 
         guard let response = HTTPURLResponse(
             url: requestURL,
@@ -71,21 +108,46 @@ final class BundleSchemeHandler: NSObject, WKURLSchemeHandler {
 
     private func resolveBundleFile(for requestURL: URL, root: URL) -> URL? {
         let rawPath = requestURL.path
-        let trimmed = rawPath.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+        if rawPath.contains("\0") || requestURL.absoluteString.contains("\0") {
+            return nil
+        }
+
+        let segments = rawPath.split(separator: "/", omittingEmptySubsequences: true)
+        for segment in segments {
+            if segment.hasPrefix(".") || segment.contains("\0") {
+                return nil
+            }
+        }
+
+        let canonicalRoot = root.resolvingSymlinksInPath().standardizedFileURL
+        let rootPrefix = canonicalRoot.path.hasSuffix("/")
+            ? canonicalRoot.path
+            : canonicalRoot.path + "/"
+
+        let trimmed = segments.map(String.init).joined(separator: "/")
 
         if !trimmed.isEmpty {
-            let candidate = root.appendingPathComponent(trimmed).standardizedFileURL
-            // Guard against path traversal outside WebBundle/
-            if candidate.path.hasPrefix(root.path + "/") {
-                var isDir: ObjCBool = false
-                if FileManager.default.fileExists(atPath: candidate.path, isDirectory: &isDir) {
-                    if !isDir.boolValue {
-                        return candidate
-                    }
-                    let nestedIndex = candidate.appendingPathComponent("index.html")
-                    if FileManager.default.fileExists(atPath: nestedIndex.path) {
-                        return nestedIndex
-                    }
+            let candidate = canonicalRoot
+                .appendingPathComponent(trimmed)
+                .resolvingSymlinksInPath()
+                .standardizedFileURL
+            // Guard against path traversal and symlink escapes outside WebBundle/
+            guard candidate.path.hasPrefix(rootPrefix) else {
+                return nil
+            }
+
+            var isDir: ObjCBool = false
+            if FileManager.default.fileExists(atPath: candidate.path, isDirectory: &isDir) {
+                if !isDir.boolValue {
+                    return candidate
+                }
+                let nestedIndex = candidate
+                    .appendingPathComponent("index.html")
+                    .resolvingSymlinksInPath()
+                    .standardizedFileURL
+                if nestedIndex.path.hasPrefix(rootPrefix),
+                   FileManager.default.fileExists(atPath: nestedIndex.path) {
+                    return nestedIndex
                 }
             }
 
@@ -98,21 +160,34 @@ final class BundleSchemeHandler: NSObject, WKURLSchemeHandler {
         }
 
         // SPA fallback to WebBundle/index.html for `/`, `/recipe/...`, `/meals`, `/grocery`, `/meal/...`, `/sync/...`
-        let indexURL = root.appendingPathComponent("index.html")
-        return FileManager.default.fileExists(atPath: indexURL.path) ? indexURL : nil
+        let indexURL = canonicalRoot
+            .appendingPathComponent("index.html")
+            .resolvingSymlinksInPath()
+            .standardizedFileURL
+        guard indexURL.path.hasPrefix(rootPrefix),
+              FileManager.default.fileExists(atPath: indexURL.path) else {
+            return nil
+        }
+        return indexURL
     }
 
     private func respondNotFound(url: URL, task: WKURLSchemeTask) {
         let body = Data("Not Found".utf8)
-        let response = HTTPURLResponse(
+        guard let response = HTTPURLResponse(
             url: url,
             statusCode: 404,
             httpVersion: "HTTP/1.1",
             headerFields: [
                 "Content-Type": "text/plain; charset=utf-8",
                 "Content-Length": String(body.count),
+                "X-Content-Type-Options": "nosniff",
+                "Referrer-Policy": "no-referrer",
+                "X-Frame-Options": "DENY",
             ]
-        )!
+        ) else {
+            task.didFailWithError(URLError(.cannotDecodeContentData))
+            return
+        }
         task.didReceive(response)
         task.didReceive(body)
         task.didFinish()
@@ -130,15 +205,22 @@ final class BundleSchemeHandler: NSObject, WKURLSchemeHandler {
         </html>
         """
         let body = Data(html.utf8)
-        let response = HTTPURLResponse(
+        guard let response = HTTPURLResponse(
             url: url,
             statusCode: 200,
             httpVersion: "HTTP/1.1",
             headerFields: [
                 "Content-Type": "text/html; charset=utf-8",
                 "Content-Length": String(body.count),
+                "X-Content-Type-Options": "nosniff",
+                "Referrer-Policy": "no-referrer",
+                "X-Frame-Options": "DENY",
+                "Content-Security-Policy": Self.htmlContentSecurityPolicy,
             ]
-        )!
+        ) else {
+            task.didFailWithError(URLError(.cannotDecodeContentData))
+            return
+        }
         task.didReceive(response)
         task.didReceive(body)
         task.didFinish()

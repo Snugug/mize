@@ -9,6 +9,7 @@ struct MizeApp: App {
 
     init() {
         Self.configurePersistentURLCache()
+        FileShareService.cleanupStaleTempDirectories()
         self.bridgeRouter = BridgeRouter()
     }
 
@@ -19,7 +20,8 @@ struct MizeApp: App {
                     bridgeRouter.handleIncomingURL(url)
                 }
                 .onContinueUserActivity(NSUserActivityTypeBrowsingWeb) { userActivity in
-                    if let url = userActivity.webpageURL {
+                    if let url = userActivity.webpageURL,
+                       url.scheme?.lowercased() == "https" {
                         bridgeRouter.handleIncomingURL(url)
                     }
                 }

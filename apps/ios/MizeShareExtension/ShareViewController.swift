@@ -1,4 +1,5 @@
 import Foundation
+import ImageIO
 import ObjectiveC
 import UIKit
 import UniformTypeIdentifiers
@@ -10,6 +11,13 @@ import UniformTypeIdentifiers
 final class ShareViewController: UIViewController {
     private static let maxImages = 6
     private static let maxImageDimension: CGFloat = 1200
+    private static let maxFileBytes = 25 * 1024 * 1024 // 25 MB
+    private static let maxTextBytes = 200 * 1024 // 200 KB
+    private static let maxScrapedPageBytes = 512 * 1024 // 512 KB
+    private static let maxImageInputBytes = 25 * 1024 * 1024 // 25 MB
+    private static let maxURLLength = 4096
+    private static let maxTitleLength = 512
+    private static let maxFilenameLength = 128
     private static let handoffURL = URL(string: "mize://handoff")!
     private static let recipeTypeID = "app.mize.recipe"
     private static let recipeBookTypeID = "app.mize.recipebook"
@@ -85,6 +93,7 @@ final class ShareViewController: UIViewController {
             .compactMap { $0.attributedTitle?.string ?? $0.attributedContentText?.string }
             .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
             .first(where: { !$0.isEmpty })
+            .map { String($0.prefix(Self.maxTitleLength)) }
 
         if let payload = await extractPayload(from: providers, titleHint: sharedTitle) {
             do {
@@ -119,7 +128,7 @@ final class ShareViewController: UIViewController {
             }
         }
 
-        // 3. Images (up to 6, resized JPEG raw base64)
+        // 3. Images (up to 6, downsampled JPEG raw base64 via CGImageSource)
         let imageProviders = providers.filter {
             $0.hasItemConformingToTypeIdentifier(UTType.image.identifier)
         }
@@ -142,7 +151,7 @@ final class ShareViewController: UIViewController {
         for provider in providers where provider.hasItemConformingToTypeIdentifier(UTType.url.identifier) {
             if let url = await loadURL(from: provider) {
                 let scheme = url.scheme?.lowercased() ?? ""
-                if scheme == "http" || scheme == "https" {
+                if (scheme == "http" || scheme == "https"), url.absoluteString.count <= Self.maxURLLength {
                     var payload: [String: Any] = [
                         "kind": "url",
                         "url": url.absoluteString,
@@ -161,9 +170,10 @@ final class ShareViewController: UIViewController {
         for provider in providers where provider.hasItemConformingToTypeIdentifier(UTType.plainText.identifier) {
             if let text = await loadText(from: provider) {
                 let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-                guard !trimmed.isEmpty else { continue }
+                guard !trimmed.isEmpty, trimmed.utf8.count <= Self.maxTextBytes else { continue }
 
-                if let singleURL = Self.extractSingleHTTPURL(from: trimmed) {
+                if let singleURL = Self.extractSingleHTTPURL(from: trimmed),
+                   singleURL.absoluteString.count <= Self.maxURLLength {
                     var payload: [String: Any] = [
                         "kind": "url",
                         "url": singleURL.absoluteString,
@@ -190,7 +200,10 @@ final class ShareViewController: UIViewController {
         guard let item = await loadItem(from: provider, typeIdentifier: UTType.propertyList.identifier),
               let dict = item as? [String: Any],
               let jsResults = dict[NSExtensionJavaScriptPreprocessingResultsKey] as? [String: Any],
-              let scrapedPage = jsResults["scrapedPage"] as? [String: Any] else {
+              let scrapedPage = jsResults["scrapedPage"] as? [String: Any],
+              JSONSerialization.isValidJSONObject(scrapedPage),
+              let serialized = try? JSONSerialization.data(withJSONObject: scrapedPage, options: []),
+              serialized.count <= Self.maxScrapedPageBytes else {
             return nil
         }
         return scrapedPage
@@ -214,10 +227,12 @@ final class ShareViewController: UIViewController {
                 }
             } else if let data = item as? Data,
                       (typeId == Self.recipeTypeID || typeId == Self.recipeBookTypeID),
+                      data.count > 0,
+                      data.count <= Self.maxFileBytes,
                       let content = String(data: data, encoding: .utf8) {
                 let defaultExt = typeId == Self.recipeBookTypeID ? "recipebook" : "mizerecipe"
-                let baseName = provider.suggestedName ?? "shared"
-                let filename = baseName.hasSuffix(".\(defaultExt)") ? baseName : "\(baseName).\(defaultExt)"
+                let rawName = provider.suggestedName ?? "shared.\(defaultExt)"
+                let filename = Self.sanitizeFilename(rawName, requiredExtension: defaultExt)
                 return [
                     "kind": "file",
                     "filename": filename,
@@ -238,13 +253,23 @@ final class ShareViewController: UIViewController {
         defer {
             if didAccess { url.stopAccessingSecurityScopedResource() }
         }
+        // Pre-read size cap check (<= 25 MB) before loading into extension memory
+        guard let values = try? url.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey]),
+              values.isRegularFile == true,
+              let fileSize = values.fileSize,
+              fileSize > 0,
+              fileSize <= Self.maxFileBytes else {
+            return nil
+        }
         guard let data = try? Data(contentsOf: url),
+              data.count <= Self.maxFileBytes,
               let content = String(data: data, encoding: .utf8) else {
             return nil
         }
+        let filename = Self.sanitizeFilename(url.lastPathComponent, requiredExtension: ext)
         return [
             "kind": "file",
-            "filename": url.lastPathComponent,
+            "filename": filename,
             "content": content,
         ]
     }
@@ -257,43 +282,48 @@ final class ShareViewController: UIViewController {
             return nil
         }
 
-        let image: UIImage?
-        var filename = provider.suggestedName
+        var rawFilename = provider.suggestedName
+        let jpegData: Data?
 
-        if let uiImage = item as? UIImage {
-            image = uiImage
-        } else if let fileURL = item as? URL {
+        if let fileURL = item as? URL {
             let didAccess = fileURL.startAccessingSecurityScopedResource()
             defer {
                 if didAccess { fileURL.stopAccessingSecurityScopedResource() }
             }
-            filename = filename ?? fileURL.lastPathComponent
-            if let data = try? Data(contentsOf: fileURL) {
-                image = UIImage(data: data)
+            rawFilename = rawFilename ?? fileURL.lastPathComponent
+            if let values = try? fileURL.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey]),
+               values.isRegularFile == true,
+               let fileSize = values.fileSize,
+               fileSize > 0,
+               fileSize <= Self.maxImageInputBytes {
+                jpegData = Self.downsampleImageToJPEG(fromURL: fileURL, maxPixelSize: Int(Self.maxImageDimension))
             } else {
-                image = nil
+                jpegData = nil
             }
         } else if let data = item as? Data {
-            image = UIImage(data: data)
+            if data.count > 0 && data.count <= Self.maxImageInputBytes {
+                jpegData = Self.downsampleImageToJPEG(fromData: data, maxPixelSize: Int(Self.maxImageDimension))
+            } else {
+                jpegData = nil
+            }
+        } else if let uiImage = item as? UIImage {
+            jpegData = Self.encodeResizedJPEG(uiImage, maxDimension: Self.maxImageDimension)
         } else {
-            image = nil
+            jpegData = nil
         }
 
-        guard let image,
-              let jpegData = Self.encodeResizedJPEG(image, maxDimension: Self.maxImageDimension) else {
+        guard let jpegData, !jpegData.isEmpty else {
             return nil
         }
 
-        var entry: [String: Any] = [
+        let fallbackName = "shared-image-\(fallbackIndex).jpg"
+        let safeFilename = Self.sanitizeFilename(rawFilename ?? fallbackName, requiredExtension: "jpg")
+
+        return [
             "base64": jpegData.base64EncodedString(),
             "mimeType": "image/jpeg",
+            "filename": safeFilename,
         ]
-        if let filename, !filename.isEmpty {
-            entry["filename"] = filename
-        } else {
-            entry["filename"] = "shared-image-\(fallbackIndex).jpg"
-        }
-        return entry
     }
 
     private func loadURL(from provider: NSItemProvider) async -> URL? {
@@ -303,10 +333,12 @@ final class ShareViewController: UIViewController {
         if let url = item as? URL {
             return url
         }
-        if let str = item as? String {
+        if let str = item as? String, str.count <= Self.maxURLLength {
             return URL(string: str)
         }
-        if let data = item as? Data, let str = String(data: data, encoding: .utf8) {
+        if let data = item as? Data,
+           data.count <= Self.maxURLLength,
+           let str = String(data: data, encoding: .utf8) {
             return URL(string: str)
         }
         return nil
@@ -317,9 +349,10 @@ final class ShareViewController: UIViewController {
             return nil
         }
         if let str = item as? String {
-            return str
+            return str.utf8.count <= Self.maxTextBytes ? str : nil
         }
         if let data = item as? Data {
+            guard data.count <= Self.maxTextBytes else { return nil }
             return String(data: data, encoding: .utf8)
         }
         return nil
@@ -338,11 +371,15 @@ final class ShareViewController: UIViewController {
     private func openHostApp() async {
         let url = Self.handoffURL
 
-        // Walk the responder chain to reach UIApplication safely under APPLICATION_EXTENSION_API_ONLY=YES
+        // Walk the responder chain to reach UIApplication safely under APPLICATION_EXTENSION_API_ONLY=YES,
+        // verifying the responder is strictly a UIApplication instance before IMP invocation.
         let selector = sel_registerName("openURL:options:completionHandler:")
+        let uiApplicationClass: AnyClass? = NSClassFromString("UIApplication")
         var responder: UIResponder? = self
         while let current = responder {
-            if current.responds(to: selector) {
+            if let appClass = uiApplicationClass,
+               current.isKind(of: appClass),
+               current.responds(to: selector) {
                 typealias OpenURLIMP = @convention(c) (
                     AnyObject,
                     Selector,
@@ -412,6 +449,96 @@ final class ShareViewController: UIViewController {
             return nil
         }
         return url
+    }
+
+    private static func sanitizeFilename(_ raw: String, requiredExtension: String) -> String {
+        let base = URL(fileURLWithPath: raw).lastPathComponent
+        let forbidden = CharacterSet(charactersIn: "/\\:*?\"<>|")
+            .union(.controlCharacters)
+            .union(.illegalCharacters)
+
+        var filtered: [UnicodeScalar] = []
+        filtered.reserveCapacity(base.unicodeScalars.count)
+        for scalar in base.unicodeScalars {
+            let v = scalar.value
+            let isBidi =
+                (v >= 0x202A && v <= 0x202E) ||
+                (v >= 0x2066 && v <= 0x2069) ||
+                v == 0x200E || v == 0x200F || v == 0x061C
+            if isBidi {
+                continue
+            }
+            if forbidden.contains(scalar) {
+                filtered.append("-")
+            } else {
+                filtered.append(scalar)
+            }
+        }
+
+        let cleaned = String(String.UnicodeScalarView(filtered))
+            .trimmingCharacters(in: CharacterSet.whitespacesAndNewlines.union(CharacterSet(charactersIn: ".")))
+        let parsed = URL(fileURLWithPath: cleaned)
+        var stem = parsed.pathExtension.isEmpty
+            ? cleaned
+            : parsed.deletingPathExtension().lastPathComponent
+        stem = stem.trimmingCharacters(in: CharacterSet.whitespacesAndNewlines.union(CharacterSet(charactersIn: ".")))
+        if stem.isEmpty || stem == "." || stem == ".." {
+            stem = "shared"
+        }
+
+        let maxStemLen = max(1, Self.maxFilenameLength - requiredExtension.count - 1)
+        if stem.count > maxStemLen {
+            stem = String(stem.prefix(maxStemLen))
+                .trimmingCharacters(in: CharacterSet.whitespacesAndNewlines.union(CharacterSet(charactersIn: ".")))
+            if stem.isEmpty {
+                stem = "shared"
+            }
+        }
+
+        return "\(stem).\(requiredExtension)"
+    }
+
+    /// Memory-safe downsampling using ImageIO (`CGImageSourceCreateThumbnailAtIndex`) so large
+    /// camera photos never decode full uncompressed bitmaps inside the ~120 MB Share Extension limit.
+    private static func downsampleImageToJPEG(
+        fromURL url: URL,
+        maxPixelSize: Int,
+        quality: CGFloat = 0.82
+    ) -> Data? {
+        let sourceOptions: [CFString: Any] = [kCGImageSourceShouldCache: false]
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, sourceOptions as CFDictionary) else {
+            return nil
+        }
+        return encodeThumbnailJPEG(from: source, maxPixelSize: maxPixelSize, quality: quality)
+    }
+
+    private static func downsampleImageToJPEG(
+        fromData data: Data,
+        maxPixelSize: Int,
+        quality: CGFloat = 0.82
+    ) -> Data? {
+        let sourceOptions: [CFString: Any] = [kCGImageSourceShouldCache: false]
+        guard let source = CGImageSourceCreateWithData(data as CFData, sourceOptions as CFDictionary) else {
+            return nil
+        }
+        return encodeThumbnailJPEG(from: source, maxPixelSize: maxPixelSize, quality: quality)
+    }
+
+    private static func encodeThumbnailJPEG(
+        from source: CGImageSource,
+        maxPixelSize: Int,
+        quality: CGFloat
+    ) -> Data? {
+        let thumbOptions: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceShouldCacheImmediately: true,
+            kCGImageSourceThumbnailMaxPixelSize: maxPixelSize,
+        ]
+        guard let cgImage = CGImageSourceCreateThumbnailAtIndex(source, 0, thumbOptions as CFDictionary) else {
+            return nil
+        }
+        return UIImage(cgImage: cgImage).jpegData(compressionQuality: quality)
     }
 
     private static func encodeResizedJPEG(

@@ -9,6 +9,15 @@ import WebKit
 /// `app.backPressed`, `llm:downloadProgress`) to `window.__mizeNativeEvent`.
 final class BridgeRouter: NSObject, WKScriptMessageHandler {
     static let messageHandlerName = "mizeBridge"
+    private static let maxIncomingURLLength = 2048
+    private static let maxIncomingFileBytes = 25 * 1024 * 1024 // 25 MB
+    private static let allowedIncomingFileExtensions: Set<String> = ["mizerecipe", "recipebook"]
+    private static let allowedCustomSchemeHosts: Set<String> = [
+        "handoff", "sync", "recipe", "meals", "grocery", "import",
+    ]
+    private static let allowedUniversalLinkHosts: Set<String> = [
+        "mize.place", "www.mize.place", "mize.app", "www.mize.app",
+    ]
 
     private let database: SQLiteDatabase?
     private let databaseInitError: Error?
@@ -79,22 +88,29 @@ final class BridgeRouter: NSObject, WKScriptMessageHandler {
             return
         }
 
-        guard let scheme = url.scheme?.lowercased() else { return }
-
-        if scheme == "mize" {
-            if url.host?.lowercased() == "handoff" {
-                flushPendingHandoffsIfReady()
-                return
-            }
-            deliverDeepLink(url.absoluteString)
+        let rawURL = url.absoluteString
+        guard rawURL.count <= Self.maxIncomingURLLength,
+              let scheme = url.scheme?.lowercased(),
+              let host = url.host?.lowercased() else {
             return
         }
 
-        if scheme == "https" || scheme == "http" {
-            let host = url.host?.lowercased() ?? ""
-            if host == "mize.place" || host == "www.mize.place" ||
-               host == "mize.app" || host == "www.mize.app" {
-                deliverDeepLink(url.absoluteString)
+        if scheme == "mize" {
+            guard Self.allowedCustomSchemeHosts.contains(host) else {
+                return
+            }
+            if host == "handoff" {
+                flushPendingHandoffsIfReady()
+                return
+            }
+            deliverDeepLink(rawURL)
+            return
+        }
+
+        // Universal Links must use HTTPS only (never plaintext HTTP)
+        if scheme == "https" {
+            if Self.allowedUniversalLinkHosts.contains(host) {
+                deliverDeepLink(rawURL)
             }
         }
     }
@@ -106,6 +122,7 @@ final class BridgeRouter: NSObject, WKScriptMessageHandler {
 
     @MainActor
     private func handleIncomingFileURL(_ fileURL: URL) {
+        let ext = fileURL.pathExtension.lowercased()
         let didAccess = fileURL.startAccessingSecurityScopedResource()
         defer {
             if didAccess {
@@ -113,12 +130,45 @@ final class BridgeRouter: NSObject, WKScriptMessageHandler {
             }
         }
 
-        guard let data = try? Data(contentsOf: fileURL),
+        let resolvedURL = fileURL.resolvingSymlinksInPath().standardizedFileURL
+        let isInboxCopy = Self.isInsideDocumentsInbox(resolvedURL)
+
+        // Reject files inside App Group / Library / Application Support / Caches containers
+        guard !Self.isInsideRestrictedContainer(resolvedURL) else {
+            return
+        }
+
+        // Clean up Documents/Inbox copies once handled (whether valid or rejected)
+        defer {
+            if isInboxCopy {
+                try? FileManager.default.removeItem(at: resolvedURL)
+            }
+        }
+
+        guard Self.allowedIncomingFileExtensions.contains(ext) else {
+            return
+        }
+
+        // Enforce regular file and <= 25 MB size cap BEFORE reading into memory
+        guard let values = try? resolvedURL.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey]),
+              values.isRegularFile == true,
+              let fileSize = values.fileSize,
+              fileSize > 0,
+              fileSize <= Self.maxIncomingFileBytes else {
+            return
+        }
+
+        guard let data = try? Data(contentsOf: resolvedURL),
+              data.count <= Self.maxIncomingFileBytes,
               let content = String(data: data, encoding: .utf8) else {
             return
         }
 
-        let filename = fileURL.lastPathComponent.isEmpty ? "recipe.mizerecipe" : fileURL.lastPathComponent
+        let rawName = resolvedURL.lastPathComponent
+        let defaultMime = ext == "recipebook"
+            ? "application/vnd.mize.recipebook+json"
+            : "application/vnd.mize.recipe+json"
+        let filename = FileShareService.sanitizeFilename(rawName, mimeType: defaultMime)
         let payload: [String: Any] = [
             "kind": "file",
             "filename": filename,
@@ -141,6 +191,41 @@ final class BridgeRouter: NSObject, WKScriptMessageHandler {
                 }
             }
         }
+    }
+
+    private static func isInsideDocumentsInbox(_ resolvedURL: URL) -> Bool {
+        guard let docsDir = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first else {
+            return false
+        }
+        let inboxPath = docsDir
+            .appendingPathComponent("Inbox", isDirectory: true)
+            .resolvingSymlinksInPath()
+            .standardizedFileURL
+            .path
+        let prefix = inboxPath.hasSuffix("/") ? inboxPath : inboxPath + "/"
+        return resolvedURL.path.hasPrefix(prefix)
+    }
+
+    private static func isInsideRestrictedContainer(_ resolvedURL: URL) -> Bool {
+        let path = resolvedURL.path
+        var restrictedDirs: [URL] = [StoragePaths.shared.rootURL]
+        if let libDir = FileManager.default.urls(for: .libraryDirectory, in: .userDomainMask).first {
+            restrictedDirs.append(libDir)
+        }
+        if let appSupportDir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first {
+            restrictedDirs.append(appSupportDir)
+        }
+        if let cachesDir = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first {
+            restrictedDirs.append(cachesDir)
+        }
+        for dir in restrictedDirs {
+            let canonical = dir.resolvingSymlinksInPath().standardizedFileURL.path
+            let prefix = canonical.hasSuffix("/") ? canonical : canonical + "/"
+            if path == canonical || path.hasPrefix(prefix) {
+                return true
+            }
+        }
+        return false
     }
 
     @MainActor
@@ -176,7 +261,19 @@ final class BridgeRouter: NSObject, WKScriptMessageHandler {
         _ userContentController: WKUserContentController,
         didReceive message: WKScriptMessage
     ) {
-        guard message.name == Self.messageHandlerName else { return }
+        guard message.name == Self.messageHandlerName,
+              let currentWebView = self.webView,
+              message.webView === currentWebView,
+              message.frameInfo.isMainFrame else {
+            return
+        }
+
+        let origin = message.frameInfo.securityOrigin
+        guard origin.protocol.lowercased() == BundleSchemeHandler.scheme,
+              origin.host.lowercased() == BundleSchemeHandler.host,
+              origin.port == 0 else {
+            return
+        }
 
         let request: NativeBridgeRequest
         do {
@@ -410,7 +507,7 @@ final class BridgeRouter: NSObject, WKScriptMessageHandler {
 
         // MARK: auth.* (3)
         case .authDriveStatus:
-            return driveAuthService.driveStatus()
+            return await driveAuthService.driveStatus()
 
         case .authDriveSignIn:
             let interactive = params.optionalBool("interactive", default: false)
@@ -511,7 +608,11 @@ final class BridgeRouter: NSObject, WKScriptMessageHandler {
         let js = "window.__mizeNativeCallback?.(\(idLiteral), \(okLiteral), \(payloadLiteral));"
 
         Task { @MainActor [weak self] in
-            self?.webView?.evaluateJavaScript(js, completionHandler: nil)
+            guard let webView = self?.webView,
+                  BundleSchemeHandler.isAppOrigin(webView.url) else {
+                return
+            }
+            webView.evaluateJavaScript(js, completionHandler: nil)
         }
     }
 
@@ -521,7 +622,11 @@ final class BridgeRouter: NSObject, WKScriptMessageHandler {
         let js = "window.__mizeNativeEvent?.(\(eventLiteral), \(payloadLiteral));"
 
         Task { @MainActor [weak self] in
-            self?.webView?.evaluateJavaScript(js, completionHandler: nil)
+            guard let webView = self?.webView,
+                  BundleSchemeHandler.isAppOrigin(webView.url) else {
+                return
+            }
+            webView.evaluateJavaScript(js, completionHandler: nil)
         }
     }
 

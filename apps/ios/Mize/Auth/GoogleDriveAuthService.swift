@@ -7,7 +7,10 @@ import UIKit
 /// Persistent Google Drive OAuth 2.0 Authorization Code + PKCE (S256) client.
 /// Persists `refresh_token`, `access_token`, `expiresAt`, and `email` in iOS Keychain
 /// (`app.mize.oauth.gdrive`) and transparently refreshes before expiry (`TOKEN_SKEW_MS = 120_000`).
-final class GoogleDriveAuthService: NSObject {
+///
+/// Serialized via Swift `actor` isolation with single-flight refresh/sign-in tasks and a
+/// sign-out generation counter so in-flight refreshes can never resurrect tokens after sign-out.
+actor GoogleDriveAuthService {
     static let driveAppDataScope = "https://www.googleapis.com/auth/drive.appdata"
     static let tokenSkewMs: Int64 = 120_000
 
@@ -16,8 +19,9 @@ final class GoogleDriveAuthService: NSObject {
     private static let revokeEndpoint = "https://oauth2.googleapis.com/revoke"
     private static let driveAboutEndpoint = "https://www.googleapis.com/drive/v3/about?fields=user(emailAddress)"
     private static let keychainAccount = "gdrive_oauth_tokens"
+    private static let expectedRedirectPath = "/oauth2redirect/google"
 
-    private struct StoredTokens: Codable {
+    private struct StoredTokens: Codable, Sendable {
         var accessToken: String
         var refreshToken: String?
         var expiresAt: Int64
@@ -26,27 +30,41 @@ final class GoogleDriveAuthService: NSObject {
 
     private let keychain: KeychainStore
     private let session: URLSession
-    @MainActor private var activeAuthSession: ASWebAuthenticationSession?
+    private let authSessionHolder = ActiveAuthSessionHolder()
+
+    private var authGeneration: UInt64 = 0
+    private var inFlightRefresh: (generation: UInt64, task: Task<StoredTokens, Error>)?
+    private var inFlightInteractiveSignIn: (generation: UInt64, task: Task<StoredTokens, Error>)?
+
+    private static func makeEphemeralSession() -> URLSession {
+        let config = URLSessionConfiguration.ephemeral
+        config.urlCache = nil
+        config.httpCookieStorage = nil
+        config.httpCookieAcceptPolicy = .never
+        config.httpShouldSetCookies = false
+        config.requestCachePolicy = .reloadIgnoringLocalCacheData
+        return URLSession(configuration: config)
+    }
 
     init(
         keychain: KeychainStore = KeychainStore(service: KeychainStore.gdriveOAuthService),
-        session: URLSession = .shared
+        session: URLSession? = nil
     ) {
         self.keychain = keychain
-        self.session = session
+        self.session = session ?? Self.makeEphemeralSession()
     }
 
-    private var clientId: String {
+    nonisolated private var clientId: String {
         (Bundle.main.object(forInfoDictionaryKey: "MizeGoogleClientID") as? String ?? "")
             .trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
-    private var redirectScheme: String {
+    nonisolated private var redirectScheme: String {
         (Bundle.main.object(forInfoDictionaryKey: "MizeGoogleRedirectScheme") as? String ?? "")
             .trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
-    var isConfigured: Bool {
+    nonisolated var isConfigured: Bool {
         !clientId.isEmpty &&
         !redirectScheme.isEmpty &&
         !clientId.contains("$(") &&
@@ -54,8 +72,8 @@ final class GoogleDriveAuthService: NSObject {
         !redirectScheme.contains("REPLACE-ME")
     }
 
-    private var redirectURI: String {
-        "\(redirectScheme):/oauth2redirect/google"
+    nonisolated private var redirectURI: String {
+        "\(redirectScheme):\(Self.expectedRedirectPath)"
     }
 
     // MARK: - auth.driveStatus
@@ -104,6 +122,7 @@ final class GoogleDriveAuthService: NSObject {
             )
         }
 
+        let startGeneration = authGeneration
         let now = Self.epochMsNow()
 
         if !forceAccountPicker, let stored = loadTokens() {
@@ -113,14 +132,30 @@ final class GoogleDriveAuthService: NSObject {
 
             if let refreshToken = stored.refreshToken, !refreshToken.isEmpty {
                 do {
-                    let refreshed = try await refreshAccessToken(
+                    let refreshed = try await runSingleFlightRefresh(
                         refreshToken: refreshToken,
-                        existingEmail: stored.email
+                        existingEmail: stored.email,
+                        generation: startGeneration
                     )
+                    guard authGeneration == startGeneration else {
+                        throw BridgeError(
+                            code: .authCancelled,
+                            name: "DriveAuthError",
+                            message: "Google sign-in was superseded by sign-out."
+                        )
+                    }
                     saveTokens(refreshed)
                     return Self.tokenResult(from: refreshed)
+                } catch is CancellationError {
+                    throw BridgeError(
+                        code: .authCancelled,
+                        name: "DriveAuthError",
+                        message: "Google token refresh was cancelled."
+                    )
                 } catch let err as BridgeError where err.code == .authRevoked {
-                    clearTokens()
+                    if authGeneration == startGeneration {
+                        clearTokens()
+                    }
                     if !interactive {
                         throw err
                     }
@@ -138,17 +173,93 @@ final class GoogleDriveAuthService: NSObject {
             )
         }
 
-        let tokens = try await performInteractiveOAuth(
-            loginHint: loginHint,
-            anchorProvider: anchorProvider
-        )
-        saveTokens(tokens)
-        return Self.tokenResult(from: tokens)
+        do {
+            let tokens = try await runSingleFlightInteractiveSignIn(
+                loginHint: loginHint,
+                anchorProvider: anchorProvider,
+                generation: startGeneration
+            )
+            guard authGeneration == startGeneration else {
+                throw BridgeError(
+                    code: .authCancelled,
+                    name: "DriveAuthError",
+                    message: "Google sign-in was superseded by sign-out."
+                )
+            }
+            saveTokens(tokens)
+            return Self.tokenResult(from: tokens)
+        } catch is CancellationError {
+            throw BridgeError(
+                code: .authCancelled,
+                name: "DriveAuthError",
+                message: "Google sign-in was cancelled."
+            )
+        }
+    }
+
+    private func runSingleFlightRefresh(
+        refreshToken: String,
+        existingEmail: String?,
+        generation: UInt64
+    ) async throws -> StoredTokens {
+        if let existing = inFlightRefresh, existing.generation == generation {
+            return try await existing.task.value
+        }
+
+        let task = Task<StoredTokens, Error> {
+            try await self.refreshAccessToken(
+                refreshToken: refreshToken,
+                existingEmail: existingEmail
+            )
+        }
+        inFlightRefresh = (generation, task)
+        defer {
+            if let current = inFlightRefresh, current.generation == generation {
+                inFlightRefresh = nil
+            }
+        }
+        return try await task.value
+    }
+
+    private func runSingleFlightInteractiveSignIn(
+        loginHint: String?,
+        anchorProvider: @escaping @MainActor () -> ASPresentationAnchor?,
+        generation: UInt64
+    ) async throws -> StoredTokens {
+        if let existing = inFlightInteractiveSignIn, existing.generation == generation {
+            return try await existing.task.value
+        }
+
+        let task = Task<StoredTokens, Error> {
+            try await self.performInteractiveOAuth(
+                loginHint: loginHint,
+                anchorProvider: anchorProvider
+            )
+        }
+        inFlightInteractiveSignIn = (generation, task)
+        defer {
+            if let current = inFlightInteractiveSignIn, current.generation == generation {
+                inFlightInteractiveSignIn = nil
+            }
+        }
+        return try await task.value
     }
 
     // MARK: - auth.driveSignOut
 
     func driveSignOut(revoke: Bool) async {
+        // Bump generation first so any in-flight refresh/sign-in cannot re-save tokens
+        authGeneration &+= 1
+        inFlightRefresh?.task.cancel()
+        inFlightRefresh = nil
+        inFlightInteractiveSignIn?.task.cancel()
+        inFlightInteractiveSignIn = nil
+
+        let holder = authSessionHolder
+        await MainActor.run {
+            holder.cancelAndClear()
+        }
+
         let existing = loadTokens()
         clearTokens()
 
@@ -160,6 +271,7 @@ final class GoogleDriveAuthService: NSObject {
 
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
+        request.timeoutInterval = 10
         request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
         request.httpBody = Self.formEncodedBody(["token": tokenToRevoke])
         _ = try? await session.data(for: request)
@@ -175,7 +287,9 @@ final class GoogleDriveAuthService: NSObject {
         let codeChallenge = Self.computeS256Challenge(for: codeVerifier)
         let state = Self.randomBase64URL(byteCount: 16)
 
-        var components = URLComponents(string: Self.authEndpoint)!
+        guard var components = URLComponents(string: Self.authEndpoint) else {
+            throw BridgeError(code: .authFailed, name: "DriveAuthError", message: "Invalid OAuth endpoint.")
+        }
         var queryItems: [URLQueryItem] = [
             URLQueryItem(name: "client_id", value: clientId),
             URLQueryItem(name: "redirect_uri", value: redirectURI),
@@ -196,17 +310,20 @@ final class GoogleDriveAuthService: NSObject {
             throw BridgeError(code: .authFailed, name: "DriveAuthError", message: "Failed to build OAuth URL.")
         }
 
+        let callbackScheme = redirectScheme
+        let holder = authSessionHolder
+
         let callbackURL: URL = try await withCheckedThrowingContinuation { continuation in
             Task { @MainActor in
                 let contextProvider = AuthPresentationContextProvider(anchorProvider: anchorProvider)
                 let authSession = ASWebAuthenticationSession(
                     url: authURL,
-                    callbackURLScheme: self.redirectScheme
-                ) { [weak self] url, error in
+                    callbackURLScheme: callbackScheme
+                ) { url, error in
                     // Keep strong reference to contextProvider until callback fires
                     _ = contextProvider
                     Task { @MainActor in
-                        self?.activeAuthSession = nil
+                        holder.clear()
                     }
                     if let error {
                         let nsErr = error as NSError
@@ -238,9 +355,9 @@ final class GoogleDriveAuthService: NSObject {
                 }
                 authSession.presentationContextProvider = contextProvider
                 authSession.prefersEphemeralWebBrowserSession = false
-                self.activeAuthSession = authSession
+                holder.set(authSession)
                 if !authSession.start() {
-                    self.activeAuthSession = nil
+                    holder.clear()
                     continuation.resume(throwing: BridgeError(
                         code: .authFailed,
                         name: "DriveAuthError",
@@ -250,16 +367,40 @@ final class GoogleDriveAuthService: NSObject {
             }
         }
 
-        guard let callbackComponents = URLComponents(url: callbackURL, resolvingAgainstBaseURL: false) else {
+        try Task.checkCancellation()
+
+        // Strictly validate callback scheme, empty host, and exact path /oauth2redirect/google
+        guard let callbackComponents = URLComponents(url: callbackURL, resolvingAgainstBaseURL: false),
+              callbackComponents.scheme?.lowercased() == callbackScheme.lowercased(),
+              (callbackComponents.host ?? "").isEmpty,
+              callbackComponents.path == Self.expectedRedirectPath else {
             throw BridgeError(code: .authFailed, name: "DriveAuthError", message: "Invalid OAuth redirect URI.")
         }
 
-        let params = Dictionary(
-            uniqueKeysWithValues: (callbackComponents.queryItems ?? []).compactMap { item -> (String, String)? in
-                guard let value = item.value else { return nil }
-                return (item.name, value)
+        // Parse query parameters safely without Dictionary(uniqueKeysWithValues:) crash;
+        // reject duplicate critical parameters (code, state, error, error_description).
+        var params: [String: String] = [:]
+        let criticalKeys: Set<String> = ["code", "state", "error", "error_description"]
+        for item in callbackComponents.queryItems ?? [] {
+            if params[item.name] != nil {
+                if criticalKeys.contains(item.name) {
+                    throw BridgeError(
+                        code: .authFailed,
+                        name: "DriveAuthError",
+                        message: "Duplicate OAuth callback parameter '\(item.name)'."
+                    )
+                }
+                continue
             }
-        )
+            if let value = item.value {
+                params[item.name] = value
+            }
+        }
+
+        // Always verify `state` BEFORE inspecting `error` or `code`
+        guard params["state"] == state else {
+            throw BridgeError(code: .authFailed, name: "DriveAuthError", message: "OAuth state mismatch.")
+        }
 
         if let errorParam = params["error"] {
             if errorParam == "access_denied" {
@@ -270,10 +411,6 @@ final class GoogleDriveAuthService: NSObject {
                 name: "DriveAuthError",
                 message: params["error_description"] ?? errorParam
             )
-        }
-
-        guard params["state"] == state else {
-            throw BridgeError(code: .authFailed, name: "DriveAuthError", message: "OAuth state mismatch.")
         }
 
         guard let code = params["code"], !code.isEmpty else {
@@ -499,3 +636,25 @@ private final class AuthPresentationContextProvider: NSObject, ASWebAuthenticati
         return ASPresentationAnchor()
     }
 }
+
+@MainActor
+private final class ActiveAuthSessionHolder {
+    private var session: ASWebAuthenticationSession?
+
+    nonisolated init() {}
+
+    func set(_ newSession: ASWebAuthenticationSession) {
+        session?.cancel()
+        session = newSession
+    }
+
+    func clear() {
+        session = nil
+    }
+
+    func cancelAndClear() {
+        session?.cancel()
+        session = nil
+    }
+}
+

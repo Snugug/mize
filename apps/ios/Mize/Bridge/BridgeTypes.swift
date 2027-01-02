@@ -280,6 +280,20 @@ enum BridgeJSON {
     }
 
     private static func serializeFragment(_ value: Any) -> String {
+        if value is NSNull {
+            return "null"
+        }
+        if let num = value as? NSNumber {
+            if CFGetTypeID(num) == CFBooleanGetTypeID() {
+                return num.boolValue ? "true" : "false"
+            }
+            guard num.doubleValue.isFinite else {
+                return "null"
+            }
+        } else if !(value is String) {
+            return "null"
+        }
+
         if let data = try? JSONSerialization.data(withJSONObject: value, options: [.fragmentsAllowed]),
            let str = String(data: data, encoding: .utf8) {
             return escapeLineSeparatorsForJS(str)
@@ -305,6 +319,10 @@ enum BridgeJSON {
             return out
         case let arr as [Any]:
             return arr.map { sanitizeForJSON($0) }
+        case is NSNull:
+            return NSNull()
+        case let s as String:
+            return s
         case let num as NSNumber:
             if CFGetTypeID(num) == CFBooleanGetTypeID() {
                 return num
@@ -319,8 +337,31 @@ enum BridgeJSON {
         case let f as Float:
             return f.isFinite ? f : NSNull()
         default:
-            return value
+            return NSNull()
         }
+    }
+
+    /// Converts a finite `Double` to `Int64` without trapping on out-of-range values (e.g. `1e25`).
+    static func safeInt64(from value: Double) -> Int64? {
+        guard value.isFinite else { return nil }
+        // Double(Int64.min) is exact (-2^63); Double(Int64.max) rounds up to 2^63, so require strict `<`.
+        guard value >= Double(Int64.min) && value < Double(Int64.max) else {
+            return nil
+        }
+        return Int64(value)
+    }
+
+    /// Clamps a finite `Double` safely into `Int64` range without trapping.
+    static func clampedInt64(from value: Double) -> Int64 {
+        guard value.isFinite else { return 0 }
+        if value <= Double(Int64.min) { return Int64.min }
+        if value >= Double(Int64.max) { return Int64.max }
+        return Int64(value)
+    }
+
+    /// Clamps a finite `Double` safely into `Int` range without trapping.
+    static func clampedInt(from value: Double) -> Int {
+        Int(clamping: clampedInt64(from: value))
     }
 
     static func parseObject(from jsonString: String) -> [String: Any]? {
@@ -384,10 +425,19 @@ extension Dictionary where Key == String, Value == Any {
 
     func optionalInt64(_ key: String) -> Int64? {
         guard let raw = self[key], !(raw is NSNull) else { return nil }
+        if let num = raw as? NSNumber, CFGetTypeID(num) == CFBooleanGetTypeID() {
+            return nil
+        }
         if let i = raw as? Int64 { return i }
         if let i = raw as? Int { return Int64(i) }
-        if let d = raw as? Double, d.isFinite { return Int64(d) }
-        if let num = raw as? NSNumber, CFGetTypeID(num) != CFBooleanGetTypeID() {
+        if let d = raw as? Double {
+            return BridgeJSON.safeInt64(from: d)
+        }
+        if let num = raw as? NSNumber {
+            let d = num.doubleValue
+            guard d.isFinite, d >= Double(Int64.min), d < Double(Int64.max) else {
+                return nil
+            }
             return num.int64Value
         }
         return nil
@@ -400,10 +450,13 @@ extension Dictionary where Key == String, Value == Any {
 
     func optionalDouble(_ key: String) -> Double? {
         guard let raw = self[key], !(raw is NSNull) else { return nil }
+        if let num = raw as? NSNumber, CFGetTypeID(num) == CFBooleanGetTypeID() {
+            return nil
+        }
         if let d = raw as? Double, d.isFinite { return d }
         if let i = raw as? Int { return Double(i) }
         if let i = raw as? Int64 { return Double(i) }
-        if let num = raw as? NSNumber, CFGetTypeID(num) != CFBooleanGetTypeID() {
+        if let num = raw as? NSNumber {
             let d = num.doubleValue
             return d.isFinite ? d : nil
         }

@@ -97,6 +97,7 @@ final class MizeWebViewController: UIViewController, WKNavigationDelegate, WKUID
     // MARK: - WKNavigationDelegate
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        guard BundleSchemeHandler.isAppOrigin(webView.url) else { return }
         bridgeRouter.markWebContentLoaded()
     }
 
@@ -106,31 +107,58 @@ final class MizeWebViewController: UIViewController, WKNavigationDelegate, WKUID
         decisionHandler: @escaping (WKNavigationActionPolicy) -> Void
     ) {
         guard let url = navigationAction.request.url else {
-            decisionHandler(.allow)
+            decisionHandler(.cancel)
+            return
+        }
+
+        // Allow ONLY main-frame navigations to the bundled app origin (mize-app://app/...)
+        if BundleSchemeHandler.isAppOrigin(url) {
+            let isMainFrameTarget = navigationAction.targetFrame?.isMainFrame == true
+            decisionHandler(isMainFrameTarget ? .allow : .cancel)
+            return
+        }
+
+        // Block all subframes and non-link-activated navigations (including data:, blob:, file:, about:, javascript:)
+        let isMainFrameLink =
+            navigationAction.navigationType == .linkActivated &&
+            navigationAction.sourceFrame.isMainFrame &&
+            (navigationAction.targetFrame == nil || navigationAction.targetFrame?.isMainFrame == true)
+
+        guard isMainFrameLink else {
+            decisionHandler(.cancel)
             return
         }
 
         let scheme = url.scheme?.lowercased() ?? ""
-        if scheme == BundleSchemeHandler.scheme || scheme == "about" || scheme == "blob" || scheme == "data" {
-            decisionHandler(.allow)
-            return
-        }
 
-        // Open external http(s) links in SFSafariViewController (#3 §1.4)
-        if (scheme == "http" || scheme == "https"), navigationAction.targetFrame?.isMainFrame != false {
+        // Open external http(s) links ONLY on main-frame user link activation in SFSafariViewController (#3 §1.4)
+        if scheme == "http" || scheme == "https" {
             try? bridgeRouter.openExternalURL(url.absoluteString)
             decisionHandler(.cancel)
             return
         }
 
-        // Route mailto:/tel:/etc. to the OS
-        if UIApplication.shared.canOpenURL(url) {
+        // Restrict UIApplication.shared.open to mailto: ONLY on main-frame user link activation
+        if scheme == "mailto", UIApplication.shared.canOpenURL(url) {
             UIApplication.shared.open(url)
             decisionHandler(.cancel)
             return
         }
 
         decisionHandler(.cancel)
+    }
+
+    func webView(
+        _ webView: WKWebView,
+        decidePolicyFor navigationResponse: WKNavigationResponse,
+        decisionHandler: @escaping (WKNavigationResponsePolicy) -> Void
+    ) {
+        guard navigationResponse.isForMainFrame,
+              BundleSchemeHandler.isAppOrigin(navigationResponse.response.url) else {
+            decisionHandler(.cancel)
+            return
+        }
+        decisionHandler(.allow)
     }
 
     // MARK: - WKUIDelegate
@@ -141,7 +169,9 @@ final class MizeWebViewController: UIViewController, WKNavigationDelegate, WKUID
         for navigationAction: WKNavigationAction,
         windowFeatures: WKWindowFeatures
     ) -> WKWebView? {
-        if let url = navigationAction.request.url,
+        if navigationAction.navigationType == .linkActivated,
+           navigationAction.sourceFrame.isMainFrame,
+           let url = navigationAction.request.url,
            let scheme = url.scheme?.lowercased(),
            (scheme == "http" || scheme == "https") {
             try? bridgeRouter.openExternalURL(url.absoluteString)
@@ -155,6 +185,10 @@ final class MizeWebViewController: UIViewController, WKNavigationDelegate, WKUID
         initiatedByFrame frame: WKFrameInfo,
         completionHandler: @escaping () -> Void
     ) {
+        guard presentedViewController == nil, view.window != nil else {
+            completionHandler()
+            return
+        }
         let alert = UIAlertController(title: nil, message: message, preferredStyle: .alert)
         alert.addAction(UIAlertAction(title: "OK", style: .default) { _ in completionHandler() })
         present(alert, animated: true)
@@ -166,6 +200,10 @@ final class MizeWebViewController: UIViewController, WKNavigationDelegate, WKUID
         initiatedByFrame frame: WKFrameInfo,
         completionHandler: @escaping (Bool) -> Void
     ) {
+        guard presentedViewController == nil, view.window != nil else {
+            completionHandler(false)
+            return
+        }
         let alert = UIAlertController(title: nil, message: message, preferredStyle: .alert)
         alert.addAction(UIAlertAction(title: "Cancel", style: .cancel) { _ in completionHandler(false) })
         alert.addAction(UIAlertAction(title: "OK", style: .default) { _ in completionHandler(true) })
@@ -179,6 +217,10 @@ final class MizeWebViewController: UIViewController, WKNavigationDelegate, WKUID
         initiatedByFrame frame: WKFrameInfo,
         completionHandler: @escaping (String?) -> Void
     ) {
+        guard presentedViewController == nil, view.window != nil else {
+            completionHandler(nil)
+            return
+        }
         let alert = UIAlertController(title: nil, message: prompt, preferredStyle: .alert)
         alert.addTextField { textField in
             textField.text = defaultText

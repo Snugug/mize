@@ -52,6 +52,15 @@ targets:
       - sdk: libsqlite3.tbd
       - target: MizeShareExtension
         embed: true
+    preBuildScripts:
+      - name: Validate Release OAuth Redirect Scheme
+        script: |
+          if [ "${CONFIGURATION}" = "Release" ]; then
+            if [ "${MIZE_GOOGLE_REDIRECT_SCHEME}" = "com.googleusercontent.apps.REPLACE-ME" ]; then
+              echo "error: MIZE_GOOGLE_REDIRECT_SCHEME must not use the REPLACE-ME placeholder in Release builds." >&2
+              exit 1
+            fi
+          fi
 
   MizeShareExtension:
     type: app-extension

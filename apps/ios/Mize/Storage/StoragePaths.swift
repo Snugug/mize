@@ -37,9 +37,22 @@ final class StoragePaths: @unchecked Sendable {
     }
 
     func ensureDirectoriesExist(fileManager: FileManager = .default) throws {
-        try fileManager.createDirectory(at: rootURL, withIntermediateDirectories: true)
-        try fileManager.createDirectory(at: imagesDirectoryURL, withIntermediateDirectories: true)
-        try fileManager.createDirectory(at: handoffsDirectoryURL, withIntermediateDirectories: true)
+        let attributes: [FileAttributeKey: Any] = [
+            .protectionKey: FileProtectionType.completeUntilFirstUserAuthentication,
+        ]
+        for dir in [rootURL, imagesDirectoryURL, handoffsDirectoryURL] {
+            try fileManager.createDirectory(
+                at: dir,
+                withIntermediateDirectories: true,
+                attributes: attributes
+            )
+            try? fileManager.setAttributes(attributes, ofItemAtPath: dir.path)
+        }
+
+        var handoffsURL = handoffsDirectoryURL
+        var resourceValues = URLResourceValues()
+        resourceValues.isExcludedFromBackup = true
+        try? handoffsURL.setResourceValues(resourceValues)
     }
 
     /// Computes total byte size of all files under `rootURL` and volume available capacity.
